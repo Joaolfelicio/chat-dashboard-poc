@@ -1,0 +1,83 @@
+# Quickstart — Validate chat-attached dashboards v0.1
+
+These commands describe the planned implementation. At the planning stage, the spec,
+data model, and contracts are available. App and test commands become runnable in the
+implementation milestone.
+
+## Local run with the stub
+
+Use Node 26 LTS, npm, stable Rust, and the project's locked dependencies. Install
+Playwright Chromium and WebKit using the documented repository setup. Run the frontend
+build and have Axum serve it on one local origin.
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run build
+ASSISTANT_PROVIDER=stub cargo run --manifest-path backend/Cargo.toml
+```
+
+Open the URL printed by the service. Validate the core API independently:
+
+```sh
+curl --fail-with-body -X QUERY http://127.0.0.1:8080/api/dashboard \
+  -H 'Content-Type: application/json' \
+  -d '{"templateId":"bike-share","filters":{},"sort":"fixture","page":1}'
+```
+
+Expect a response with 996 matching trips and eight table rows on page one. A request
+to the same path with POST should return 405.
+
+## Browser demo
+
+1. Open **New chat**, then **Dashboards**. Close the picker and confirm it has not
+   attached anything. Reopen the picker and choose **Bike-share trips**. Check the four
+   summary cards, five charts, and trip table. Inspect the real QUERY in the network log.
+2. Choose the **Weekend rides** pill, edit the draft, and send it. Expect 62 June
+   weekend trips from downtown stations. Repeat from clean filters using the direct
+   controls and check that the results match. Remove **Weekends** and expect 186
+   June downtown trips and page one. Apply June 1–14 and text **Central** and expect 26.
+3. Restore the 62-trip view. Ask for duration descending and page two. Expect trip
+   #698 first. Switch the chart preset to bars and check the matching total is unchanged.
+4. Open trip #984 from the table on the sorted first page. Close the drawer, then
+   send the **Open trip #984** pill from that page. Both paths show a 70-minute
+   classic ride from Market to Union. Unknown trip IDs and ambiguous requests preserve
+   the prior view and give feedback.
+5. Open Chat B, then return to Chat A and check the prior dashboard and transcript.
+   In Playwright, delay one response while switching chats and check that it can only
+   update its originating chat.
+6. Check split and expanded views at representative 14-inch, 16-inch, and desktop
+   window widths. Use a real iPhone in Safari to move from chat to dashboard and trip
+   details and back. Verify Send works with the keyboard open. Check drawer focus
+   on open and on return, empty results, and the invalid-date and out-of-range states.
+7. Start with one dashboard state and execute the same filter once per source. Check
+   the adoption report for one UI event and one chat event. Repeat transport delivery of
+   the same event and confirm that the totals stay the same.
+
+Use the planned local checks and the matching PR CI jobs to reproduce the flow:
+
+```sh
+cargo test --manifest-path backend/Cargo.toml
+npm --prefix frontend run test
+npm --prefix e2e ci
+npm --prefix e2e exec -- playwright install chromium webkit
+npm --prefix e2e run test
+```
+
+The Playwright job starts the local app with the stub. Save browser traces for
+failing flows.
+
+## Model and pilot validation
+
+Run the separate, on-demand model eval using the same labeled fixtures for both
+available candidates. Save a report with correctness, invalid or unintended actions,
+clarification behavior, p50 and p95 timing, and cost. Keep versions and warm/cold run
+conditions with the report. For warm Send-to-applied-view, check the 2.5-second p95
+target and the 4-second p95 ceiling. Review the selected candidate before deployment.
+
+After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
+dispatch the pilot deployment from `main`. Bicep provisions and updates the application resources. Check readiness,
+access as the owner, denial both signed out and as a different signed-in account,
+and authenticated QUERY through the real Azure hostname. Confirm the expected fixture result via the browser and record the
+response using both `curl --http1.1` and `curl --http2`. Check the adoption report using
+the owner-only reporting path. Repeat the workflow to verify that it can update the
+same environment without duplicating resources.

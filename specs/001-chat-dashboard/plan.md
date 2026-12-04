@@ -1,0 +1,126 @@
+# Implementation Plan — Chat-attached dashboards v0.1
+
+**Feature**: `001-chat-dashboard` | **Delivery branch**: `main` | **Date**: 2026-12-04
+
+**Input**: [Approved feature spec](spec.md), [planning inputs](planning-inputs.md), and [constitution](../../.specify/memory/constitution.md).
+
+## Summary
+
+Build a responsive React chat workspace that can attach a bike-share dashboard. The browser
+owns per-chat state. Rust serves the dashboard data, trip details, and validated assistant
+interpretations. The same browser controller applies direct and chat actions. Deliver a local
+demo with a deterministic stub, compare real model candidates, and deploy the pilot to Azure
+through GitHub Actions.
+
+## Technical Context
+
+| Area | Decision |
+| --- | --- |
+| Browser | TypeScript, React, Vite, Node 26 LTS, and assistant-ui ExternalStoreRuntime. The React store owns the thread transcript, draft, pending actions, and dashboard state. Use accessible React controls and charts with visible labels and summaries. |
+| Service | Stable Rust with Axum, Tokio, and Serde. The Rust service serves compiled frontend assets in production. Local development may use a Vite same-origin proxy. |
+| Data | Load the deterministic 996-trip fixture into memory at startup. Use tab-scoped browser session storage for chat and dashboard state. Use a local in-memory adoption sink in tests and Azure Table Storage for pilot adoption events. |
+| API | Literal, same-origin HTTP `QUERY /api/dashboard` with JSON. Use separate endpoints for interpretation, trip details, adoption, and readiness. See the [HTTP contract](contracts/http.md). |
+| Testing | Rust and TypeScript unit tests, real API integration and contract checks, Playwright Chromium and WebKit, accessibility checks, a real iPhone Safari run, and an authenticated deployed smoke test. Run live model evals separately. |
+| Release | One Linux container on Azure Container Apps Consumption. Azure Bicep and GitHub Actions provision and deploy it. Only the project owner can use the hosted app interactively. A separate identity can run read-only deployment checks. |
+| Scale | One template, one fixture, a small pilot audience, and one deployed model configuration at a time. Horizontal replication requires no shared conversation state. |
+| Performance | Target 2.5 s for warm p95 Send-to-applied-view, with 4 s as the highest acceptable warm p95. A 300 ms warm p95 dashboard read is a planning target. Use a representative connection and report provider, API, rendering, and cold starts separately. |
+
+Pin the supported toolchains and dependencies when implementation starts. A failed `QUERY`
+compatibility check blocks the relevant milestone. Keep the method decision explicit if a
+host requires a change. Model selection and live spend remain gated by the eval results and
+pilot cost review.
+
+## Constitution Check
+
+| Principle | Before research | After design |
+| --- | --- | --- |
+| I. Chat-first exploration | Pass. Keep chat suggestions and direct controls. | Both paths share action reduction and loading. Equivalent filters are checked in integration and Playwright. |
+| II. Conversation-owned dashboards | Pass. One optional dashboard per chat. | State is keyed by chat, with revision checks for late or stale actions. |
+| III. Validate dashboard actions | Pass. Validate action types and fields. | Rust validates proposals, the browser commits after successful reads, and QUERY has a read-only contract. |
+| IV. Responsive by design | Pass. Phone and desktop are in scope. | Chromium and WebKit flows plus real iPhone Safari verify layouts and focus. |
+| V. Verify the pilot with evidence | Pass. Stub, live evals, and deployment are separate milestones. | Each has its own gate and evidence. The live-model decision is earned by the eval, with a compact Foundry model as the provisional fallback. |
+
+## Project Structure
+
+### Documentation
+
+```text
+specs/001-chat-dashboard/
+├── spec.md
+├── planning-inputs.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+└── contracts/
+    ├── http.md
+    └── openapi.yaml
+```
+
+### Source Code
+
+```text
+frontend/       React workspace, assistant-ui adapter, dashboard, direct controls and tests
+backend/        Rust API, fixture reader, provider and telemetry adapters, tests
+fixtures/       Versioned synthetic trips and labeled eval cases
+e2e/            Playwright demo scenarios and browser projects
+infra/          Bicep and deployment smoke checks
+.github/workflows/
+                PR verification, pilot deployment, and on-demand live eval
+Dockerfile      Single release image with Rust service and compiled frontend assets
+```
+
+The two application packages ship as one container. Keep the canonical interface in
+[OpenAPI](contracts/openapi.yaml) and check Rust and TypeScript payloads against it. Keep
+the fixture and model cases versioned beside the tests.
+
+## Milestones
+
+### 1. Local demo
+
+First prove browser `QUERY` through the proposed local path using Chromium and WebKit.
+Then deliver the fixture-backed dashboard, manual and chat actions, trip drawer, per-chat
+restoration, responsive controls, and source attribution through the local sink. Include a
+repeatable demo on 14-inch and 16-inch laptop window sizes and a desktop size, plus the
+mobile-browser flow and physical iPhone Safari check. GitHub PR checks use the stub and no
+provider credentials. Preserve the data fixture and acceptance results from the reviewed design.
+
+### 2. Model evaluation
+
+Add provider adapters behind the existing Rust contract. Compare Jev, if access is available,
+with an available compact Foundry model such as GPT-5 mini. Start with 25–40 labeled cases with
+prompt, current context, and expected ordered actions or clarification. Score structured outcomes
+deterministically. Compare correctness, unintended changes, latency, and cost. Aim for all
+critical demo and no-change cases to pass, with at least 90% overall correctness as a proposed
+initial gate. Document failures, candidate availability, region, warm and cold measurements,
+and the chosen single model. Keep a live run separate from PR gates. Choose the fastest qualifying candidate while honoring the warm p95 ceiling and total pilot budget.
+
+### 3. Azure pilot
+
+Deploy Bicep and the release image from a main-only GitHub Actions workflow. After a one-time
+OIDC bootstrap, the workflow manages application resources. Start at zero minimum replicas
+and one maximum replica for the small pilot. Use Entra sign-in and allow only the owner's tenant
+and immutable account ID. Authorize the separate smoke identity only on the read-only dashboard API. Bound request
+size and duration. Before provisioning, price the selected registry, compute, storage,
+logs, and model usage against the US$10/month budget and document how to check actual spend. Verify HTTPS, readiness, and literal
+`QUERY` against the fixture through the actual ingress. Check that signed-out visitors and other signed-in
+accounts are denied. Run the browser demo against the pilot URL and confirm
+one manual and one chat action appear in the deduplicated adoption report. Rerunning the
+deployment must leave the application and its adoption records usable.
+
+## Verification Coverage
+
+| Scope | Evidence to produce |
+| --- | --- |
+| FR-001 through FR-005, SC-001 through SC-003 | Fixture-backed API checks plus the Playwright attach, filter, paging, chart and prompt flow. |
+| FR-006 and FR-007, SC-004 and SC-006 | Clarification, no-change error, and trip drawer parity checks. |
+| FR-008 and FR-009, SC-005 | Late-response isolation, laptop and desktop layouts, and iPhone Safari including the keyboard. |
+| FR-010 and SC-007 | One successful event per eligible action and deduplication after a retry. |
+| SC-008 and SC-011 | Candidate comparison, correctness, cost, and Send-to-applied-view timing. |
+| FR-011, SC-009 and SC-010 | Owner-only access, scoped smoke identity, and a reviewed estimate within US$10/month with an actual-spend check. |
+
+## Complexity Tracking
+
+No constitutional exceptions. Table Storage is limited to pilot adoption events and is needed
+to deduplicate retries across restarts. Browser session storage and the static fixture keep
+the rest of the pilot free of a database dependency.

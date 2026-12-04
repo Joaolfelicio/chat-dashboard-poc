@@ -1,0 +1,301 @@
+openapi: 3.2.0
+info:
+  title: Chat Dashboard PoC API
+  version: 0.1.0
+  description: Same-origin API for the synthetic bike-share pilot. Hosted access rules are documented in http.md.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/dashboard:
+    query:
+      operationId: queryDashboard
+      summary: Read dashboard aggregates and a page of matching rows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DashboardQuery'}
+      responses:
+        '200':
+          description: Aggregates and rows for the same filter scope
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashboardResult'}
+        '400': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/assistant/interpret:
+    post:
+      operationId: interpretAssistantMessage
+      summary: Interpret a message without applying dashboard state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InterpretRequest'}
+      responses:
+        '200':
+          description: An action proposal, clarification, or unsupported outcome
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Interpretation'}
+        '400': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/trips/{tripId}:
+    get:
+      operationId: getTrip
+      summary: Read details for one synthetic trip
+      parameters:
+        - name: tripId
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Trip details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripDetail'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/analytics/interactions:
+    post:
+      operationId: recordInteraction
+      summary: Record one committed eligible dashboard interaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdoptionEvent'}
+      responses:
+        '204':
+          description: Recorded or acknowledged as an identical retry
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Fixture loaded and service ready
+        '503': {$ref: '#/components/responses/Error'}
+components:
+  responses:
+    Error:
+      description: Request failed. See http.md for status semantics.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+    FilterSet:
+      type: object
+      additionalProperties: false
+      description: Complete filters for a query. Missing or null values are inactive. In a filter patch, missing preserves the old value and null clears it.
+      properties:
+        dateFrom: {type: [string, 'null'], format: date}
+        dateTo: {type: [string, 'null'], format: date}
+        text: {type: [string, 'null'], maxLength: 100}
+        station: {enum: [downtown, central, market, union, riverside, west-park, lakeside, null]}
+        dayType: {enum: [weekday, weekend, null]}
+        bikeType: {enum: [classic, e-bike, null]}
+        minDurationMinutes: {type: [integer, 'null'], minimum: 0}
+    Sort:
+      enum: [fixture, duration_asc, duration_desc]
+    DashboardQuery:
+      type: object
+      additionalProperties: false
+      required: [templateId, filters, sort, page]
+      properties:
+        templateId: {const: bike-share}
+        filters: {$ref: '#/components/schemas/FilterSet'}
+        sort: {$ref: '#/components/schemas/Sort'}
+        page: {type: integer, minimum: 1}
+    Metrics:
+      type: object
+      additionalProperties: false
+      required: [matchingTrips, averageDurationMinutes, activeStations, weekendShare]
+      properties:
+        matchingTrips: {type: integer, minimum: 0}
+        averageDurationMinutes: {type: [number, 'null'], minimum: 0}
+        activeStations: {type: integer, minimum: 0}
+        weekendShare: {type: [number, 'null'], minimum: 0, maximum: 1}
+    Bucket:
+      type: object
+      additionalProperties: false
+      required: [key, label, count]
+      properties:
+        key: {type: string}
+        label: {type: string}
+        count: {type: integer, minimum: 0}
+    Series:
+      type: array
+      items: {$ref: '#/components/schemas/Bucket'}
+    DashboardResult:
+      type: object
+      additionalProperties: false
+      required: [metrics, charts, table]
+      properties:
+        metrics: {$ref: '#/components/schemas/Metrics'}
+        charts:
+          type: object
+          additionalProperties: false
+          required: [weekly, station, dayOfWeek, duration, bikeType]
+          properties:
+            weekly: {$ref: '#/components/schemas/Series'}
+            station: {$ref: '#/components/schemas/Series'}
+            dayOfWeek: {$ref: '#/components/schemas/Series'}
+            duration: {$ref: '#/components/schemas/Series'}
+            bikeType: {$ref: '#/components/schemas/Series'}
+        table:
+          type: object
+          additionalProperties: false
+          required: [page, pageSize, pageCount, rows]
+          properties:
+            page: {type: integer, minimum: 1}
+            pageSize: {const: 8}
+            pageCount: {type: integer, minimum: 1}
+            rows:
+              type: array
+              maxItems: 8
+              items: {$ref: '#/components/schemas/TripRow'}
+    TripRow:
+      type: object
+      additionalProperties: false
+      required: [id, serviceDate, originStation, bikeType, durationMinutes]
+      properties:
+        id: {type: integer, minimum: 1}
+        serviceDate: {type: string, format: date}
+        originStation: {type: string}
+        bikeType: {enum: [classic, e-bike]}
+        durationMinutes: {type: integer, minimum: 1}
+    TripDetail:
+      type: object
+      additionalProperties: false
+      required: [trip, destinationStation, departureTime, arrivalTime, distanceKm]
+      properties:
+        trip: {$ref: '#/components/schemas/TripRow'}
+        destinationStation: {type: string}
+        departureTime: {type: string, format: date-time}
+        arrivalTime: {type: string, format: date-time}
+        distanceKm: {type: number, minimum: 0}
+    InterpretRequest:
+      type: object
+      additionalProperties: false
+      required: [message, recentMessages, dashboard]
+      properties:
+        message: {type: string, minLength: 1, maxLength: 2000}
+        recentMessages:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, text]
+            properties:
+              role: {enum: [user, assistant]}
+              text: {type: string, minLength: 1, maxLength: 2000}
+        dashboard:
+          oneOf:
+            - {type: 'null'}
+            - type: object
+              additionalProperties: false
+              required: [query, trendMode, selectedTripId]
+              properties:
+                query: {$ref: '#/components/schemas/DashboardQuery'}
+                trendMode: {enum: [line, bar]}
+                selectedTripId: {type: [integer, 'null'], minimum: 1}
+    ActionKind:
+      enum: [set_filters, clear_filters, set_sort, set_page, set_trend_mode, open_trip]
+    Action:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, patch]
+          properties:
+            kind: {const: set_filters}
+            patch: {$ref: '#/components/schemas/FilterSet'}
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: {const: clear_filters}
+        - type: object
+          additionalProperties: false
+          required: [kind, sort]
+          properties:
+            kind: {const: set_sort}
+            sort: {$ref: '#/components/schemas/Sort'}
+        - type: object
+          additionalProperties: false
+          required: [kind, page]
+          properties:
+            kind: {const: set_page}
+            page: {type: integer, minimum: 1}
+        - type: object
+          additionalProperties: false
+          required: [kind, mode]
+          properties:
+            kind: {const: set_trend_mode}
+            mode: {enum: [line, bar]}
+        - type: object
+          additionalProperties: false
+          required: [kind, tripId]
+          properties:
+            kind: {const: open_trip}
+            tripId: {type: integer, minimum: 1}
+    Interpretation:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [outcome, actions]
+          properties:
+            outcome: {const: actions}
+            actions:
+              type: array
+              minItems: 1
+              maxItems: 6
+              items: {$ref: '#/components/schemas/Action'}
+        - type: object
+          additionalProperties: false
+          required: [outcome, message]
+          properties:
+            outcome: {enum: [clarify, unsupported]}
+            message: {type: string, minLength: 1}
+    AdoptionEvent:
+      type: object
+      additionalProperties: false
+      required: [interactionId, sessionId, occurredAt, templateId, source, actionKinds]
+      properties:
+        interactionId: {type: string, format: uuid}
+        sessionId: {type: string, format: uuid}
+        occurredAt: {type: string, format: date-time}
+        templateId: {const: bike-share}
+        source: {enum: [ui, chat]}
+        actionKinds:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ActionKind'}
+        fromSuggestion: {type: boolean}
+      allOf:
+        - if:
+            properties:
+              source: {const: ui}
+          then:
+            not:
+              required: [fromSuggestion]
