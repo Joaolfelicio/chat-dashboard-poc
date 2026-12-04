@@ -1,0 +1,61 @@
+# v0.1 planning inputs
+
+These decisions feed `$speckit-plan`. The feature spec remains the source for acceptance criteria.
+
+## Azure delivery
+
+- Define application resources as Bicep in the repo. The GitHub Actions deployment workflow must
+  provision or update them, deploy the app, and run a smoke test against its Azure URL.
+- Use GitHub-to-Azure OIDC. The first federated identity and role grant need a one-time authorized
+  bootstrap. Give the deployment identity the scope needed to create or update the pilot resources,
+  including the resource group if the workflow creates it.
+- Run validation and tests on pull requests with the local stub. Use a dedicated pilot deployment
+  workflow or environment for Azure resources and real-model runs. Confirm region, quota, and costs
+  before provisioning. A second deployment should be safe to run against the same environment.
+- The deploy smoke test must send an actual HTTP `QUERY /api/dashboard` through Azure ingress and
+  check the returned data. A local Rust test cannot verify ingress compatibility.
+
+## Tests and CI
+
+| Layer | What it should prove |
+| --- | --- |
+| Unit tests | Filter boundaries, sort and page math, action validation, and attribution rules. |
+| Integration and contract tests | The React and Rust action and dashboard contracts agree. The real local API returns the expected fixture data. Invalid, ambiguous, or failed changes preserve state. |
+| Playwright | The demo works with a deterministic stub in wide and narrow views. Cover chat and manual filters, trip details, late responses after chat switching, and keyboard navigation. Run Chromium and a WebKit mobile project. |
+| Device and accessibility checks | Run the primary flow on an iPhone in Safari, including the software keyboard. Add a basic automated accessibility scan and verify focus when the drawer opens and closes. |
+| Deployment smoke | The hosted app loads, the dashboard accepts `QUERY`, and a known filter returns the expected result. |
+| Model evals | Run labeled cases against live candidates on demand and before pilot selection. Keep this run separate from PR gates that must be repeatable without model credentials. |
+
+## Adoption instrumentation
+
+- Record one event for each committed, user-initiated dashboard interaction. Attribute it to
+  `ui` or `chat`, with an optional suggestion-prompt flag for chat. Store the action kinds,
+  dashboard template, a pseudonymous session identifier, and the event time. Use an interaction ID
+  to deduplicate retries. A multi-action prompt counts as one interaction with multiple action kinds.
+- Emit the success event after the change is applied. Track failures separately for diagnosis.
+  Initial loads, draft-only pill clicks, and follow-up data refreshes do not count as adoption.
+- Report successful interactions by source and action, the chat share of eligible interactions,
+  and the share of active pilot sessions that use chat for a dashboard action. Draft and send
+  counts for starter pills can be separate signals. Exclude raw prompts and filter values from
+  these events and verify that the logging sink respects the pilot cost target.
+
+## Model selection and evals
+
+- Keep Jev and other candidates behind the same Rust action contract. Jev is the first candidate
+  for bounded decisions such as sort direction and chart type. Also test exact arguments, date
+  ranges, free-text filters, and combined instructions before choosing it.
+- Compare Jev with a compact Microsoft Foundry model that supports structured output and is
+  available in the target region. Verify Jev access, model availability, price, and data handling
+  before making live calls. Use one model for the pilot if it passes the acceptance cases at an
+  acceptable speed.
+- Start with roughly 25–40 synthetic cases that record a prompt, relevant dashboard state, and the
+  expected normalized action, clarification, or no-change result. Include the demo, paraphrases,
+  compound requests, valid boundary values, invalid IDs, and ambiguous cases. Score behavior and
+  exact argument values with deterministic checks. Preserve the fixture and report format in Git.
+- Measure correctness, unintended state changes, end-to-end median and p95 latency, and estimated
+  cost per successful interaction. Report model request latency separately from data fetch and
+  browser rendering. Distinguish a warm run from a cold start. Repeat important cases to see if
+  results are stable. Treat the initial p95 as directional from a small sample.
+- Pick the fastest candidate that satisfies the correctness and clarification cases, with latency
+  and cost targets agreed during planning. Escalation to a second model is a later option if the
+  evals justify the extra latency, cost, and operational work.

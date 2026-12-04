@@ -4,7 +4,7 @@
 
 **Created**: December 4, 2026
 
-**Status**: Approved on 2026-12-04
+**Status**: Core scope approved on 2026-12-04. Follow-up requirements for adoption and evals recorded below.
 
 **Input**: Build a low-cost proof of concept to test before adapting it for work. Users start a conversation, attach a dashboard from a picker, and explore the same data through chat or direct controls. Use a realistic synthetic bike-share dashboard for the pilot.
 
@@ -91,6 +91,8 @@ A user resumes the right dashboard and conversation after switching views or cha
 - **FR-008** — Each chat MUST keep its own transcript and dashboard settings when switching chats. Layout changes, browsing the picker, and opening trip details MUST preserve those settings. Operations begun in one chat MUST stay scoped to that chat.
 - **FR-009** — Wide windows MUST offer split view, full-width chat, and full-width dashboard. Narrow windows MUST offer separate screens with return controls. The demo MUST be usable on iPhone Safari and representative 14-inch laptop, 16-inch laptop, and desktop browser windows, including typing and sending on iPhone.
 
+- **FR-010** — The pilot MUST record whether each successfully applied dashboard interaction began in chat or in a direct control. A chat prompt that started from a suggestion pill MUST remain attributable to chat. The pilot owner MUST be able to compare usage by source and action type. Retries and dashboard refreshes MUST avoid duplicate adoption counts. Adoption events MUST exclude raw prompt text and filter values.
+
 ### Key Entities
 
 - **Chat session** — A conversation, its transcript, and its optional dashboard attachment.
@@ -109,10 +111,12 @@ A user resumes the right dashboard and conversation after switching views or cha
 - **SC-004** — Opening trip #984 from the table and from chat shows the same details, including a 70-minute classic ride from Market to Union. Closing details restores the previous dashboard state.
 - **SC-005** — Complete the attach, filter, open-trip, and return-to-chat flow on each of four representative device or window classes. Verify both directions of chat switching and layout switching with the same state before and after.
 - **SC-006** — The ambiguity, unknown-trip, and out-of-range-page scenarios each show appropriate feedback and leave the last valid dashboard state intact.
+- **SC-007** — Apply the same filter once via the UI and once via chat. The pilot report shows one successful interaction from each source. Drafting a suggestion and retrying a data fetch do not increase either count.
+- **SC-008** — Before selecting a pilot model, compare Jev and a compact model candidate on the same labeled cases. Report action correctness, clarification and no-change behavior, observed latency, and estimated usage cost.
 
 ## Assumptions and Scope Boundaries
 
 - The pilot uses a deterministic synthetic bike-share dataset covering April 6 to June 28, 2026. The table defaults to eight trips per page. Ties when sorting by duration are ordered by trip ID so pagination is repeatable.
 - v0.1 includes one dashboard attachment per chat and one available dashboard template. The demo requires state restoration within the same browser session. Cross-device sync is outside v0.1. Existing display presets are in scope. Widget creation, resizing, replacement, metric changes, and widget-specific data filters are deferred.
 - The release target is a private repository under the user's GitHub account and a low-cost Azure pilot. The local demo comes first. Hosting must target free allowances where practical, with expected recurring and usage costs reviewed before provisioning the pilot.
-- The first local demo may use deterministic assistant responses. The cloud pilot is intended to exercise a real model. Record the example prompts and expected outcomes now so they can seed model evals later. An eval harness is outside v0.1.
+- The first local demo uses deterministic assistant responses. A small, repeatable eval harness is part of v0.1 and helps choose the real model for the cloud pilot. A dedicated eval platform and continuous evaluation of live user traffic are outside the pilot.
