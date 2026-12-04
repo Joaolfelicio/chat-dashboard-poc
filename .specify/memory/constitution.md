@@ -1,13 +1,3 @@
-<!--
-Sync Impact Report
-Version change: unratified scaffold → proposed 1.0.0
-Principles: added Chat-first exploration, Conversation-owned dashboards,
-  Validate dashboard actions, Responsive by design, and Verify the pilot with evidence.
-Added sections: Delivery Constraints and Review Sequence.
-Removed sections: none.
-Deferred: record the ratification date when the project owner approves this draft.
-Remove this report before committing the ratified constitution.
--->
 # Chat Dashboard PoC Constitution
 
 ## Core Principles
@@ -79,4 +69,4 @@ Use a major version for incompatible governance changes, a minor version for new
 expanded principles, and a patch version for clarifications. Record the review date and the
 new version with each approved change.
 
-**Version**: 1.0.0 (proposed) | **Ratified**: TODO(RATIFICATION_DATE) pending owner review | **Last Amended**: 2026-12-04
+**Version**: 1.0.0 | **Ratified**: 2026-12-04 | **Last Amended**: 2026-12-04

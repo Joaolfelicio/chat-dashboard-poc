@@ -4,7 +4,7 @@
 
 **Created**: December 4, 2026
 
-**Status**: Draft for review
+**Status**: Approved on 2026-12-04
 
 **Input**: Build a low-cost proof of concept to test before adapting it for work. Users start a conversation, attach a dashboard from a picker, and explore the same data through chat or direct controls. Use a realistic synthetic bike-share dashboard for the pilot.
 
