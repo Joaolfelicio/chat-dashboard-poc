@@ -8,6 +8,14 @@
 
 **Input**: Build a low-cost proof of concept to test before adapting it for work. Users start a conversation, attach a dashboard from a picker, and explore the same data through chat or direct controls. Use a realistic synthetic bike-share dashboard for the pilot.
 
+## Clarifications
+
+### Session 2026-12-04
+
+- Q: Who should be able to use the hosted Azure pilot? → A: Only the project owner can sign in and use the first hosted pilot.
+- Q: What monthly budget should we plan for, including Azure hosting, storage, and model usage? → A: Up to US$10 per month total.
+- Q: How quickly should the hosted dashboard update after you send a chat request? → A: Target 2.5 seconds at warm p95, with 4 seconds at warm p95 as the highest acceptable result. Report cold starts separately.
+
 ## User Scenarios & Testing
 
 ### User Story 1 — Attach a dashboard to a chat (P1)
@@ -90,8 +98,8 @@ A user resumes the right dashboard and conversation after switching views or cha
 - **FR-007** — Trip details MUST be reachable both from the table and through chat. Both paths MUST show identical fields for the same trip, in a slide-out on wide screens and a dedicated view on narrow screens.
 - **FR-008** — Each chat MUST keep its own transcript and dashboard settings when switching chats. Layout changes, browsing the picker, and opening trip details MUST preserve those settings. Operations begun in one chat MUST stay scoped to that chat.
 - **FR-009** — Wide windows MUST offer split view, full-width chat, and full-width dashboard. Narrow windows MUST offer separate screens with return controls. The demo MUST be usable on iPhone Safari and representative 14-inch laptop, 16-inch laptop, and desktop browser windows, including typing and sending on iPhone.
-
 - **FR-010** — The pilot MUST record whether each successfully applied dashboard interaction began in chat or in a direct control. A chat prompt that started from a suggestion pill MUST remain attributable to chat. The pilot owner MUST be able to compare usage by source and action type. Retries and dashboard refreshes MUST avoid duplicate adoption counts. Adoption events MUST exclude raw prompt text and filter values.
+- **FR-011** — The hosted pilot MUST allow interactive use only by the project owner. Anonymous visitors and other signed-in accounts MUST be denied application access. A dedicated non-interactive deployment identity may run authorized read-only smoke checks.
 
 ### Key Entities
 
@@ -114,9 +122,13 @@ A user resumes the right dashboard and conversation after switching views or cha
 - **SC-007** — Apply the same filter once via the UI and once via chat. The pilot report shows one successful interaction from each source. Drafting a suggestion and retrying a data fetch do not increase either count.
 - **SC-008** — Before selecting a pilot model, compare Jev and a compact model candidate on the same labeled cases. Report action correctness, clarification and no-change behavior, observed latency, and estimated usage cost.
 
+- **SC-009** — Verify that the project owner can use the hosted pilot and that both a signed-out visitor and a signed-in account other than the owner are denied access. Verify the deployment identity can perform only the authorized read-only smoke checks.
+- **SC-010** — Before provisioning, show that estimated total monthly costs for the owner-only pilot are within US$10 and identify how to check actual costs during the pilot.
+- **SC-011** — Measure elapsed time from Send to the committed dashboard update on a representative connection with the app warm. Target a p95 of 2.5 seconds, with 4 seconds as the maximum acceptable warm p95 for the pilot. Measure cold starts separately.
+
 ## Assumptions and Scope Boundaries
 
 - The pilot uses a deterministic synthetic bike-share dataset covering April 6 to June 28, 2026. The table defaults to eight trips per page. Ties when sorting by duration are ordered by trip ID so pagination is repeatable.
 - v0.1 includes one dashboard attachment per chat and one available dashboard template. The demo requires state restoration within the same browser session. Cross-device sync is outside v0.1. Existing display presets are in scope. Widget creation, resizing, replacement, metric changes, and widget-specific data filters are deferred.
-- The release target is a private repository under the user's GitHub account and a low-cost Azure pilot. The local demo comes first. Hosting must target free allowances where practical, with expected recurring and usage costs reviewed before provisioning the pilot.
+- The release target is a private repository under the user's GitHub account and a low-cost Azure pilot for the project owner. The local demo comes first. The pilot budget is US$10 per month total, including Azure infrastructure, storage, logging, and model usage. Review projected fixed and usage costs before provisioning and check actual spend during the pilot.
 - The first local demo uses deterministic assistant responses. A small, repeatable eval harness is part of v0.1 and helps choose the real model for the cloud pilot. A dedicated eval platform and continuous evaluation of live user traffic are outside the pilot.
