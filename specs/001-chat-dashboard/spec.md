@@ -1,0 +1,118 @@
+# Feature Specification — Chat-attached dashboards v0.1
+
+**Feature**: `001-chat-dashboard`
+
+**Created**: December 4, 2026
+
+**Status**: Draft for review
+
+**Input**: Build a low-cost proof of concept to test before adapting it for work. Users start a conversation, attach a dashboard from a picker, and explore the same data through chat or direct controls. Use a realistic synthetic bike-share dashboard for the pilot.
+
+## User Scenarios & Testing
+
+### User Story 1 — Attach a dashboard to a chat (P1)
+
+A pilot user starts a plain conversation and chooses a dashboard when they need one.
+
+**Why this priority**: The dashboard is a workspace attached to a conversation. The picker gives future dashboard types a place to live.
+
+**Independent test**: Start a new chat, open and close the picker, then attach **Bike-share trips**.
+
+**Acceptance scenarios**
+
+1. **Given** a new chat, **when** the user opens it, **then** the chat shows a message input and a **Dashboards** control.
+2. **Given** a chat without a dashboard, **when** the user opens and closes the picker, **then** browsing alone leaves the chat without an attachment.
+3. **Given** the picker is open, **when** the user selects **Bike-share trips**, **then** that chat receives the dashboard and shows the default widgets, filters, and first table page. Opening the same dashboard again restores its existing state.
+
+### User Story 2 — Explore trips through chat and direct controls (P1)
+
+A user can start with a suggested prompt, follow up in their own words, and fine-tune the view directly.
+
+**Why this priority**: This tests whether chat is a useful way to drive a dashboard while keeping ordinary dashboard controls available.
+
+**Independent test**: Open a chat with the default dashboard and get the same result once through chat and once through direct filters.
+
+**Acceptance scenarios**
+
+1. **Given** an attached dashboard, **when** the user chooses **Weekend rides**, **then** the composer gets an editable draft. Sending “Show weekend rides from downtown stations in June” applies the matching shared filters and reports what changed.
+2. **Given** the same starting state, **when** the user applies June, downtown stations, and weekends through **Filters**, **then** the widgets, table, and active chips match the result from chat. Removing the **Weekends** chip updates the same dataset and resets the table to page one.
+3. **Given** filtered results, **when** the user asks to sort by duration, go to page two, or switch the trend to bars, **then** the requested view changes. Summary widgets still represent all matching trips.
+4. **Given** the dashboard is attached, **when** the user asks “Show me the busiest ones,” **then** the assistant asks what to rank or by which metric and keeps the current state while waiting for clarification.
+5. **Given** the user sends a clear request that combines sorting and pagination, **when** it succeeds, **then** page two is drawn from the newly sorted results.
+
+### User Story 3 — Inspect a trip (P2)
+
+A user opens a trip from the table or asks the assistant to open it.
+
+**Why this priority**: Opening a record tests whether the assistant can drive a specific interface action beyond changing filters.
+
+**Independent test**: Open the same trip through its row control and an assistant prompt, then return to the table.
+
+**Acceptance scenarios**
+
+1. **Given** a trip appears in the table, **when** the user selects its trip ID, **then** the detail view shows the correct date, bike type, duration, distance, departure station and time, and arrival station and time.
+2. **Given** there are trips on the current results page, **when** the user selects the **Open trip #…** suggestion, **then** it drafts a prompt using a trip on that page. Sending the prompt opens the same detail view as selecting that trip directly.
+3. **Given** the details view is open, **when** the user closes it or returns to the dashboard, **then** the filters, sort, and page are preserved.
+
+### User Story 4 — Move between chats and layouts (P2)
+
+A user resumes the right dashboard and conversation after switching views or chats.
+
+**Why this priority**: Chat and dashboard state are tied to the conversation, and the pilot spans phone and desktop browsers.
+
+**Independent test**: Change Chat A's dashboard, open Chat B, then return to Chat A and toggle the layout.
+
+**Acceptance scenarios**
+
+1. **Given** Chat A has a transcript and a filtered dashboard, **when** the user opens a fresh Chat B and returns to A, **then** B starts on its own and A restores its transcript, dashboard, filters, sort, page, and chart display.
+2. **Given** a wide laptop or desktop window, **when** the user expands chat or expands the dashboard and then returns to split view, **then** both surfaces restore their previous content and query settings. The chat remains usable in its full-width view.
+3. **Given** a narrow iPhone viewport, **when** the user moves between chat, dashboard, and trip details, **then** each takes the available width, back controls restore the previous view, and the user can send a prompt while the keyboard is present.
+4. **Given** a request in Chat A is still pending, **when** the user switches to Chat B before it completes, **then** the response and any resulting dashboard change stay with Chat A.
+
+### Edge Cases
+
+- An unrelated or unsupported prompt gets a short explanation of the available dashboard actions. A dashboard action sent before attachment guides the user to **Dashboards**.
+- An invalid date range, an unavailable table page, or an unknown trip ID gets clear feedback. The last valid view is preserved.
+- A valid filter with zero matches shows an empty result and leaves filters available to edit or clear.
+- If a dashboard update fails, the app reports the failure and keeps the last successfully applied view. Users can retry.
+- The trip suggestion is hidden when the current page has zero trips. If an explicit trip ID exists outside the filtered results, the user can still inspect it without changing those filters.
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001** — New chats MUST accept free-form messages and start without an attached dashboard. The **Dashboards** picker MUST provide at least the **Bike-share trips** template. Selecting it MUST attach one dashboard instance to the current chat.
+- **FR-002** — The bike-share dashboard MUST show matching-trip count, average duration, active stations, and weekend share. It MUST include a weekly trend, station activity, day of week, ride duration, and bike type widgets, plus a paginated trip table. Weekly results MUST show the active date window.
+- **FR-003** — Direct controls MUST support an inclusive date range, case-insensitive text matching on station, bike type, or trip ID, station or downtown grouping, weekday or weekend, bike type, and minimum duration. Users MUST be able to remove individual active filters and clear them all.
+- **FR-004** — The assistant MUST support the dashboard filter controls, table sort by duration in either direction, paging by number or by next and previous, selecting the trend's line or bar display, and opening trip details by ID. Chat and direct controls MUST operate on the same dashboard state. Global filters MUST apply to every widget and the table. Sorting and pagination MUST affect table rows, with page changes leaving the summaries intact. Applying or removing a filter MUST return the table to its first page.
+- **FR-005** — With a dashboard attached, the composer MUST indicate that users can ask about it. A small set of suggestions above the composer MUST include starter prompts and useful follow-ups based on the current view. Pills MUST fill an editable draft and wait for Send. An eligible results page MUST offer an example that opens one of its trips.
+- **FR-006** — The assistant MUST ask for clarification when a request has multiple plausible meanings. Successful replies MUST report the action applied. Invalid, unsupported, and failed actions MUST follow the feedback and state-preservation behaviors described in Edge Cases.
+- **FR-007** — Trip details MUST be reachable both from the table and through chat. Both paths MUST show identical fields for the same trip, in a slide-out on wide screens and a dedicated view on narrow screens.
+- **FR-008** — Each chat MUST keep its own transcript and dashboard settings when switching chats. Layout changes, browsing the picker, and opening trip details MUST preserve those settings. Operations begun in one chat MUST stay scoped to that chat.
+- **FR-009** — Wide windows MUST offer split view, full-width chat, and full-width dashboard. Narrow windows MUST offer separate screens with return controls. The demo MUST be usable on iPhone Safari and representative 14-inch laptop, 16-inch laptop, and desktop browser windows, including typing and sending on iPhone.
+
+### Key Entities
+
+- **Chat session** — A conversation, its transcript, and its optional dashboard attachment.
+- **Dashboard template** — A named dashboard a user can pick. Bike-share trips is the first.
+- **Dashboard state** — The selected template, shared filters, table sorting and page, trend display mode, and selected trip.
+- **Trip** — An identified ride with date, bike type, departure and arrival stations and times, duration, and distance.
+- **Assistant action** — A requested change to dashboard state or a request to inspect one trip.
+
+## Success Criteria
+
+### Measurable Outcomes
+
+- **SC-001** — Starting from a blank chat, selecting **Bike-share trips** produces the default dashboard with 996 sample trips across six stations and 12 weeks. The preset has four summary cards, five charts, and one detail table.
+- **SC-002** — The June downtown weekends demo returns 62 trips through either control path. After sorting by duration descending, page two starts with trip #698. Each summary and chart still uses all 62 trips. Removing the Weekends filter returns 186 June downtown trips and page one.
+- **SC-003** — A June 1–14 date filter and a text match for Central return 26 trips through either control path. A zero-match filter shows an empty state and can be cleared.
+- **SC-004** — Opening trip #984 from the table and from chat shows the same details, including a 70-minute classic ride from Market to Union. Closing details restores the previous dashboard state.
+- **SC-005** — Complete the attach, filter, open-trip, and return-to-chat flow on each of four representative device or window classes. Verify both directions of chat switching and layout switching with the same state before and after.
+- **SC-006** — The ambiguity, unknown-trip, and out-of-range-page scenarios each show appropriate feedback and leave the last valid dashboard state intact.
+
+## Assumptions and Scope Boundaries
+
+- The pilot uses a deterministic synthetic bike-share dataset covering April 6 to June 28, 2026. The table defaults to eight trips per page. Ties when sorting by duration are ordered by trip ID so pagination is repeatable.
+- v0.1 includes one dashboard attachment per chat and one available dashboard template. The demo requires state restoration within the same browser session. Cross-device sync is outside v0.1. Existing display presets are in scope. Widget creation, resizing, replacement, metric changes, and widget-specific data filters are deferred.
+- The release target is a private repository under the user's GitHub account and a low-cost Azure pilot. The local demo comes first. Hosting must target free allowances where practical, with expected recurring and usage costs reviewed before provisioning the pilot.
+- The first local demo may use deterministic assistant responses. The cloud pilot is intended to exercise a real model. Record the example prompts and expected outcomes now so they can seed model evals later. An eval harness is outside v0.1.
