@@ -1,50 +1,82 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+Version change: unratified scaffold → proposed 1.0.0
+Principles: added Chat-first exploration, Conversation-owned dashboards,
+  Validate dashboard actions, Responsive by design, and Verify the pilot with evidence.
+Added sections: Delivery Constraints and Review Sequence.
+Removed sections: none.
+Deferred: record the ratification date when the project owner approves this draft.
+Remove this report before committing the ratified constitution.
+-->
+# Chat Dashboard PoC Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Chat-first exploration
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+The app MUST make dashboard actions discoverable in chat through editable starter and
+follow-up prompts. The same supported data actions MUST be available through direct controls.
+Both paths MUST use the same active filters and produce equivalent results for equivalent inputs.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. Conversation-owned dashboards
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+A new conversation MUST support chat on its own and let the user attach a dashboard by choice.
+The transcript and the attached dashboard state MUST belong to that conversation. Switching
+conversations, switching layouts, or completing a request from another conversation MUST
+preserve that boundary.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. Validate dashboard actions
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+The application MUST validate assistant-proposed actions against the current dashboard's supported
+operations and data fields. A reply MUST report a change only after it succeeds. Ambiguous
+requests MUST leave the applied view intact while the assistant asks for clarification. Dashboard
+data requests MUST be read-only.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. Responsive by design
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Every primary flow MUST be usable in iPhone Safari and in representative laptop and desktop
+browser windows. A narrow layout MUST make it possible to move between chat, dashboard, and
+record details while preserving state. A wide layout MUST keep split view and full-width views
+available. Review both the rendered layout and the interactions before calling the flow complete.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### V. Verify the pilot with evidence
+
+Each milestone MUST have a repeatable demo and observable success criteria. The first milestone
+MUST work locally using synthetic data and a deterministic assistant stub. Keep representative
+prompts and expected outcomes for future model evals. The real model and the cloud deployment
+each require their own verification after the local milestone.
+
+## Delivery Constraints
+
+- React with assistant-ui provides the browser experience, and Rust provides the API. Use
+  HTTP `QUERY` for dashboard data and validate its browser-to-server path locally and
+  through Azure ingress before the pilot.
+- Keep model calls behind the Rust API so the local stub and the eventual model can serve
+  the same dashboard actions. Pick the pilot model in the plan.
+- Use the owner's private GitHub repository for project source and Azure for the pilot.
+  Target free allowances where practical and review expected costs before provisioning
+  paid resources. Use synthetic data for the PoC.
+- v0.1 supports browsing a preset dashboard. Resizing, replacing, and changing the metrics
+  of individual widgets belong in a separate spec.
+
+## Review Sequence
+
+1. Review and ratify this constitution with the project owner.
+2. Review the feature specification against the constitution and agree on acceptance criteria.
+3. Review the technical plan and task list.
+4. Set an implementation goal with a browser demo as the finish line.
+5. Review the demo evidence and device coverage before calling the milestone complete.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+The project owner approves the initial constitution and amendments. Document the reason
+and impact of an amendment, then review any affected specs, plans, tasks, and acceptance
+criteria. Commit and push each completed Spec Kit step to the private repository so the
+project history records what changed and when. Commit and push review updates as separate
+changes so the original draft stays visible in history.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+Use a major version for incompatible governance changes, a minor version for new or
+expanded principles, and a patch version for clarifications. Record the review date and the
+new version with each approved change.
+
+**Version**: 1.0.0 (proposed) | **Ratified**: TODO(RATIFICATION_DATE) pending owner review | **Last Amended**: 2026-12-04
