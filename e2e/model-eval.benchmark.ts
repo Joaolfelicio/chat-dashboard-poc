@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const warmupCount = 2;
@@ -80,6 +81,7 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   if (!provider || !['decision', 'structured', 'stub'].includes(provider)) throw new Error('Set EVAL_BROWSER_PROVIDER');
   const network = process.env.EVAL_BROWSER_NETWORK;
   if (!network) throw new Error('Set EVAL_BROWSER_NETWORK to the network description used for both candidates');
+  const requestGapMs = provider === 'stub' ? 0 : 5_000;
 
   async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
     try {
@@ -91,9 +93,15 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
 
   const cold = await sample(scenarios[0]);
   const warmups: Sample[] = [];
-  for (let i = 0; i < warmupCount; i++) warmups.push(await sample(scenarios[i]));
+  for (let i = 0; i < warmupCount; i++) {
+    if (requestGapMs) await delay(requestGapMs);
+    warmups.push(await sample(scenarios[i]));
+  }
   const warm: Sample[] = [];
-  for (let i = 0; i < measuredCount; i++) warm.push(await sample(scenarios[i % scenarios.length]));
+  for (let i = 0; i < measuredCount; i++) {
+    if (requestGapMs) await delay(requestGapMs);
+    warm.push(await sample(scenarios[i % scenarios.length]));
+  }
   const successful = warm.flatMap((entry) => 'timings' in entry ? [entry.timings] : []);
   const summary = Object.fromEntries(
     (['sendToCommitMs','modelMs','dataFetchMs','renderingMs'] as const).map((metric) => {
@@ -106,7 +114,7 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   const report = {
     provider, network, browser: `Chromium ${browser.version()}`,
     coldProtocol: 'First prompt after starting a fresh loopback server and browser. Provider infrastructure coldness is unknown.',
-    cold, warmups, warm, summary,
+    requestGapMs, cold, warmups, warm, summary,
     timingGate: complete && p95 !== null && p95 <= 4000,
     meetsTarget: complete && p95 !== null && p95 <= 2500,
   };

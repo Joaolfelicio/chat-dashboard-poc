@@ -1,8 +1,9 @@
 use chat_dashboard::{
     assistant::config::ProviderConfig,
-    eval::{frozen_fixture, run},
+    eval::{RunOptions, frozen_fixture, run},
     trips::{TripRepository, fixture::FixtureRepository},
 };
+use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -14,14 +15,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = ProviderConfig::from_environment()?;
     let fixture = frozen_fixture()?;
     let repository = FixtureRepository::load()?;
+    let request_gap = if config.name == "stub" {
+        Duration::ZERO
+    } else {
+        Duration::from_secs(5)
+    };
     let report = run(
         config.provider.as_ref(),
         &config.name,
         &config.deployment,
         &fixture,
         repository.dataset()?,
-        2,
-        config.rates,
+        RunOptions {
+            warmups: 2,
+            rates: config.rates,
+            request_gap,
+        },
     )
     .await;
     println!("{}", serde_json::to_string_pretty(&report)?);
