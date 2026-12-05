@@ -70,6 +70,27 @@ static ARRIVAL_FILTER: LazyLock<Regex> = LazyLock::new(|| {
           \s+to\s+(?:{stations})\b"
     ))
 });
+static PRESERVE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?:do\s+not|don['’]t|never)\s+(?:clear|reset|sort|filter|change|update|switch|apply|remove|drop|open)\b
+        |\b(?:leave|keep)\s+(?:the\s+)?(?:dashboard|view|filters|sort|chart|everything)
+          \s+(?:exactly\s+)?(?:unchanged|as\s+(?:it\s+)?is)\b",
+    )
+});
+static REMOVE_DAY_FILTER: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)^(?:please\s+)?
+        (?:drop|keep\s+everything(?:\s+else)?\s+except(?:\s+for)?
+           |keep\s+the\s+station\s+and\s+dates\s*,?\s+but\s+drop)
+        \s+(?:the\s+)?(weekday|weekend)s?(?:\s+filter)?\s*[.!?]?$",
+    )
+});
+static UNCLEAR_DAY_FILTER: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?:wek(?:day|end)|week(?:dya|edn|nd))s?\b
+        |\b(?:except(?:\s+for)?|excluding|without|drop|not|no)\s+(?:the\s+)?(?:weekday|weekend)s?\b",
+    )
+});
 
 pub struct Stub;
 
@@ -117,17 +138,56 @@ pub(super) fn clauses(message: &str) -> Vec<&str> {
     parts
 }
 
-pub(super) fn requests_arrival_filter(message: &str) -> bool {
-    let message = QUOTED_SEARCH.replace_all(message, " ");
-    clauses(&message).into_iter().any(|clause| {
+fn any_filter_criterion(message: &str, matches: impl Fn(&str) -> bool) -> bool {
+    clauses(message).into_iter().any(|clause| {
         let Some(search) = TEXT.find(clause) else {
-            return ARRIVAL_FILTER.is_match(clause);
+            return matches(clause);
         };
-        ARRIVAL_FILTER.is_match(&clause[..search.start()])
+        matches(&clause[..search.start()])
             || SEARCH_CONTINUATION
                 .find(search.as_str())
-                .is_some_and(|next| ARRIVAL_FILTER.is_match(&search.as_str()[next.start()..]))
+                .is_some_and(|next| matches(&search.as_str()[next.start()..]))
     })
+}
+
+pub(super) fn guard_filter_request(
+    message: &str,
+    active_day_type: Option<DayType>,
+) -> Option<Interpretation> {
+    let criteria = QUOTED_SEARCH.replace_all(message, " ");
+    if any_filter_criterion(&criteria, |text| ARRIVAL_FILTER.is_match(text)) {
+        return Some(unsupported(
+            "Arrival station filters are not supported yet. Your dashboard is unchanged.",
+        ));
+    }
+    if any_filter_criterion(&criteria, |text| PRESERVE_VIEW.is_match(text)) {
+        return Some(unsupported("I’ll leave the dashboard as it is."));
+    }
+    if let Some(removal) = REMOVE_DAY_FILTER.captures(message.trim()) {
+        let day_type = if removal[1].eq_ignore_ascii_case("weekend") {
+            DayType::Weekend
+        } else {
+            DayType::Weekday
+        };
+        return Some(if active_day_type == Some(day_type) {
+            Interpretation::Actions {
+                actions: vec![Action::SetFilters {
+                    patch: FilterPatch {
+                        day_type: Some(None),
+                        ..Default::default()
+                    },
+                }],
+            }
+        } else {
+            clarify("That day filter isn’t active. Which days should I show?")
+        });
+    }
+    if any_filter_criterion(&criteria, |text| UNCLEAR_DAY_FILTER.is_match(text)) {
+        return Some(clarify(
+            "Which day filter did you mean? Choose weekdays, weekends, or all days.",
+        ));
+    }
+    None
 }
 
 fn append_action(

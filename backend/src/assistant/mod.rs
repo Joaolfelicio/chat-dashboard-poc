@@ -85,22 +85,22 @@ pub async fn interpret(
             "Send a message of 1–2000 characters and up to four recent messages.",
         ));
     }
-    if let Some(dashboard) = &mut input.dashboard {
+    let guarded = if let Some(dashboard) = &mut input.dashboard {
         dashboard.query.normalize()?;
         if dashboard.selected_trip_id == Some(0) {
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
-        if stub::requests_arrival_filter(&input.message) {
-            return Ok(ProviderOutput {
-                interpretation: Interpretation::Unsupported {
-                    message: "Arrival station filters are not supported yet. Your dashboard is unchanged."
-                        .into(),
-                },
-                usage: None,
-            });
-        }
-    }
-    let output = provider.interpret(&input).await?;
+        stub::guard_filter_request(&input.message, dashboard.query.filters.day_type)
+    } else {
+        None
+    };
+    let output = match guarded {
+        Some(interpretation) => ProviderOutput {
+            interpretation,
+            usage: None,
+        },
+        None => provider.interpret(&input).await?,
+    };
     validate(
         &output.interpretation,
         input.dashboard.as_ref().map(|dashboard| &dashboard.query),
