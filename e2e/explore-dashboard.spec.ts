@@ -105,3 +105,41 @@ test('arrival requests preserve the dashboard and discard compound changes', asy
   }
   expect(dashboardQueries).toBe(0);
 });
+
+test('declines negation and unclear qualifiers, and removes only the requested day filter', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show weekend rides from downtown stations in June');
+  await openDashboard(page);
+  const matching = page.getByTestId('metric-matching-trips');
+  await expect(matching).toHaveText('62');
+  const rows = page.getByRole('table').locator('tbody');
+  const originalRows = await rows.innerText();
+  const queries: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'QUERY' && request.url().endsWith('/api/dashboard')) {
+      queries.push(request.postDataJSON());
+    }
+  });
+
+  for (const [prompt, feedback] of [
+    ['Please don’t clear any filters yet.', /leave the dashboard as it is/],
+    ['Show wekday rides from Union.', /Which day filter did you mean/],
+  ] as const) {
+    await send(page, prompt);
+    await expect(page.getByText(feedback)).toBeVisible();
+    await openDashboard(page);
+    await expect(matching).toHaveText('62');
+    expect(await rows.innerText()).toBe(originalRows);
+  }
+  expect(queries).toHaveLength(0);
+
+  await send(page, 'Keep everything except weekends.');
+  await openDashboard(page);
+  await expect(matching).toHaveText('186');
+  await expect(page.getByRole('button', { name: 'Remove Weekends filter' })).toHaveCount(0);
+  expect(queries).toHaveLength(1);
+  expect(queries[0]).toMatchObject({
+    filters: { dateFrom: '2026-06-01', dateTo: '2026-06-30', station: 'downtown' },
+  });
+  expect(queries[0]).not.toHaveProperty('filters.dayType');
+});

@@ -148,7 +148,7 @@ async fn arrival_requests_are_rejected_before_the_provider_can_propose_actions()
 }
 
 #[tokio::test]
-async fn departure_filters_and_literal_arrival_searches_are_still_supported() {
+async fn departure_filters_and_literal_searches_are_still_supported() {
     for (message, patch) in [
         (
             "Show trips that departed from Union.",
@@ -160,12 +160,78 @@ async fn departure_filters_and_literal_arrival_searches_are_still_supported() {
             json!({"text":"arrived at Union"}),
         ),
         ("Search for destination", json!({"text":"destination"})),
+        (
+            "Search for “don’t clear the filters”",
+            json!({"text":"don’t clear the filters"}),
+        ),
+        ("Search for wekday", json!({"text":"wekday"})),
     ] {
         let (status, result) = interpret(body(message, dashboard(1))).await;
         assert_eq!(status, StatusCode::OK, "{message}");
         assert_eq!(
             result,
             json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":patch}]}),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn negated_and_unresolved_day_requests_return_no_actions() {
+    for (message, outcome, feedback) in [
+        (
+            "Please don’t clear any filters yet.",
+            "unsupported",
+            "as it is",
+        ),
+        (
+            "Do not sort by duration descending. Leave the dashboard exactly as it is.",
+            "unsupported",
+            "as it is",
+        ),
+        (
+            "Show wekday rides from Union.",
+            "clarify",
+            "Which day filter",
+        ),
+        (
+            "Sort by duration, then show wekday rides from Union.",
+            "clarify",
+            "Which day filter",
+        ),
+        (
+            "Show trips from Union without weekends.",
+            "clarify",
+            "Which day filter",
+        ),
+        (
+            "Keep everything except weekends.",
+            "clarify",
+            "That day filter isn’t active",
+        ),
+    ] {
+        let (status, result) = interpret(body(message, dashboard(2))).await;
+        assert_eq!(status, StatusCode::OK, "{message}");
+        assert_eq!(result["outcome"], outcome, "{message}");
+        assert!(result.get("actions").is_none(), "{message}");
+        assert!(result["message"].as_str().unwrap().contains(feedback));
+    }
+}
+
+#[tokio::test]
+async fn removing_an_active_day_filter_clears_only_that_field() {
+    let mut view = dashboard(2);
+    view["query"]["filters"] = json!({"station":"downtown","dayType":"weekend","dateFrom":"2026-06-01","dateTo":"2026-06-30"});
+    for message in [
+        "Keep everything except weekends.",
+        "Keep the station and dates, but drop the weekend filter.",
+        "Drop the weekend filter.",
+    ] {
+        let (status, result) = interpret(body(message, view.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{message}");
+        assert_eq!(
+            result,
+            json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":{"dayType":null}}]}),
             "{message}"
         );
     }
