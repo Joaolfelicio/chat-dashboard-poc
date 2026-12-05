@@ -37,10 +37,38 @@ static MIN_DURATION: LazyLock<Regex> = LazyLock::new(|| {
         r"\b(?:at least|minimum(?: duration)?(?: of)?|duration of at least)\s+(\d+)\s*(?:min(?:ute)?s?)?\b",
     )
 });
+const TEXT_COMMAND: &str = r"\b(?:text(?: match)?|search(?: for)?|containing|match(?:ing)?)";
 static TEXT: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(
-        r#"(?i)\b(?:text(?: match)?|search(?: for)?|containing|match(?:ing)?)\s+["“]?(.+?)["”]?(?:\s*,?\s+please)?$"#,
-    )
+    pattern(&format!(
+        r#"(?i){TEXT_COMMAND}\s+["“]?(.+?)["”]?(?:\s*,?\s+please)?$"#
+    ))
+});
+static QUOTED_SEARCH: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(&format!(
+        r#"(?i){TEXT_COMMAND}\s+(?:"[^"]*"|“[^”]*”|'[^']*')"#
+    ))
+});
+static SEARCH_CONTINUATION: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\band\s+(?:show|filter|include|only|that|which)\b"));
+const STATION_FILTERS: [(&str, StationFilter); 7] = [
+    ("downtown", StationFilter::Downtown),
+    ("central", StationFilter::Central),
+    ("market", StationFilter::Market),
+    ("union", StationFilter::Union),
+    ("riverside", StationFilter::Riverside),
+    ("west park", StationFilter::WestPark),
+    ("lakeside", StationFilter::Lakeside),
+];
+static ARRIVAL_FILTER: LazyLock<Regex> = LazyLock::new(|| {
+    let stations = STATION_FILTERS
+        .map(|(name, _)| name.replace(' ', r"\s+"))
+        .join("|");
+    pattern(&format!(
+        r"(?ix)\b(?:arriv(?:e[ds]?|ing|als?)|destinations?|(?:end|drop[\s-]?off)\s+stations?)\b
+        |\b(?:end(?:s|ed|ing)?|finish(?:es|ed|ing)?|drop(?:s|ped|ping)?\s+off)\s+at\b
+        |\b(?:from\s+(?:{stations})(?:\s+station)?|rides?|trips?|heading|headed|going)
+          \s+to\s+(?:{stations})\b"
+    ))
 });
 
 pub struct Stub;
@@ -87,6 +115,19 @@ pub(super) fn clauses(message: &str) -> Vec<&str> {
     }
     parts.push(message[start..].trim());
     parts
+}
+
+pub(super) fn requests_arrival_filter(message: &str) -> bool {
+    let message = QUOTED_SEARCH.replace_all(message, " ");
+    clauses(&message).into_iter().any(|clause| {
+        let Some(search) = TEXT.find(clause) else {
+            return ARRIVAL_FILTER.is_match(clause);
+        };
+        ARRIVAL_FILTER.is_match(&clause[..search.start()])
+            || SEARCH_CONTINUATION
+                .find(search.as_str())
+                .is_some_and(|next| ARRIVAL_FILTER.is_match(&search.as_str()[next.start()..]))
+    })
 }
 
 fn append_action(
@@ -248,15 +289,7 @@ fn filter_patch(original: &str, lower: &str) -> Result<FilterPatch, Interpretati
     } else if criteria.contains("weekday") {
         patch.day_type = Some((!clear).then_some(DayType::Weekday));
     }
-    for (name, station) in [
-        ("downtown", StationFilter::Downtown),
-        ("central", StationFilter::Central),
-        ("market", StationFilter::Market),
-        ("union", StationFilter::Union),
-        ("riverside", StationFilter::Riverside),
-        ("west park", StationFilter::WestPark),
-        ("lakeside", StationFilter::Lakeside),
-    ] {
+    for (name, station) in STATION_FILTERS {
         if criteria
             .split(|ch: char| !ch.is_alphanumeric())
             .any(|word| word == name)

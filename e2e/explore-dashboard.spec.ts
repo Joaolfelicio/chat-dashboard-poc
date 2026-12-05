@@ -75,3 +75,33 @@ test('invalid and transient requests retain the committed view and can be retrie
   await expect(page.getByLabel('Duration sort')).toHaveValue('duration_asc');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('arrival requests preserve the dashboard and discard compound changes', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show trips departing from Market');
+  await expect(page.getByText(/Updated filters/)).toBeVisible();
+  await openDashboard(page);
+  const activeFilter = page.getByRole('button', { name: 'Remove Market filter' });
+  await expect(activeFilter).toBeVisible();
+  const rows = page.getByRole('table').locator('tbody');
+  const originalRows = await rows.innerText();
+  let dashboardQueries = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'QUERY' && request.url().endsWith('/api/dashboard')) {
+      dashboardQueries++;
+    }
+  });
+
+  for (const [index, prompt] of [
+    'Show only trips that arrived at Union.',
+    'Sort by duration descending, then show trips from Market to Union.',
+  ].entries()) {
+    await send(page, prompt);
+    await expect(page.getByText(/Arrival station filters are not supported yet/)).toHaveCount(index + 1);
+    await openDashboard(page);
+    await expect(activeFilter).toBeVisible();
+    await expect(page.getByLabel('Duration sort')).toHaveValue('fixture');
+    expect(await rows.innerText()).toBe(originalRows);
+  }
+  expect(dashboardQueries).toBe(0);
+});
