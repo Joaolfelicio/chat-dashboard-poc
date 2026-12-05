@@ -74,10 +74,10 @@ description: "Implementation tasks for chat-attached dashboards v0.1"
 
 **Independent test** — Change Chat A, start Chat B while A is pending, and confirm B stays untouched. Return to A, expand chat and dashboard, then reload with an unsent suggestion and open details. Verify restoration and that interrupted work is retryable.
 
-- [ ] T030 [P] [US4] Test chat switching, stale revisions, interrupted and completed reloads, late responses, and focus isolation in `frontend/src/chat/session.test.ts` and `e2e/chat-isolation.spec.ts`.
-- [ ] T031 [P] [US4] Add Chromium and WebKit layout and accessibility flows in `e2e/responsive-workspace.spec.ts`. Cover split, full-width chat/dashboard, narrow back navigation, keyboard traversal and focus, and representative 14-inch, 16-inch, and desktop window sizes.
-- [ ] T032 [US4] Persist and hydrate state per chat in `frontend/src/chat/session.ts` and `frontend/src/chat/sessionStorage.ts`. Keep the active chat separate and allow retry of interrupted work with its original attribution. Implement the [data model](data-model.md) fields `ChatSession.id`, `ChatSession.transcript`, `ChatSession.draft`, `ChatSession.fromSuggestion`, `ChatSession.pendingInteractionId`, `ChatSession.dashboardRevision`, and `DashboardView.layout`.
-- [ ] T033 [US4] Bind chat navigation and the split, expanded and narrow layouts to the session state in `frontend/src/chat/Workspace.tsx`, `frontend/src/chat/ChatList.tsx`, and `frontend/src/workspace.css`. Keep late updates scoped to their origin and pass T030–T031.
+- [X] T030 [P] [US4] Test chat switching, stale revisions, interrupted and completed reloads, late responses, and focus isolation in `frontend/src/chat/session.test.ts` and `e2e/chat-isolation.spec.ts`.
+- [X] T031 [P] [US4] Add Chromium and WebKit layout and accessibility flows in `e2e/responsive-workspace.spec.ts`. Cover split, full-width chat/dashboard, narrow back navigation, keyboard traversal and focus, and representative 14-inch, 16-inch, and desktop window sizes.
+- [X] T032 [US4] Persist and hydrate state per chat in `frontend/src/chat/session.ts` and `frontend/src/chat/sessionStorage.ts`. Keep the active chat separate and allow retry of interrupted work with its original attribution. Implement the [data model](data-model.md) fields `ChatSession.id`, `ChatSession.transcript`, `ChatSession.draft`, `ChatSession.fromSuggestion`, `ChatSession.pendingInteractionId`, `ChatSession.dashboardRevision`, and `DashboardView.layout`.
+- [X] T033 [US4] Bind chat navigation and the split, expanded and narrow layouts to the session state in `frontend/src/chat/Workspace.tsx`, `frontend/src/chat/ChatList.tsx`, and `frontend/src/workspace.css`. Keep late updates scoped to their origin and pass T030–T031.
 
 ## Phase 7: Cross-cutting delivery and pilot acceptance
 

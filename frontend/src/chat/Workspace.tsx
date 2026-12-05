@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
 import { TripDetails } from '../dashboard/TripDetails';
@@ -6,24 +6,56 @@ import { DashboardPicker } from '../dashboard/DashboardPicker';
 import { bikeShare } from '../dashboard/templates';
 import { AssistantRuntime, Transcript } from './AssistantRuntime';
 import { Composer } from './Composer';
+import { ChatList } from './ChatList';
 import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
-import { type ChatSession, makeMessage, newChat, startingView } from './session';
+import { type ChatSession, type DashboardView, makeMessage, newChat, startingView } from './session';
+import { persistWorkspace, restoreWorkspace } from './sessionStorage';
 
 export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => void }) {
-  const [chats, setChats] = useState(() => [newChat(0)]);
-  const [activeId, setActiveId] = useState(chats[0].id);
+  const [initial] = useState(() => restoreWorkspace(sessionStorage));
+  const [chats, setChats] = useState(initial.chats);
+  const [activeId, setActiveId] = useState(initial.activeId);
   const [picker, setPicker] = useState(false);
-  const [narrowChat, setNarrowChat] = useState(false);
   const [loadingIds, setLoadingIds] = useState<string[]>([]);
   const [attachErrors, setAttachErrors] = useState<Record<string, string>>({});
+  const leavingPage = useRef(false);
+  const viewportRoot = useRef<HTMLDivElement>(null);
   const latest = useRef(chats);
   const detailOpeners = useRef(new Map<string, HTMLElement>());
   const latestActive = useRef(activeId);
   const chat = chats.find(({ id }) => id === activeId) ?? chats[0];
 
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = viewportRoot.current;
+    const resize = () => {
+      if (viewport.scale === 1) root?.style.setProperty('--visual-height', `${viewport.height}px`);
+      else root?.style.removeProperty('--visual-height');
+    };
+    viewport.addEventListener('resize', resize);
+    resize();
+    return () => viewport.removeEventListener('resize', resize);
+  }, []);
+
+  useEffect(() => {
+    // Fetch may reject on reload before the previous page stops executing callbacks.
+    const leave = () => { leavingPage.current = true; };
+    const returnToPage = () => { leavingPage.current = false; };
+    window.addEventListener('beforeunload', leave);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', returnToPage);
+    return () => {
+      window.removeEventListener('beforeunload', leave);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', returnToPage);
+    };
+  }, []);
+
   function replaceChats(next: ChatSession[]) {
     latest.current = next;
     setChats(next);
+    persistWorkspace(sessionStorage, { chats: next, activeId: latestActive.current });
   }
 
   function updateChat(id: string, edit: (chat: ChatSession) => ChatSession) {
@@ -34,13 +66,13 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     latestActive.current = id;
     setActiveId(id);
     setPicker(false);
-    setNarrowChat(false);
+    persistWorkspace(sessionStorage, { chats: latest.current, activeId: id });
   }
 
   async function attach() {
     if (chat.dashboard) {
       setPicker(false);
-      setNarrowChat(false);
+      editView({ narrowPane: 'dashboard' });
       return;
     }
     if (loadingIds.includes(chat.id)) return;
@@ -52,7 +84,6 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       updateChat(origin, (item) => ({ ...item, dashboard: startingView(snapshot), dashboardRevision: item.dashboardRevision + 1 }));
       if (latestActive.current === origin) {
         setPicker(false);
-        setNarrowChat(false);
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not attach this dashboard.';
@@ -86,6 +117,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
 
     try {
       const outcome = await resolveInteraction(interaction, current);
+      if (leavingPage.current) return;
       let commit: CommitNotice | undefined;
       updateChat(chatId, (item) => {
         const settled = clearPending(item, interaction.id);
@@ -103,14 +135,25 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         }
         return {
           ...settled, transcript, dashboardRevision: item.dashboardRevision + 1,
-          dashboard: { ...outcome.view, layout: item.dashboard?.layout ?? outcome.view.layout },
+          dashboard: {
+            ...outcome.view,
+            layout: item.dashboard?.layout ?? outcome.view.layout,
+            narrowPane: item.dashboard?.narrowPane ?? outcome.view.narrowPane,
+          },
         };
       });
       if (commit) onCommit?.(commit);
     } catch (error) {
+      if (leavingPage.current) return;
       const message = error instanceof Error ? error.message : 'The dashboard could not be updated. Try again.';
       updateChat(chatId, (item) => failed(clearPending(item, interaction.id), interaction, message));
     }
+  }
+
+  function editView(patch: Partial<Pick<DashboardView, 'layout' | 'narrowPane'>>) {
+    updateChat(chat.id, (item) => item.dashboard
+      ? { ...item, dashboard: { ...item.dashboard, ...patch } }
+      : item);
   }
 
   function closeDetails() {
@@ -138,30 +181,35 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   const attachError = attachErrors[chat.id];
   const showDashboard = Boolean(chat.dashboard && !picker);
   const detail = !picker ? chat.dashboard?.tripDetail : undefined;
-  return <div className="app">
+  const layout = showDashboard ? chat.dashboard?.layout : 'split';
+  const narrowChat = chat.dashboard?.narrowPane === 'chat';
+  return <div className="app" ref={viewportRoot}>
     <header className="app-header">
       <a href="/" className="app-name">Bike-share workspace</a>
-      <nav aria-label="Chats">
-        {chats.map((item) => <button key={item.id} type="button" aria-current={item.id === activeId ? 'page' : undefined}
-          onClick={() => switchChat(item.id)}>{item.title}</button>)}
-      </nav>
+      <ChatList chats={chats} activeId={activeId} switchChat={switchChat} />
       <button type="button" onClick={() => {
         const item = newChat(latest.current.length);
         replaceChats([...latest.current, item]);
         switchChat(item.id);
       }}>+ New chat</button>
     </header>
-    <main className={`workspace ${showDashboard ? 'attached' : ''} ${showDashboard && !narrowChat ? 'narrow-dashboard' : ''} ${detail ? 'has-trip-details' : ''} ${issue || attachError ? 'has-feedback' : ''}`}>
+    <main className={`workspace ${showDashboard ? 'attached' : ''} layout-${layout} ${showDashboard && !narrowChat ? 'narrow-dashboard' : ''} ${detail ? 'has-trip-details' : ''} ${issue || attachError ? 'has-feedback' : ''}`}>
       {(issue || attachError) && <div className="feedback" role="alert">
         <span>{issue?.message ?? attachError}</span>
         {issue && <button type="button" onClick={() => void submit(chat.id, issue.interaction.submittedRequest, issue.interaction)}>Retry</button>}
       </div>}
       <section className="chat-pane" aria-label={chat.title}>
         <div className="panel-heading"><h1>{chat.title}</h1>
-          <button type="button" aria-expanded={picker} onClick={() => {
-            if (chat.dashboard && narrowChat) setNarrowChat(false);
-            else setPicker(!picker);
-          }}>{chat.dashboard && narrowChat ? 'Show dashboard' : 'Dashboards'}</button>
+          <div className="chat-controls">
+            {showDashboard && <button type="button" className="wide-control"
+              onClick={() => editView({ layout: layout === 'chat' ? 'split' : 'chat' })}>
+              {layout === 'chat' ? 'Split view' : 'Expand chat'}
+            </button>}
+            {chat.dashboard && narrowChat && !picker && <button type="button" className="narrow-control"
+              onClick={() => editView({ narrowPane: 'dashboard' })}>Show dashboard</button>}
+            <button type="button" className={chat.dashboard && narrowChat && !picker ? 'wide-control' : undefined}
+              aria-expanded={picker} onClick={() => setPicker(!picker)}>Dashboards</button>
+          </div>
         </div>
         <AssistantRuntime key={chat.id} messages={chat.transcript} pending={Boolean(chat.pendingInteractionId)}
           onSend={(text) => submit(chat.id, { source: 'chat', text, fromSuggestion: chat.fromSuggestion })}>
@@ -176,7 +224,10 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       </section>
       {picker && <DashboardPicker attached={Boolean(chat.dashboard)} onChoose={() => void attach()} onClose={() => setPicker(false)} />}
       {showDashboard && chat.dashboard && <DashboardPanel key={chat.id} view={chat.dashboard} browse={() => setPicker(true)}
-        showChat={() => setNarrowChat(true)} apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
+        showChat={() => editView({ narrowPane: 'chat' })}
+        toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
+        obscured={Boolean(detail)}
+        apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
       {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
   </div>;

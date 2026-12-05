@@ -18,6 +18,7 @@ export interface DashboardView {
   selectedTripId: number | null;
   tripDetail?: TripDetail;
   layout: Layout;
+  narrowPane: 'chat' | 'dashboard';
 }
 
 export interface ChatSession {
@@ -46,7 +47,7 @@ export function newChat(number: number): ChatSession {
 export function startingView(snapshot: DashboardResult): DashboardView {
   return {
     templateId: bikeShare.id, query: bikeShare.startingView, snapshot,
-    trendMode: 'line', selectedTripId: null, layout: 'split',
+    trendMode: 'line', selectedTripId: null, layout: 'split', narrowPane: 'dashboard',
   };
 }
 

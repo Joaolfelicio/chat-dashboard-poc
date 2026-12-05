@@ -13,8 +13,8 @@ function activeWindow(view: DashboardView) {
   return from <= to ? `${dateFormat.format(new Date(from))} – ${dateFormat.format(new Date(to))}` : 'Outside the sample period';
 }
 
-export function DashboardPanel({ view, browse, showChat, apply }: {
-  view: DashboardView; browse: () => void; showChat: () => void; apply: (action: DashboardAction) => void;
+export function DashboardPanel({ view, browse, showChat, toggleLayout, obscured, apply }: {
+  view: DashboardView; browse: () => void; showChat: () => void; toggleLayout: () => void; obscured: boolean; apply: (action: DashboardAction) => void;
 }) {
   const { snapshot } = view;
   const { averageDurationMinutes, activeStations, matchingTrips, weekendShare } = snapshot.metrics;
@@ -24,11 +24,16 @@ export function DashboardPanel({ view, browse, showChat, apply }: {
     ['Active stations', String(activeStations)],
     ['Weekend rides', weekendShare === null ? '—' : `${Math.round(weekendShare * 100)}%`],
   ];
-  return <section className="dashboard" aria-labelledby="dashboard-heading">
+  return <section className="dashboard" aria-labelledby="dashboard-heading" inert={obscured}>
     <header className="dashboard-header">
       <div><button type="button" className="narrow-return" onClick={showChat}>← Chat</button>
         <h2 id="dashboard-heading">{bikeShare.title}</h2></div>
-      <button type="button" onClick={browse}>Browse dashboards</button>
+      <div className="dashboard-controls">
+        <button type="button" className="wide-control" onClick={toggleLayout}>
+          {view.layout === 'dashboard' ? 'Split view' : 'Expand dashboard'}
+        </button>
+        <button type="button" onClick={browse}>Browse dashboards</button>
+      </div>
     </header>
     <Filters filters={view.query.filters} apply={apply} />
     <div className="metric-grid">

@@ -169,3 +169,16 @@ th { color: var(--muted); }
   .trip-details { width: 100%; border: 0; box-shadow: none; }
   .has-trip-details .dashboard, .has-trip-details .chat-pane { visibility: hidden; }
 }
+
+.app { height: var(--visual-height, 100dvh); }
+.chat-controls, .dashboard-controls { display: flex; justify-content: end; flex-wrap: wrap; gap: .4rem; }
+.narrow-control { display: none; }
+@media (min-width: 761px) {
+  .workspace.attached.layout-chat, .workspace.attached.layout-dashboard { grid-template-columns: minmax(0, 1fr); }
+  .workspace.layout-chat .dashboard, .workspace.layout-dashboard .chat-pane { display: none; }
+  .workspace.layout-chat .chat-pane > * { width: 100%; max-width: 56rem; margin-inline: auto; }
+}
+@media (max-width: 760px) {
+  .wide-control { display: none; }
+  .narrow-control { display: inline-block; }
+}
