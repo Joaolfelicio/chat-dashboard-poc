@@ -89,8 +89,8 @@ function Breakdown({ buckets }: { buckets: Bucket[] }) {
   </ul>;
 }
 
-export function Charts({ charts, mode, windowLabel }: {
-  charts: DashboardResult['charts']; mode: TrendMode; windowLabel: string;
+export function Charts({ charts, mode, windowLabel, onMode }: {
+  charts: DashboardResult['charts']; mode: TrendMode; windowLabel: string; onMode: (mode: TrendMode) => void;
 }) {
   const breakdowns = [
     ['Station activity', charts.station],
@@ -100,7 +100,13 @@ export function Charts({ charts, mode, windowLabel }: {
   ] as const;
   return <div className="chart-grid">
     <figure className="chart-card wide" data-testid="dashboard-chart">
-      <figcaption><h3>Weekly trend</h3><small>{windowLabel}</small></figcaption>
+      <figcaption className="panel-heading">
+        <div><h3>Weekly trend</h3><small>{windowLabel}</small></div>
+        <div className="chart-toggle" role="group" aria-label="Trend display">
+          <button type="button" aria-pressed={mode === 'line'} onClick={() => onMode('line')}>Line</button>
+          <button type="button" aria-pressed={mode === 'bar'} onClick={() => onMode('bar')}>Bars</button>
+        </div>
+      </figcaption>
       <WeeklyTrend buckets={charts.weekly} mode={mode} />
     </figure>
     {breakdowns.map(([title, buckets]) => <figure className="chart-card" key={title} data-testid="dashboard-chart">

@@ -1,3 +1,5 @@
+import type { DashboardAction } from '../api/contracts';
+import { Filters } from './Filters';
 import type { DashboardView } from '../chat/session';
 import { Charts } from './Charts';
 import { bikeShare } from './templates';
@@ -11,8 +13,8 @@ function activeWindow(view: DashboardView) {
   return from <= to ? `${dateFormat.format(new Date(from))} – ${dateFormat.format(new Date(to))}` : 'Outside the sample period';
 }
 
-export function DashboardPanel({ view, browse, showChat }: {
-  view: DashboardView; browse: () => void; showChat: () => void;
+export function DashboardPanel({ view, browse, showChat, apply }: {
+  view: DashboardView; browse: () => void; showChat: () => void; apply: (action: DashboardAction) => void;
 }) {
   const { snapshot } = view;
   const { averageDurationMinutes, activeStations, matchingTrips, weekendShare } = snapshot.metrics;
@@ -28,12 +30,13 @@ export function DashboardPanel({ view, browse, showChat }: {
         <h2 id="dashboard-heading">{bikeShare.title}</h2></div>
       <button type="button" onClick={browse}>Browse dashboards</button>
     </header>
+    <Filters filters={view.query.filters} apply={apply} />
     <div className="metric-grid">
       {metrics.map(([label, value, testId]) => <article key={label} className="metric" data-testid="metric">
         <h3>{label}</h3><strong data-testid={testId}>{value}</strong>
       </article>)}
     </div>
-    <Charts charts={snapshot.charts} mode={view.trendMode} windowLabel={activeWindow(view)} />
-    <TripTable table={snapshot.table} />
+    <Charts charts={snapshot.charts} mode={view.trendMode} windowLabel={activeWindow(view)} onMode={(mode) => apply({ kind: 'set_trend_mode', mode })} />
+    <TripTable table={snapshot.table} sort={view.query.sort} apply={apply} />
   </section>;
 }

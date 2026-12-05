@@ -124,3 +124,25 @@ th { color: var(--muted); }
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
   .dashboard-header { align-items: end; }
 }
+
+.composer-area { display: grid; gap: .55rem; }
+.suggestions, .filter-actions, .paging, .chart-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.suggestions button, .chip { border-radius: 999px; padding: .4rem .7rem; background: #edf7f4; font-size: .8rem; color: #174941; }
+.filter-actions .chip { overflow-wrap: anywhere; }
+.filter-form:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(137px, 1fr)); align-items: end;
+  gap: .6rem; padding: .8rem; margin-top: .6rem;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 12px;
+}
+.filter-form label, .filter-form .select-field, .sort-label { display: grid; gap: .3rem; color: var(--muted); font-size: .78rem; min-width: 0; }
+.filter-form input, .filter-form select, .paging input, .sort-label select {
+  color: #192d34; border: 1px solid #c6d7d5; background: #fff; border-radius: 7px;
+  padding: .45rem; min-width: 0; width: 100%;
+}
+.paging { justify-content: center; margin-top: .75rem; }
+.paging form { display: flex; align-items: center; gap: .35rem; }
+.paging input { width: 4.25rem; }
+.chart-toggle button { min-width: 3.3rem; padding: .4rem; font-size: .8rem; }
+.chart-toggle button[aria-pressed=true] { background: #d9efe9; border-color: #75aaa0; }
+.feedback { display: flex; gap: .75rem; align-items: center; width: max-content; max-width: calc(100% - 1.6rem); }
+.busy { margin-block: .5rem; }

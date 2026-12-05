@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test';
+
+export async function attach(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Dashboards', exact: true }).click();
+  await page.getByRole('button', { name: 'Bike-share trips', exact: true }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+}
+
+export async function openChat(page: Page) {
+  const back = page.getByRole('button', { name: '← Chat', exact: true });
+  if (await back.isVisible()) await back.click();
+}
+
+export async function openDashboard(page: Page) {
+  const show = page.getByRole('button', { name: 'Show dashboard', exact: true });
+  if (await show.isVisible()) await show.click();
+}
+
+export async function send(page: Page, text: string) {
+  await openChat(page);
+  await page.getByRole('textbox', { name: 'Message' }).fill(text);
+  const interpreted = page.waitForResponse('/api/assistant/interpret');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await interpreted;
+}
+
+test('chat and direct filters, paging, chart and feedback share one state', async ({ page }) => {
+  await attach(page);
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByLabel('Start date').fill('2026-06-01');
+  await page.getByLabel('End date').fill('2026-06-30');
+  await page.getByLabel('Station', { exact: true }).selectOption('downtown');
+  await page.getByLabel('Day type').selectOption('weekend');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const matching = page.getByTestId('metric-matching-trips');
+  await expect(matching).toHaveText('62');
+  const directRows = await page.getByRole('table').locator('tbody').innerText();
+
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(matching).toHaveText('996');
+  await openChat(page);
+  const pill = page.getByRole('button', { name: 'Weekend rides', exact: true });
+  await pill.click();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Show weekend rides from downtown stations in June');
+  await send(page, 'Show weekend rides from downtown stations in June, please');
+  await expect(page.getByText(/Updated filters/)).toBeVisible();
+  await openDashboard(page);
+  await expect(matching).toHaveText('62');
+  await expect(page.getByRole('table').locator('tbody')).toHaveText(directRows.replace(/\s+/g, ' ').trim(), { useInnerText: true });
+
+  await send(page, 'Sort by duration descending and go to page two');
+  await expect(page.getByText(/Updated duration sort/)).toBeVisible();
+  await openDashboard(page);
+  await expect(page.getByRole('table').locator('tbody tr').first()).toContainText('#698');
+  await expect(matching).toHaveText('62');
+  await send(page, 'Switch to bars');
+  await expect(page.getByText(/Changed the trend/)).toBeVisible();
+  await openDashboard(page);
+  await expect(page.getByRole('img', { name: /Weekly trips, bar chart/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Weekends filter' }).click();
+  await expect(matching).toHaveText('186');
+  await expect(page.getByText('Page 1 of 24')).toBeVisible();
+
+  await send(page, 'June 1–14 and text Central');
+  await expect(page.getByText(/Updated filters/).last()).toBeVisible();
+  await openDashboard(page);
+  await expect(matching).toHaveText('26');
+  await send(page, 'Show me the busiest ones');
+  await expect(page.getByText(/What should I rank/)).toBeVisible();
+  await openDashboard(page);
+  await expect(matching).toHaveText('26');
+});
+
+test('invalid and transient requests retain the committed view and can be retried', async ({ page }) => {
+  await attach(page);
+  await page.getByLabel('Page number').fill('999');
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('outside the current results');
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+
+  await page.route('**/api/dashboard', (route) => route.fulfill({
+    status: 503, json: { code: 'unavailable', message: 'Please try again' },
+  }), { times: 1 });
+  await page.getByLabel('Duration sort').selectOption('duration_asc');
+  await expect(page.getByRole('alert')).toContainText('Please try again');
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByLabel('Duration sort')).toHaveValue('duration_asc');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

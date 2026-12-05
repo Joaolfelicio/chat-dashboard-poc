@@ -1,0 +1,353 @@
+use std::sync::LazyLock;
+
+use chrono::{Days, NaiveDate};
+use regex::Regex;
+
+use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, TrendMode};
+
+use super::{
+    AssistantProvider, InterpretRequest,
+    actions::{Action, Interpretation, apply_to_query},
+};
+
+fn pattern(source: &str) -> Regex {
+    Regex::new(source).expect("valid assistant pattern")
+}
+
+static CLAUSES: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)(?:\s*,?\s+then\s+|;\s*|\s+and\s+((?:please\s+)?(?:sort|go to|next page|previous page|switch|change|open|inspect|clear|remove)\b))",
+    )
+});
+static TRIP: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?(?:trip\s*)?#\s*(\d+)\b|\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?trip\s+(\d+)\b",
+    )
+});
+static PAGE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"\bpage\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"));
+static ISO: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b\d{4}-\d{2}-\d{2}\b"));
+static MONTH: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"\b(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{1,2})(?:\s*(?:–|—|-|to|through)\s*(\d{1,2}))?)?\b",
+    )
+});
+static MIN_DURATION: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"\b(?:at least|minimum(?: duration)?(?: of)?|duration of at least)\s+(\d+)\s*(?:min(?:ute)?s?)?\b",
+    )
+});
+static TEXT: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r#"(?i)\b(?:text(?: match)?|search(?: for)?|containing|match(?:ing)?)\s+["“]?(.+?)["”]?(?:\s*,?\s+please)?$"#,
+    )
+});
+
+pub struct Stub;
+
+impl AssistantProvider for Stub {
+    fn interpret(&self, input: &InterpretRequest) -> Interpretation {
+        let Some(dashboard) = &input.dashboard else {
+            return unsupported(
+                "Open Dashboards and choose Bike-share trips to ask about the dashboard.",
+            );
+        };
+        let message = input.message.trim();
+        let mut tentative = dashboard.query.clone();
+        let mut actions = Vec::new();
+        let mut start = 0;
+        for captures in CLAUSES.captures_iter(message) {
+            let separator = captures.get(0).expect("separator");
+            let clause = message[start..separator.start()].trim();
+            if let Err(feedback) = append_action(clause, &mut tentative, &mut actions) {
+                return feedback;
+            }
+            start = captures
+                .get(1)
+                .map_or(separator.end(), |command| command.start());
+        }
+        if let Err(feedback) = append_action(message[start..].trim(), &mut tentative, &mut actions)
+        {
+            return feedback;
+        }
+        if actions.len() > 6 {
+            return clarify("Send up to six dashboard changes at a time.");
+        }
+        Interpretation::Actions { actions }
+    }
+}
+
+fn append_action(
+    clause: &str,
+    query: &mut crate::domain::DashboardQuery,
+    actions: &mut Vec<Action>,
+) -> Result<(), Interpretation> {
+    let action = parse_clause(clause, query.page)?;
+    apply_to_query(query, &action)
+        .map_err(|_| clarify("Check your date range, trip number, or page and try again."))?;
+    actions.push(action);
+    Ok(())
+}
+
+fn clarify(message: &str) -> Interpretation {
+    Interpretation::Clarify {
+        message: message.into(),
+    }
+}
+
+fn unsupported(message: &str) -> Interpretation {
+    Interpretation::Unsupported {
+        message: message.into(),
+    }
+}
+
+fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpretation> {
+    let trimmed = clause.trim_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace());
+    let lower = trimmed.to_lowercase();
+    if lower.contains("busiest") || lower.contains("highest performing") {
+        return Err(clarify(
+            "What should I rank, and by which metric? You can sort trips by ride duration.",
+        ));
+    }
+    if lower == "clear filters"
+        || lower.contains("clear all filters")
+        || lower.contains("reset filters")
+        || lower == "show all trips"
+    {
+        return Ok(Action::ClearFilters);
+    }
+    if let Some(found) = TRIP.captures(trimmed) {
+        let id = found
+            .get(1)
+            .or_else(|| found.get(2))
+            .expect("matching capture")
+            .as_str()
+            .parse()
+            .ok();
+        return id
+            .filter(|id| *id > 0)
+            .map(|trip_id| Action::OpenTrip { trip_id })
+            .ok_or_else(|| clarify("Which trip number should I open?"));
+    }
+    if lower.contains("trip") && (lower.starts_with("open") || lower.contains("details")) {
+        return Err(clarify("Which trip number should I open?"));
+    }
+    if lower.contains("next page") {
+        return page
+            .checked_add(1)
+            .map(|page| Action::SetPage { page })
+            .ok_or_else(|| clarify("Which page number should I open?"));
+    }
+    if lower.contains("previous page") || lower.contains("prev page") {
+        return page
+            .checked_sub(1)
+            .filter(|p| *p > 0)
+            .map(|page| Action::SetPage { page })
+            .ok_or_else(|| clarify("You are on the first page. Which page should I open?"));
+    }
+    if let Some(found) = PAGE.captures(&lower) {
+        let value = &found[1];
+        let page = value.parse::<usize>().ok().or_else(|| {
+            [
+                "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            ]
+            .iter()
+            .position(|item| *item == value)
+            .map(|index| index + 1)
+        });
+        return page
+            .filter(|p| *p > 0)
+            .map(|page| Action::SetPage { page })
+            .ok_or_else(|| clarify("Enter a page number of one or greater."));
+    }
+    if lower.contains("sort")
+        && (lower.contains("duration")
+            || lower.contains("longest")
+            || lower.contains("shortest")
+            || lower.contains("fixture"))
+    {
+        let sort = if ["ascending", "shortest", "low to high"]
+            .iter()
+            .any(|part| lower.contains(part))
+        {
+            Sort::DurationAsc
+        } else if ["descending", "longest", "high to low"]
+            .iter()
+            .any(|part| lower.contains(part))
+        {
+            Sort::DurationDesc
+        } else if lower.contains("fixture") {
+            Sort::Fixture
+        } else {
+            return Err(clarify("Should I sort by shortest or longest ride first?"));
+        };
+        return Ok(Action::SetSort { sort });
+    }
+    if ["switch", "show", "use", "change", "trend"]
+        .iter()
+        .any(|part| lower.contains(part))
+    {
+        if lower.contains("bars") || lower.contains("bar chart") {
+            return Ok(Action::SetTrendMode {
+                mode: TrendMode::Bar,
+            });
+        }
+        if lower.contains("line chart") || lower.ends_with("to line") {
+            return Ok(Action::SetTrendMode {
+                mode: TrendMode::Line,
+            });
+        }
+    }
+
+    let patch = filter_patch(trimmed, &lower)?;
+    if patch != FilterPatch::default() {
+        return Ok(Action::SetFilters { patch });
+    }
+    Err(unsupported(
+        "I can filter bike-share trips, sort by duration, change pages or the trend chart, and open trip details.",
+    ))
+}
+
+fn filter_patch(original: &str, lower: &str) -> Result<FilterPatch, Interpretation> {
+    let mut patch = FilterPatch::default();
+    let clear = lower.starts_with("remove ") || lower.starts_with("clear ");
+    // Search terms can contain a station, date or bike label without adding an exact filter.
+    let criteria = if let Some(found) = TEXT.captures(original) {
+        let text = found[1]
+            .trim()
+            .trim_matches(['"', '“', '”', '\''])
+            .to_owned();
+        patch.text = Some((!clear).then_some(text));
+        lower
+            .get(
+                ..original[..found.get(0).expect("full match").start()]
+                    .to_lowercase()
+                    .len(),
+            )
+            .unwrap_or(lower)
+    } else {
+        lower
+    };
+    if clear && (criteria.contains("text") || criteria.contains("search")) {
+        patch.text = Some(None);
+    }
+    if criteria.contains("weekend") {
+        patch.day_type = Some((!clear).then_some(DayType::Weekend));
+    } else if criteria.contains("weekday") {
+        patch.day_type = Some((!clear).then_some(DayType::Weekday));
+    }
+    for (name, station) in [
+        ("downtown", StationFilter::Downtown),
+        ("central", StationFilter::Central),
+        ("market", StationFilter::Market),
+        ("union", StationFilter::Union),
+        ("riverside", StationFilter::Riverside),
+        ("west park", StationFilter::WestPark),
+        ("lakeside", StationFilter::Lakeside),
+    ] {
+        if criteria
+            .split(|ch: char| !ch.is_alphanumeric())
+            .any(|word| word == name)
+            || name.contains(' ') && criteria.contains(name)
+        {
+            if patch.station.is_some() && !clear {
+                return Err(clarify(
+                    "Choose one departure station or the downtown group.",
+                ));
+            }
+            patch.station = Some((!clear).then_some(station));
+        }
+    }
+    if clear && criteria.contains("station") {
+        patch.station = Some(None);
+    }
+    if criteria.contains("e-bike") || criteria.contains("electric bike") {
+        patch.bike_type = Some((!clear).then_some(BikeType::EBike));
+    } else if criteria.contains("classic") {
+        patch.bike_type = Some((!clear).then_some(BikeType::Classic));
+    } else if clear && criteria.contains("bike") {
+        patch.bike_type = Some(None);
+    }
+    if let Some(found) = MIN_DURATION.captures(criteria) {
+        let duration = found[1]
+            .parse()
+            .map_err(|_| clarify("Which minimum duration in minutes?"))?;
+        patch.min_duration_minutes = Some((!clear).then_some(duration));
+    } else if clear && criteria.contains("duration") {
+        patch.min_duration_minutes = Some(None);
+    }
+    if clear && (criteria.contains("date") || MONTH.is_match(criteria)) {
+        patch.date_from = Some(None);
+        patch.date_to = Some(None);
+    } else if let Some((from, to)) = date_range(criteria)? {
+        patch.date_from = from.map(Some);
+        patch.date_to = to.map(Some);
+    }
+    Ok(patch)
+}
+
+type DateRange = (Option<NaiveDate>, Option<NaiveDate>);
+
+fn date_range(text: &str) -> Result<Option<DateRange>, Interpretation> {
+    let invalid = || {
+        clarify(
+            "Which date range should I use? Enter calendar dates such as June 1–14 or 2026-06-01 through 2026-06-14.",
+        )
+    };
+    let dates: Vec<_> = ISO
+        .find_iter(text)
+        .map(|date| NaiveDate::parse_from_str(date.as_str(), "%Y-%m-%d"))
+        .collect::<Result<_, _>>()
+        .map_err(|_| invalid())?;
+    match dates.as_slice() {
+        [from, to] if from <= to => return Ok(Some((Some(*from), Some(*to)))),
+        [date] if text.contains("through") || text.contains("before") || text.contains("until") => {
+            return Ok(Some((None, Some(*date))));
+        }
+        [date] if text.contains("from ") || text.contains("after") || text.contains("since") => {
+            return Ok(Some((Some(*date), None)));
+        }
+        [date] => return Ok(Some((Some(*date), Some(*date)))),
+        [] => {}
+        _ => return Err(invalid()),
+    }
+    let Some(parts) = MONTH.captures(text) else {
+        return Ok(None);
+    };
+    let month = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ]
+    .iter()
+    .position(|name| *name == &parts[1])
+    .expect("known month") as u32
+        + 1;
+    let end_of_month = NaiveDate::from_ymd_opt(2026 + i32::from(month == 12), month % 12 + 1, 1)
+        .expect("valid month")
+        .checked_sub_days(Days::new(1))
+        .expect("valid preceding day");
+    let from_day = parts.get(2).and_then(|m| m.as_str().parse().ok());
+    let to_day = parts.get(3).and_then(|m| m.as_str().parse().ok());
+    let from = NaiveDate::from_ymd_opt(2026, month, from_day.unwrap_or(1)).ok_or_else(invalid)?;
+    let to = if let Some(day) = to_day {
+        NaiveDate::from_ymd_opt(2026, month, day).ok_or_else(invalid)?
+    } else if from_day.is_some() {
+        from
+    } else {
+        end_of_month
+    };
+    if from > to {
+        return Err(invalid());
+    }
+    Ok(Some((Some(from), Some(to))))
+}

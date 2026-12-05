@@ -1,0 +1,113 @@
+use std::sync::Arc;
+
+use axum::{
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use chat_dashboard::{router, trips::fixture::FixtureRepository};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+async fn interpret(body: Value) -> (StatusCode, Value) {
+    let app = router::app(Arc::new(FixtureRepository::load().unwrap()));
+    let response = app
+        .oneshot(
+            Request::post("/api/assistant/interpret")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 16_384).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn dashboard(page: usize) -> Value {
+    json!({"query":{"templateId":"bike-share","filters":{},"sort":"fixture","page":page},
+        "trendMode":"line","selectedTripId":null})
+}
+
+fn body(message: &str, dashboard: Value) -> Value {
+    json!({"message":message,"recentMessages":[],"dashboard":dashboard})
+}
+
+#[tokio::test]
+async fn assistant_returns_typed_operations_in_the_requested_order() {
+    let (status, result) = interpret(body(
+        "Show weekend rides from downtown stations in June",
+        dashboard(1),
+    ))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        result,
+        json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":{
+            "dateFrom":"2026-06-01","dateTo":"2026-06-30","dayType":"weekend","station":"downtown"
+        }}]})
+    );
+
+    let (_, result) = interpret(body(
+        "Sort by duration descending and go to page two",
+        dashboard(4),
+    ))
+    .await;
+    assert_eq!(
+        result,
+        json!({"outcome":"actions","actions":[
+            {"kind":"set_sort","sort":"duration_desc"},{"kind":"set_page","page":2}
+        ]})
+    );
+    let (_, result) = interpret(body(
+        "Clear all filters then go to the next page",
+        dashboard(4),
+    ))
+    .await;
+    assert_eq!(
+        result,
+        json!({"outcome":"actions","actions":[{"kind":"clear_filters"},{"kind":"set_page","page":2}]})
+    );
+
+    let (_, result) = interpret(body("June 1–14 and text Central", dashboard(1))).await;
+    assert_eq!(
+        result["actions"][0]["patch"],
+        json!({"dateFrom":"2026-06-01","dateTo":"2026-06-14","text":"Central"})
+    );
+}
+
+#[tokio::test]
+async fn unsupported_ambiguous_and_invalid_inputs_produce_no_operations() {
+    for (message, view, expected) in [
+        ("Show me the busiest ones", dashboard(1), "clarify"),
+        ("Write a dinner menu", dashboard(1), "unsupported"),
+        ("Show June trips", Value::Null, "unsupported"),
+        (
+            "Sort by duration descending then write a dinner menu",
+            dashboard(1),
+            "unsupported",
+        ),
+        ("Go to page 0", dashboard(1), "clarify"),
+    ] {
+        let (status, result) = interpret(body(message, view)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["outcome"], expected);
+        assert!(result.get("actions").is_none());
+        assert!(
+            result["message"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty())
+        );
+    }
+    assert_eq!(
+        interpret(body("", dashboard(1))).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        interpret(body("next page", dashboard(0))).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}

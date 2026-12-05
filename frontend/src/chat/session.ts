@@ -1,4 +1,5 @@
-import type { DashboardQuery, DashboardResult, TrendMode } from '../api/contracts';
+import type { DashboardQuery, DashboardResult, TrendMode, TripDetail } from '../api/contracts';
+import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
 
 export type Layout = 'split' | 'chat' | 'dashboard';
@@ -15,6 +16,7 @@ export interface DashboardView {
   snapshot: DashboardResult;
   trendMode: TrendMode;
   selectedTripId: number | null;
+  tripDetail?: TripDetail;
   layout: Layout;
 }
 
@@ -25,6 +27,8 @@ export interface ChatSession {
   draft: string;
   fromSuggestion?: boolean;
   pendingInteractionId?: string;
+  pendingInteraction?: Interaction;
+  failure?: { interaction: Interaction; message: string };
   dashboardRevision: number;
   dashboard?: DashboardView;
 }

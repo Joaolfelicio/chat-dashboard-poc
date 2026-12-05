@@ -1,44 +1,38 @@
-import { useState } from 'react';
-import { useAui } from '@assistant-ui/react';
+import { useRef, useState } from 'react';
 import { loadDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
 import { DashboardPicker } from '../dashboard/DashboardPicker';
 import { bikeShare } from '../dashboard/templates';
 import { AssistantRuntime, Transcript } from './AssistantRuntime';
+import { Composer } from './Composer';
+import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
 import { type ChatSession, makeMessage, newChat, startingView } from './session';
 
-function Composer({ draft, setDraft, hasDashboard }: {
-  draft: string; setDraft: (text: string) => void; hasDashboard: boolean;
-}) {
-  const api = useAui();
-  return <form className="composer" onSubmit={(event) => {
-    event.preventDefault();
-    const text = draft.trim();
-    if (text) api.thread().append({ role: 'user', content: [{ type: 'text', text }] });
-  }}>
-    <label className="visually-hidden" htmlFor="message">Message</label>
-    <textarea id="message" value={draft} rows={2} maxLength={2000} onChange={(event) => setDraft(event.target.value)}
-      placeholder={hasDashboard ? 'Ask about this dashboard…' : 'Type a message…'} />
-    <button type="submit" className="primary" disabled={!draft.trim()}>Send</button>
-  </form>;
-}
-
-export function Workspace() {
+export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => void }) {
   const [chats, setChats] = useState(() => [newChat(0)]);
   const [activeId, setActiveId] = useState(chats[0].id);
   const [picker, setPicker] = useState(false);
   const [narrowChat, setNarrowChat] = useState(false);
-  const [loadingId, setLoadingId] = useState<string>();
-  const [error, setError] = useState<string>();
+  const [loadingIds, setLoadingIds] = useState<string[]>([]);
+  const [attachErrors, setAttachErrors] = useState<Record<string, string>>({});
+  const latest = useRef(chats);
+  const latestActive = useRef(activeId);
   const chat = chats.find(({ id }) => id === activeId) ?? chats[0];
-  const updateChat = (id: string, edit: (chat: ChatSession) => ChatSession) =>
-    setChats((existing) => existing.map((item) => item.id === id ? edit(item) : item));
+
+  function replaceChats(next: ChatSession[]) {
+    latest.current = next;
+    setChats(next);
+  }
+
+  function updateChat(id: string, edit: (chat: ChatSession) => ChatSession) {
+    replaceChats(latest.current.map((item) => item.id === id ? edit(item) : item));
+  }
 
   function switchChat(id: string) {
+    latestActive.current = id;
     setActiveId(id);
     setPicker(false);
     setNarrowChat(false);
-    setError(undefined);
   }
 
   async function attach() {
@@ -47,21 +41,72 @@ export function Workspace() {
       setNarrowChat(false);
       return;
     }
-    if (loadingId === chat.id) return;
-    setLoadingId(chat.id);
-    setError(undefined);
+    if (loadingIds.includes(chat.id)) return;
+    const origin = chat.id;
+    setLoadingIds((ids) => [...ids, origin]);
+    setAttachErrors((errors) => ({ ...errors, [origin]: '' }));
     try {
       const snapshot = await loadDashboard(bikeShare.startingView);
-      updateChat(chat.id, (item) => ({ ...item, dashboard: startingView(snapshot) }));
-      setPicker(false);
-      setNarrowChat(false);
+      updateChat(origin, (item) => ({ ...item, dashboard: startingView(snapshot), dashboardRevision: item.dashboardRevision + 1 }));
+      if (latestActive.current === origin) {
+        setPicker(false);
+        setNarrowChat(false);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not attach this dashboard.');
+      const message = cause instanceof Error ? cause.message : 'Could not attach this dashboard.';
+      setAttachErrors((errors) => ({ ...errors, [origin]: message }));
     } finally {
-      setLoadingId(undefined);
+      setLoadingIds((ids) => ids.filter((id) => id !== origin));
     }
   }
 
+  async function submit(chatId: string, request: SubmittedRequest, retry?: Interaction) {
+    const current = latest.current.find((item) => item.id === chatId);
+    if (!current) return;
+    const interaction: Interaction = {
+      id: retry?.id ?? crypto.randomUUID(),
+      chatId,
+      baseRevision: current.dashboardRevision,
+      submittedRequest: request,
+    };
+    const chatRequest = request.source === 'chat';
+    updateChat(chatId, (item) => ({
+      ...item,
+      ...(chatRequest && !retry ? {
+        draft: '', fromSuggestion: undefined, transcript: [...item.transcript, makeMessage('user', request.text)],
+      } : {}),
+      pendingInteractionId: interaction.id,
+      pendingInteraction: interaction,
+      failure: undefined,
+    }));
+
+    try {
+      const outcome = await resolveInteraction(interaction, current);
+      let commit: CommitNotice | undefined;
+      updateChat(chatId, (item) => {
+        const settled = clearPending(item, interaction.id);
+        if (item.dashboardRevision !== interaction.baseRevision) {
+          return failed(settled, interaction, 'The dashboard changed while this was running. Retry to apply it to the current view.');
+        }
+        const transcript = chatRequest
+          ? [...settled.transcript, makeMessage('assistant', outcome.message)]
+          : settled.transcript;
+        if (outcome.kind !== 'commit') return { ...settled, transcript };
+        commit = outcome.notice;
+        return {
+          ...settled, transcript, dashboardRevision: item.dashboardRevision + 1,
+          dashboard: { ...outcome.view, layout: item.dashboard?.layout ?? outcome.view.layout },
+        };
+      });
+      if (commit) onCommit?.(commit);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The dashboard could not be updated. Try again.';
+      updateChat(chatId, (item) => failed(clearPending(item, interaction.id), interaction, message));
+    }
+  }
+
+  const issue = chat.failure;
+  const attachError = attachErrors[chat.id];
   const showDashboard = Boolean(chat.dashboard && !picker);
   return <div className="app">
     <header className="app-header">
@@ -71,8 +116,8 @@ export function Workspace() {
           onClick={() => switchChat(item.id)}>{item.title}</button>)}
       </nav>
       <button type="button" onClick={() => {
-        const item = newChat(chats.length);
-        setChats((existing) => [...existing, item]);
+        const item = newChat(latest.current.length);
+        replaceChats([...latest.current, item]);
         switchChat(item.id);
       }}>+ New chat</button>
     </header>
@@ -84,20 +129,34 @@ export function Workspace() {
             else setPicker(!picker);
           }}>{chat.dashboard && narrowChat ? 'Show dashboard' : 'Dashboards'}</button>
         </div>
-        <AssistantRuntime key={chat.id} messages={chat.transcript} pending={false} onSend={async (text) =>
-          updateChat(chat.id, (item) => ({
-            ...item, draft: '', transcript: [...item.transcript, makeMessage('user', text),
-              makeMessage('assistant', item.dashboard ? 'Ask about the bike-share dashboard.' : 'Open Dashboards to attach the bike-share dashboard.')],
-          }))}>
+        <AssistantRuntime key={chat.id} messages={chat.transcript} pending={Boolean(chat.pendingInteractionId)}
+          onSend={(text) => submit(chat.id, { source: 'chat', text, fromSuggestion: chat.fromSuggestion })}>
           <Transcript />
-          <Composer draft={chat.draft} setDraft={(draft) => updateChat(chat.id, (item) => ({ ...item, draft }))}
-            hasDashboard={Boolean(chat.dashboard)} />
+          {chat.pendingInteraction?.submittedRequest.source === 'chat'
+            && <div className="busy muted" role="status">Checking your request…</div>}
+          <Composer draft={chat.draft} view={chat.dashboard} pending={Boolean(chat.pendingInteractionId)}
+            setDraft={(draft, fromSuggestion) => updateChat(chat.id, (item) => ({
+              ...item, draft, fromSuggestion: draft.trim() ? fromSuggestion ?? item.fromSuggestion : undefined,
+            }))} />
         </AssistantRuntime>
       </section>
       {picker && <DashboardPicker attached={Boolean(chat.dashboard)} onChoose={() => void attach()} onClose={() => setPicker(false)} />}
-      {error && <p className="feedback" role="alert">{error}</p>}
-      {showDashboard && chat.dashboard && <DashboardPanel view={chat.dashboard} browse={() => setPicker(true)}
-        showChat={() => setNarrowChat(true)} />}
+      {(issue || attachError) && <div className="feedback" role="alert">
+        <span>{issue?.message ?? attachError}</span>
+        {issue && <button type="button" onClick={() => void submit(chat.id, issue.interaction.submittedRequest, issue.interaction)}>Retry</button>}
+      </div>}
+      {showDashboard && chat.dashboard && <DashboardPanel key={chat.id} view={chat.dashboard} browse={() => setPicker(true)}
+        showChat={() => setNarrowChat(true)} apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
     </main>
   </div>;
+}
+
+export function clearPending(item: ChatSession, id: string): ChatSession {
+  return item.pendingInteractionId === id
+    ? { ...item, pendingInteractionId: undefined, pendingInteraction: undefined }
+    : item;
+}
+
+function failed(chat: ChatSession, interaction: Interaction, message: string): ChatSession {
+  return { ...chat, failure: { interaction, message } };
 }

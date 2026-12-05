@@ -1,0 +1,74 @@
+import { interpret, loadDashboard, loadTrip } from '../api/client';
+import type { ActionKind, DashboardAction } from '../api/contracts';
+import { isSameQuery, reduceActions } from '../dashboard/actions';
+import type { ChatSession, DashboardView } from './session';
+
+export type SubmittedRequest =
+  | { source: 'ui'; actions: DashboardAction[] }
+  | { source: 'chat'; text: string; fromSuggestion?: boolean };
+
+export interface Interaction {
+  id: string;
+  chatId: string;
+  baseRevision: number;
+  submittedRequest: SubmittedRequest;
+}
+
+export interface CommitNotice {
+  interaction: Interaction;
+  actionKinds: ActionKind[];
+}
+
+type Outcome =
+  | { kind: 'feedback'; message: string }
+  | { kind: 'unchanged'; message: string }
+  | { kind: 'commit'; view: DashboardView; message: string; notice: CommitNotice };
+
+export async function resolveInteraction(task: Interaction, chat: ChatSession): Promise<Outcome> {
+  const { submittedRequest } = task;
+  const view = chat.dashboard;
+  let actions: DashboardAction[];
+  if (submittedRequest.source === 'chat') {
+    const proposal = await interpret({
+      message: submittedRequest.text,
+      recentMessages: chat.transcript.slice(-4).map(({ role, text }) => ({ role, text })),
+      dashboard: view ? { query: view.query, trendMode: view.trendMode, selectedTripId: view.selectedTripId } : null,
+    });
+    if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message };
+    actions = proposal.actions;
+  } else {
+    actions = submittedRequest.actions;
+  }
+  if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.' };
+  const tentative = reduceActions(view, actions);
+  const readDashboard = !isSameQuery(view.query, tentative.query);
+  const readTrip = view.selectedTripId !== tentative.selectedTripId && tentative.selectedTripId !== null;
+  if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
+    return { kind: 'unchanged', message: 'The dashboard already shows that view.' };
+  }
+
+  const [snapshot, detail] = await Promise.all([
+    readDashboard ? loadDashboard(tentative.query) : view.snapshot,
+    readTrip ? loadTrip(tentative.selectedTripId!) : view.tripDetail,
+  ]);
+  const updated = { ...tentative, snapshot, tripDetail: detail };
+  return {
+    kind: 'commit', view: updated, message: confirm(actions, updated),
+    notice: { interaction: task, actionKinds: [...new Set(actions.map(({ kind }) => kind))] },
+  };
+}
+
+function confirm(actions: DashboardAction[], view: DashboardView) {
+  const changes: string[] = [];
+  for (const action of actions) {
+    switch (action.kind) {
+      case 'set_filters': changes.push(`Updated filters. ${view.snapshot.metrics.matchingTrips} matching trips.`); break;
+      case 'clear_filters': changes.push('Cleared filters.'); break;
+      case 'set_sort': changes.push('Updated duration sort.'); break;
+      case 'set_page': changes.push(`Opened page ${view.query.page}.`); break;
+      case 'set_trend_mode': changes.push(`Changed the trend to ${view.trendMode === 'bar' ? 'bars' : 'a line'}.`); break;
+      case 'open_trip': changes.push(`Opened trip #${action.tripId}.`); break;
+    }
+  }
+  return changes.join(' ');
+}

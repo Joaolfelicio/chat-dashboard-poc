@@ -4,18 +4,20 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::StatusCode,
-    routing::{any, get},
+    routing::{any, get, post},
 };
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 use crate::{
-    routes::{dashboard::dashboard, health::health},
+    assistant::{AssistantProvider, Stub},
+    routes::{dashboard::dashboard, health::health, interpret::interpret},
     trips::TripRepository,
 };
 
 #[derive(Clone)]
 pub struct AppState {
     pub trips: Arc<dyn TripRepository>,
+    pub assistant: Arc<dyn AssistantProvider>,
 }
 
 pub fn app(trips: Arc<dyn TripRepository>) -> Router {
@@ -23,7 +25,11 @@ pub fn app(trips: Arc<dyn TripRepository>) -> Router {
     Router::new()
         .route("/api/dashboard", any(dashboard))
         .route("/healthz", get(health))
-        .with_state(AppState { trips })
+        .route("/api/assistant/interpret", post(interpret))
+        .with_state(AppState {
+            trips,
+            assistant: Arc::new(Stub),
+        })
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
