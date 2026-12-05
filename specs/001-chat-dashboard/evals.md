@@ -20,7 +20,12 @@ From the repository root, run the credential-free PR gate:
 ASSISTANT_PROVIDER=stub cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass
 ```
 
-For either Decision suite, finish the [Foundry preflight](quickstart.md#foundry-preflight)
+To run both Decision suites with GitHub's federated identity, open
+**Actions → Foundry model evaluation**, choose `decision-follow-up`, and confirm
+the reviewed preflight. Download the JSON reports and revision from the
+`foundry-eval-decision` artifact.
+
+To run either Decision suite locally, finish the [Foundry preflight](quickstart.md#foundry-preflight)
 and configure the scoped Entra token, Decision endpoint, deployment, price,
 and evaluation-month estimate. Run one suite at a time. A live run intentionally
 pauses between calls and emits per-case JSON:
