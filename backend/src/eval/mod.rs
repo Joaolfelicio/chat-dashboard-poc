@@ -19,6 +19,8 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FROZEN_FIXTURE: &str = include_str!("../../../fixtures/evals/v0.1.json");
 const DECISION_HOLDOUT_FIXTURE: &str =
     include_str!("../../../fixtures/evals/decision-holdout-v1.json");
+const DECISION_FRESH_FIXTURE: &str =
+    include_str!("../../../fixtures/evals/decision-phrasing-v1.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +60,10 @@ pub fn frozen_fixture() -> Result<Fixture, &'static str> {
 
 pub fn decision_holdout_fixture() -> Result<Fixture, &'static str> {
     parse_fixture(DECISION_HOLDOUT_FIXTURE)
+}
+
+pub fn decision_fresh_fixture() -> Result<Fixture, &'static str> {
+    parse_fixture(DECISION_FRESH_FIXTURE)
 }
 
 fn parse_fixture(source: &str) -> Result<Fixture, &'static str> {

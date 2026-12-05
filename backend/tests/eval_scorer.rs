@@ -6,7 +6,8 @@ use chat_dashboard::{
         actions::{Action, Interpretation},
     },
     eval::{
-        Outcome, aggregate, decision_holdout_fixture, frozen_fixture, grade, run_case, timings,
+        Outcome, aggregate, decision_fresh_fixture, decision_holdout_fixture, frozen_fixture,
+        grade, run_case, timings,
     },
     trips::{TripRepository, fixture::FixtureRepository},
 };
@@ -28,6 +29,17 @@ async fn decision_holdout_has_fresh_prompts_and_forwards_their_chat_history() {
         .iter()
         .find(|case| case.id == "context-same-next")
         .unwrap();
+    let earlier_prompts: HashSet<_> = baseline_prompts
+        .into_iter()
+        .chain(holdout.cases.iter().map(|case| &case.prompt))
+        .collect();
+    assert!(
+        decision_fresh_fixture()
+            .unwrap()
+            .cases
+            .iter()
+            .all(|case| !earlier_prompts.contains(&case.prompt))
+    );
     let repository = FixtureRepository::load().unwrap();
 
     struct CheckHistory;

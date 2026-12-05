@@ -143,3 +143,35 @@ test('declines negation and unclear qualifiers, and removes only the requested d
   });
   expect(queries[0]).not.toHaveProperty('filters.dayType');
 });
+
+test('natural phrasing preserves the quoted term, sort, and relative page', async ({ page }) => {
+  await attach(page);
+  const nextQuery = () => page.waitForRequest(
+    request => request.method() === 'QUERY' && request.url().endsWith('/api/dashboard'),
+  );
+
+  const search = nextQuery();
+  await send(page, 'Search for ‘Market’ in the trip table.');
+  expect((await search).postDataJSON().filters).toEqual({ text: 'Market' });
+  await expect(page.getByText(/Updated filters/)).toBeVisible();
+
+  const sort = nextQuery();
+  await send(page, 'Put the longest rides at the top.');
+  expect((await sort).postDataJSON()).toMatchObject({
+    filters: { text: 'Market' }, sort: 'duration_desc', page: 1,
+  });
+  await openDashboard(page);
+  await expect(page.getByLabel('Duration sort')).toHaveValue('duration_desc');
+
+  await page.getByLabel('Page number').fill('3');
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await expect(page.getByText(/Page 3 of/)).toBeVisible();
+
+  const previous = nextQuery();
+  await send(page, 'Back one page and keep everything else.');
+  expect((await previous).postDataJSON()).toMatchObject({
+    filters: { text: 'Market' }, sort: 'duration_desc', page: 2,
+  });
+  await openDashboard(page);
+  await expect(page.getByText(/Page 2 of/)).toBeVisible();
+});

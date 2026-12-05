@@ -35,6 +35,7 @@ works without an Azure account or API key.
 - The Foundry evaluation compares a Microsoft Decision classifier with a
   compact structured-output model. PR checks use the local assistant stub.
 
-See the [developer quickstart](specs/001-chat-dashboard/quickstart.md) for
-tests and setup, and the [model evaluation](specs/001-chat-dashboard/evidence/model-eval.md)
-for the benchmark protocol and results.
+See the [developer quickstart](specs/001-chat-dashboard/quickstart.md) for setup,
+the [evaluation index](specs/001-chat-dashboard/evals.md) for suites and results,
+and the [Decision tree](specs/001-chat-dashboard/decision-tree.md) for the chat
+request flow.

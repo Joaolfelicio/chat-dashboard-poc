@@ -11,7 +11,7 @@ use super::{
     AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
     foundry::{FoundryClient, clarify, invalid_output, unsupported, usage},
-    stub::{clauses, parse_clause},
+    stub::{clauses, parse_clause, relative_page_offset},
 };
 
 pub(super) const PATH: &str = "/providers/microsoft/v1/systemone";
@@ -45,11 +45,12 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
                 ("unsupported", Selection::Unsupported),
             ]);
             if input.dashboard.is_some() {
-                let lower = clause.to_ascii_lowercase();
-                if lower.contains("next page") {
-                    options.insert("next_page", Selection::Relative(1));
-                } else if lower.contains("previous page") || lower.contains("prev page") {
-                    options.insert("previous_page", Selection::Relative(-1));
+                if let Some(offset) = relative_page_offset(clause) {
+                    if offset > 0 {
+                        options.insert("next_page", Selection::Relative(1));
+                    } else {
+                        options.insert("previous_page", Selection::Relative(-1));
+                    }
                 } else if let Ok(action) = parse_clause(clause, 1) {
                     match action {
                         Action::SetSort { .. } => {

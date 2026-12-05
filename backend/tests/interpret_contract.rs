@@ -236,3 +236,55 @@ async fn removing_an_active_day_filter_clears_only_that_field() {
         );
     }
 }
+
+#[tokio::test]
+async fn natural_sort_paging_and_quoted_search_preserve_exact_intent() {
+    for (message, view, action) in [
+        (
+            "Put the longest rides at the top.",
+            dashboard(3),
+            json!({"kind":"set_sort","sort":"duration_desc"}),
+        ),
+        (
+            "Shortest trips first, please.",
+            dashboard(1),
+            json!({"kind":"set_sort","sort":"duration_asc"}),
+        ),
+        (
+            "Back one page and keep everything else.",
+            dashboard(3),
+            json!({"kind":"set_page","page":2}),
+        ),
+        (
+            "Could you search for ‘Market’ in the trip table?",
+            dashboard(1),
+            json!({"kind":"set_filters","patch":{"text":"Market"}}),
+        ),
+        (
+            "Search for “Market then Union”.",
+            dashboard(1),
+            json!({"kind":"set_filters","patch":{"text":"Market then Union"}}),
+        ),
+        (
+            "Search for 'back one page'.",
+            dashboard(3),
+            json!({"kind":"set_filters","patch":{"text":"back one page"}}),
+        ),
+    ] {
+        let (status, result) = interpret(body(message, view)).await;
+        assert_eq!(status, StatusCode::OK, "{message}");
+        assert_eq!(
+            result,
+            json!({"outcome":"actions","actions":[action]}),
+            "{message}"
+        );
+    }
+
+    let (_, result) = interpret(body(
+        "Sort by duration descending, then back a page.",
+        dashboard(3),
+    ))
+    .await;
+    assert_eq!(result["outcome"], "clarify");
+    assert!(result.get("actions").is_none());
+}

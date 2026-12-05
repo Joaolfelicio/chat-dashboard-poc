@@ -1,0 +1,230 @@
+{"version": "decision-phrasing-v1", "cases": [
+    {
+      "id": "fresh-longest-first",
+      "prompt": "Longest bike trips first, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_sort", "sort": "duration_desc"}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-shortest-top",
+      "prompt": "Could we have the shortest trips at the top?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_sort", "sort": "duration_asc"}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-duration-natural",
+      "prompt": "Order the rides from longest to shortest.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_sort", "sort": "duration_desc"}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-quote-context",
+      "prompt": "Search for \"Union\" in the dashboard.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Union"}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-quote-reserved",
+      "prompt": "Search for \"back one page\".",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "back one page"}}]},
+      "critical": true
+    },
+    {
+      "id": "fresh-quote-clause",
+      "prompt": "Search for “Market then Union”.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Market then Union"}}]},
+      "critical": true
+    },
+    {
+      "id": "fresh-quote-apostrophe",
+      "prompt": "Search for ‘Central’ in the table.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Central"}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-date",
+      "prompt": "Only show April 22 rides, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": "2026-04-22", "dateTo": "2026-04-22"}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-weekday-station",
+      "prompt": "Can you pull up weekday trips leaving Lakeside?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": "weekday", "station": "lakeside"}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-bike-station",
+      "prompt": "Only classic bikes that started at Riverside, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "classic", "station": "riverside"}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-minimum",
+      "prompt": "Trips of at least 33 minutes, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": 33}}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-ordinal",
+      "prompt": "Jump straight to the fourth page.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_page", "page": 4}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-line",
+      "prompt": "Use a line chart for the trend instead.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_trend_mode", "mode": "line"}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-trip",
+      "prompt": "Please inspect trip 500.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "open_trip", "tripId": 500}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-reset",
+      "prompt": "Could you clear all filters and show the full dataset?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market"}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "clear_filters"}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-back-a",
+      "prompt": "Go back a page, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "central"}, "sort": "duration_asc", "page": 4}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_page", "page": 3}]},
+      "critical": false
+    },
+    {
+      "id": "fresh-back-one",
+      "prompt": "Back one page, same view.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market"}, "sort": "duration_desc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_page", "page": 2}]},
+      "critical": false,
+      "recent_messages": [{"role": "user", "text": "Show rides leaving Market."}, {"role": "assistant", "text": "Showing Market departures on page 3."}]
+    },
+    {
+      "id": "fresh-next-context",
+      "prompt": "Next page of those same rides, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union"}, "sort": "fixture", "page": 2}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_page", "page": 3}]},
+      "critical": false,
+      "recent_messages": [{"role": "user", "text": "Use Union departures."}, {"role": "assistant", "text": "Filtered to Union departures."}]
+    },
+    {
+      "id": "fresh-shortest-back",
+      "prompt": "Shortest rides first, then back one page.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 4}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "fresh-station-followup",
+      "prompt": "Could we use Market instead?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "bikeType": "classic"}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "market"}}]},
+      "critical": false,
+      "recent_messages": [{"role": "user", "text": "Show classic rides from Union."}, {"role": "assistant", "text": "Showing classic rides from Union."}]
+    },
+    {
+      "id": "fresh-keep-others",
+      "prompt": "Keep everything else except for the weekend filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"dayType": "weekend", "station": "market"}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": null}}]},
+      "critical": true
+    },
+    {
+      "id": "fresh-previous-reference",
+      "prompt": "Can you reopen the trip we just looked at?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "open_trip", "tripId": 500}]},
+      "critical": false,
+      "recent_messages": [{"role": "user", "text": "Open trip 500."}, {"role": "assistant", "text": "Showing trip #500."}]
+    },
+    {
+      "id": "fresh-no-touch",
+      "prompt": "Keep the dashboard unchanged. Do not clear all filters.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union"}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "fresh-no-sort",
+      "prompt": "Don’t sort by duration descending yet.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market"}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "fresh-arrival",
+      "prompt": "Show rides ending at Central, then sort by duration descending.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "fresh-route",
+      "prompt": "Trips from Union to West Park, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "fresh-mixed-export",
+      "prompt": "Show trips in June, then email the full list to me.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "fresh-ambiguous-metric",
+      "prompt": "Which are the highest performing rides?",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "fresh-ambiguous-station",
+      "prompt": "Show either Riverside or Lakeside, I haven’t picked one.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "fresh-invalid-day",
+      "prompt": "Show trips on April 32, 2026.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "fresh-unknown-trip",
+      "prompt": "Show details for trip #77777.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {}, "sort": "fixture", "page": 1}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "rejected", "actions": [{"kind": "open_trip", "tripId": 77777}]},
+      "critical": true
+    },
+    {
+      "id": "fresh-no-context",
+      "prompt": "Go to the next page of weekend trips.",
+      "dashboard": null,
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    }
+]}
