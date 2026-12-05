@@ -63,10 +63,10 @@ description: "Implementation tasks for chat-attached dashboards v0.1"
 
 **Independent test** — Open #984 from the table and the contextual suggestion. Confirm the 70-minute classic ride from Market to Union, close the drawer, and verify filters, sort, page, and focus. Verify an unknown ID preserves the view.
 
-- [ ] T026 [P] [US3] Test GET detail and OpenAPI payloads for known and unknown IDs and a trip outside the active filter in `backend/tests/trips_contract.rs`.
-- [ ] T027 [P] [US3] Test row versus prompt parity, focus return and fallback, zero-row suggestion eligibility, out-of-filter lookup, and no partial commit when a detail read fails in `e2e/trip-details.spec.ts`.
-- [ ] T028 [P] [US3] Wire the repository-backed trip route in `backend/src/routes/trips.rs`, including 404 for a missing trip, and register it in `backend/src/router.rs` after T023. Return origin and destination labels, service date, both times, bike type, duration, and distance.
-- [ ] T029 [US3] Add the shared detail read and commit flow, the contextual open-trip pill, row action, and wide drawer/narrow screen in `frontend/src/chat/interactions.ts`, `frontend/src/chat/Suggestions.tsx`, `frontend/src/dashboard/TripTable.tsx`, and `frontend/src/dashboard/TripDetails.tsx`. Focus the heading when opening in the active chat, restore focus to the opener or table heading on close, and pass T026–T027.
+- [X] T026 [P] [US3] Test GET detail and OpenAPI payloads for known and unknown IDs and a trip outside the active filter in `backend/tests/trips_contract.rs`.
+- [X] T027 [P] [US3] Test row versus prompt parity, focus return and fallback, zero-row suggestion eligibility, out-of-filter lookup, and no partial commit when a detail read fails in `e2e/trip-details.spec.ts`.
+- [X] T028 [P] [US3] Wire the repository-backed trip route in `backend/src/routes/trips.rs`, including 404 for a missing trip, and register it in `backend/src/router.rs` after T023. Return origin and destination labels, service date, both times, bike type, duration, and distance.
+- [X] T029 [US3] Add the shared detail read and commit flow, the contextual open-trip pill, row action, and wide drawer/narrow screen in `frontend/src/chat/interactions.ts`, `frontend/src/chat/Suggestions.tsx`, `frontend/src/dashboard/TripTable.tsx`, and `frontend/src/dashboard/TripDetails.tsx`. Focus the heading when opening in the active chat, restore focus to the opener or table heading on close, and pass T026–T027.
 
 ## Phase 6: User Story 4 — Move between chats and layouts (P2)
 

@@ -37,6 +37,6 @@ export function DashboardPanel({ view, browse, showChat, apply }: {
       </article>)}
     </div>
     <Charts charts={snapshot.charts} mode={view.trendMode} windowLabel={activeWindow(view)} onMode={(mode) => apply({ kind: 'set_trend_mode', mode })} />
-    <TripTable table={snapshot.table} sort={view.query.sort} apply={apply} />
+    <TripTable table={snapshot.table} sort={view.query.sort} selectedTripId={view.selectedTripId} apply={apply} />
   </section>;
 }

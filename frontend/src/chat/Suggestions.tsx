@@ -8,6 +8,8 @@ export function Suggestions({ view, draftPrompt }: { view?: DashboardView; draft
   if (!Object.keys(view.query.filters).length) prompts.push(['Weekend rides', weekendPrompt]);
   if (view.snapshot.table.page < view.snapshot.table.pageCount) prompts.push(['Next page', 'Go to the next page']);
   if (view.trendMode === 'line') prompts.push(['Switch to bars', 'Switch to bars']);
+  const firstTrip = view.snapshot.table.rows[0];
+  if (firstTrip) prompts.push([`Open trip #${firstTrip.id}`, `Open trip #${firstTrip.id}`]);
   if (!prompts.length) return null;
 
   return <div className="suggestions" aria-label="Suggested prompts">

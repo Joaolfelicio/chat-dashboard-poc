@@ -44,6 +44,7 @@ a { color: inherit; }
 .workspace {
   position: relative; display: grid; min-width: 0; min-height: 0;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .workspace.attached { grid-template-columns: minmax(280px, 29%) minmax(0, 1fr); }
 .chat-pane {
@@ -81,7 +82,8 @@ a { color: inherit; }
 .template-icon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; background: #d9efe9; color: #0d675d; border-radius: 8px; }
 .template-card small { display: block; margin-top: .3rem; color: var(--muted); line-height: 1.45; }
 .feedback { background: #fff1db; color: #703a12; border: 1px solid #d6ab76; padding: .7rem; border-radius: 8px; }
-.workspace > .feedback { position: absolute; z-index: 4; top: .85rem; left: 50%; transform: translateX(-50%); }
+.workspace.has-feedback { grid-template-rows: auto minmax(0, 1fr); }
+.workspace > .feedback { grid-column: 1 / -1; z-index: 4; margin: .55rem auto; }
 .dashboard {
   overflow: auto; min-width: 0; min-height: 0;
   padding: clamp(.9rem, 2vw, 1.8rem); display: flex; flex-direction: column; gap: 1rem;
@@ -146,3 +148,24 @@ th { color: var(--muted); }
 .chart-toggle button[aria-pressed=true] { background: #d9efe9; border-color: #75aaa0; }
 .feedback { display: flex; gap: .75rem; align-items: center; width: max-content; max-width: calc(100% - 1.6rem); }
 .busy { margin-block: .5rem; }
+
+.trip-link {
+  border: 0; padding: .25rem; background: transparent;
+  font-weight: 700; color: var(--accent); text-decoration: underline; text-underline-offset: .14em;
+}
+.trip-details {
+  position: absolute; z-index: 3; inset: 0 0 0 auto; width: min(100%, 29rem);
+  padding: clamp(1rem, 3vw, 1.8rem); overflow: auto;
+  background: var(--surface); border-left: 1px solid var(--line);
+  box-shadow: -14px 0 50px #102f2d23;
+}
+.trip-summary, .trip-journey { display: grid; gap: .8rem; margin: 1.4rem 0; }
+.trip-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.trip-summary div, .trip-journey div { background: #f1f7f6; border: 1px solid var(--line); border-radius: 10px; padding: .85rem; }
+.trip-details dt { font-size: .77rem; color: var(--muted); }
+.trip-details dd { margin: .28rem 0 0; font-size: .95rem; font-weight: 650; }
+.trip-details dd small { display: block; margin-top: .25rem; color: var(--muted); font-weight: 400; }
+@media (max-width: 760px) {
+  .trip-details { width: 100%; border: 0; box-shadow: none; }
+  .has-trip-details .dashboard, .has-trip-details .chat-pane { visibility: hidden; }
+}

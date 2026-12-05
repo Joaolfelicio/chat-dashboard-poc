@@ -5,8 +5,8 @@ export function bikeLabel(bike: string) {
   return bike === 'classic' ? 'Classic' : 'E-bike';
 }
 
-export function TripTable({ table, sort, apply }: {
-  table: DashboardResult['table']; sort: Sort; apply: (action: DashboardAction) => void;
+export function TripTable({ table, sort, apply, selectedTripId }: {
+  table: DashboardResult['table']; sort: Sort; selectedTripId: number | null; apply: (action: DashboardAction) => void;
 }) {
   const [pageNumber, setPageNumber] = useState(String(table.page));
   useEffect(() => setPageNumber(String(table.page)), [table.page]);
@@ -28,7 +28,12 @@ export function TripTable({ table, sort, apply }: {
           <th scope="col">Bike</th><th scope="col" aria-sort={sort === 'fixture' ? 'none' : sort === 'duration_asc' ? 'ascending' : 'descending'}>Duration</th></tr></thead>
         <tbody>
           {table.rows.map((trip) => <tr key={trip.id}>
-            <td>#{trip.id}</td><td>{trip.serviceDate}</td><td>{trip.originStation}</td>
+            <td><button type="button" className="trip-link" aria-label={`Open details for trip #${trip.id}`}
+              aria-expanded={selectedTripId === trip.id}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                apply({ kind: 'open_trip', tripId: trip.id });
+              }}>#{trip.id}</button></td><td>{trip.serviceDate}</td><td>{trip.originStation}</td>
             <td>{bikeLabel(trip.bikeType)}</td><td>{trip.durationMinutes} min</td>
           </tr>)}
           {!table.rows.length && <tr><td colSpan={5}>No trips match these filters.</td></tr>}

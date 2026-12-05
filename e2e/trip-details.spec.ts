@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { attach, openChat, openDashboard, send } from './flows';
+
+test('opens identical trip details from a row and the assistant pill', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show weekend rides from downtown stations in June then sort by duration descending');
+  await expect(page.getByText(/Updated duration sort/)).toBeVisible();
+  await openDashboard(page);
+  const opener = page.getByRole('button', { name: 'Open details for trip #984', exact: true });
+  await opener.click();
+  const detail = page.getByRole('complementary', { name: 'Trip #984' });
+  await expect(detail.getByRole('heading')).toBeFocused();
+  await expect(detail).toContainText('70 min');
+  await expect(detail).toContainText('Classic');
+  await expect(detail).toContainText('Market');
+  await expect(detail).toContainText('Union');
+  const rowDetail = await detail.innerText();
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await expect(opener).toBeFocused();
+
+  await openChat(page);
+  await page.getByRole('button', { name: 'Open trip #984', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Open trip #984');
+  await send(page, 'Open trip #984');
+  await expect(detail.getByRole('heading')).toBeFocused();
+  expect(await detail.innerText()).toBe(rowDetail);
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('62');
+  await expect(page.getByLabel('Duration sort')).toHaveValue('duration_desc');
+  await expect(page.getByText('Page 1 of 8')).toBeVisible();
+});
+
+test('unknown trips are transactional, and known trips can be outside current rows', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Search for acme-no-results');
+  await expect(page.getByText(/0 matching trips/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Open trip #/ })).toHaveCount(0);
+  await send(page, 'Open trip #984');
+  const detail = page.getByRole('complementary', { name: 'Trip #984' });
+  await expect(detail).toBeVisible();
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('0');
+
+  await send(page, 'Clear all filters then open trip #99999');
+  await expect(page.getByRole('alert')).toContainText('That trip could not be found');
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('0');
+  await expect(page.getByRole('complementary', { name: /Trip #/ })).toHaveCount(0);
+});

@@ -10,7 +10,7 @@ use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 use crate::{
     assistant::{AssistantProvider, Stub},
-    routes::{dashboard::dashboard, health::health, interpret::interpret},
+    routes::{dashboard::dashboard, health::health, interpret::interpret, trips::get_trip},
     trips::TripRepository,
 };
 
@@ -25,6 +25,7 @@ pub fn app(trips: Arc<dyn TripRepository>) -> Router {
     Router::new()
         .route("/api/dashboard", any(dashboard))
         .route("/healthz", get(health))
+        .route("/api/trips/{id}", get(get_trip))
         .route("/api/assistant/interpret", post(interpret))
         .with_state(AppState {
             trips,

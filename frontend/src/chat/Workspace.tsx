@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { loadDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
+import { TripDetails } from '../dashboard/TripDetails';
 import { DashboardPicker } from '../dashboard/DashboardPicker';
 import { bikeShare } from '../dashboard/templates';
 import { AssistantRuntime, Transcript } from './AssistantRuntime';
@@ -16,6 +17,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   const [loadingIds, setLoadingIds] = useState<string[]>([]);
   const [attachErrors, setAttachErrors] = useState<Record<string, string>>({});
   const latest = useRef(chats);
+  const detailOpeners = useRef(new Map<string, HTMLElement>());
   const latestActive = useRef(activeId);
   const chat = chats.find(({ id }) => id === activeId) ?? chats[0];
 
@@ -70,6 +72,8 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       submittedRequest: request,
     };
     const chatRequest = request.source === 'chat';
+    const opener = latestActive.current === chatId && document.activeElement instanceof HTMLElement
+      ? document.activeElement : undefined;
     updateChat(chatId, (item) => ({
       ...item,
       ...(chatRequest && !retry ? {
@@ -93,6 +97,10 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
           : settled.transcript;
         if (outcome.kind !== 'commit') return { ...settled, transcript };
         commit = outcome.notice;
+        if (outcome.view.selectedTripId !== item.dashboard?.selectedTripId) {
+          if (opener) detailOpeners.current.set(chatId, opener);
+          else detailOpeners.current.delete(chatId);
+        }
         return {
           ...settled, transcript, dashboardRevision: item.dashboardRevision + 1,
           dashboard: { ...outcome.view, layout: item.dashboard?.layout ?? outcome.view.layout },
@@ -105,9 +113,31 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     }
   }
 
+  function closeDetails() {
+    const origin = chat.id;
+    const opener = detailOpeners.current.get(origin);
+    detailOpeners.current.delete(origin);
+    updateChat(origin, (item) => item.dashboard ? {
+      ...item,
+      dashboardRevision: item.dashboardRevision + 1,
+      dashboard: { ...item.dashboard, selectedTripId: null, tripDetail: undefined },
+    } : item);
+    requestAnimationFrame(() => {
+      if (latestActive.current !== origin) return;
+      if (opener?.isConnected && !opener.matches(':disabled') && opener.getClientRects().length) {
+        opener.focus();
+        return;
+      }
+      const table = document.getElementById('trip-table-heading');
+      if (table?.getClientRects().length) table.focus();
+      else document.getElementById('message')?.focus();
+    });
+  }
+
   const issue = chat.failure;
   const attachError = attachErrors[chat.id];
   const showDashboard = Boolean(chat.dashboard && !picker);
+  const detail = !picker ? chat.dashboard?.tripDetail : undefined;
   return <div className="app">
     <header className="app-header">
       <a href="/" className="app-name">Bike-share workspace</a>
@@ -121,7 +151,11 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         switchChat(item.id);
       }}>+ New chat</button>
     </header>
-    <main className={`workspace ${showDashboard ? 'attached' : ''} ${showDashboard && !narrowChat ? 'narrow-dashboard' : ''}`}>
+    <main className={`workspace ${showDashboard ? 'attached' : ''} ${showDashboard && !narrowChat ? 'narrow-dashboard' : ''} ${detail ? 'has-trip-details' : ''} ${issue || attachError ? 'has-feedback' : ''}`}>
+      {(issue || attachError) && <div className="feedback" role="alert">
+        <span>{issue?.message ?? attachError}</span>
+        {issue && <button type="button" onClick={() => void submit(chat.id, issue.interaction.submittedRequest, issue.interaction)}>Retry</button>}
+      </div>}
       <section className="chat-pane" aria-label={chat.title}>
         <div className="panel-heading"><h1>{chat.title}</h1>
           <button type="button" aria-expanded={picker} onClick={() => {
@@ -141,12 +175,9 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         </AssistantRuntime>
       </section>
       {picker && <DashboardPicker attached={Boolean(chat.dashboard)} onChoose={() => void attach()} onClose={() => setPicker(false)} />}
-      {(issue || attachError) && <div className="feedback" role="alert">
-        <span>{issue?.message ?? attachError}</span>
-        {issue && <button type="button" onClick={() => void submit(chat.id, issue.interaction.submittedRequest, issue.interaction)}>Retry</button>}
-      </div>}
       {showDashboard && chat.dashboard && <DashboardPanel key={chat.id} view={chat.dashboard} browse={() => setPicker(true)}
         showChat={() => setNarrowChat(true)} apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
+      {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
   </div>;
 }
