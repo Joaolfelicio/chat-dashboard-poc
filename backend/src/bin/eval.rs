@@ -1,29 +1,42 @@
 use chat_dashboard::{
     assistant::config::ProviderConfig,
-    eval::{RunOptions, decision_holdout_fixture, frozen_fixture, run},
+    eval::{RunOptions, decision_fresh_fixture, decision_holdout_fixture, frozen_fixture, run},
     trips::{TripRepository, fixture::FixtureRepository},
 };
 use std::time::Duration;
 
+enum Suite {
+    Baseline,
+    DecisionHoldout,
+    DecisionFresh,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut require_pass = false;
-    let mut decision_holdout = false;
+    let mut suite = Suite::Baseline;
     for flag in std::env::args().skip(1) {
         match flag.as_str() {
             "--require-pass" if !require_pass => require_pass = true,
-            "--decision-holdout" if !decision_holdout => decision_holdout = true,
-            _ => return Err("Usage: eval [--require-pass] [--decision-holdout]".into()),
+            "--decision-holdout" if matches!(suite, Suite::Baseline) => {
+                suite = Suite::DecisionHoldout
+            }
+            "--decision-fresh" if matches!(suite, Suite::Baseline) => suite = Suite::DecisionFresh,
+            _ => {
+                return Err(
+                    "Usage: eval [--require-pass] [--decision-holdout | --decision-fresh]".into(),
+                );
+            }
         }
     }
     let config = ProviderConfig::from_environment()?;
-    let fixture = if decision_holdout {
-        if config.name != "decision" {
-            return Err("The Decision holdout requires ASSISTANT_PROVIDER=decision".into());
-        }
-        decision_holdout_fixture()?
-    } else {
-        frozen_fixture()?
+    if !matches!(suite, Suite::Baseline) && config.name != "decision" {
+        return Err("The Decision suites require ASSISTANT_PROVIDER=decision".into());
+    }
+    let fixture = match suite {
+        Suite::Baseline => frozen_fixture()?,
+        Suite::DecisionHoldout => decision_holdout_fixture()?,
+        Suite::DecisionFresh => decision_fresh_fixture()?,
     };
     let repository = FixtureRepository::load()?;
     let request_gap = if config.name == "stub" {

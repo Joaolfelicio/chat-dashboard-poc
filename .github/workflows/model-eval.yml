@@ -3,6 +3,13 @@ name: Foundry model evaluation
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Frozen baseline comparison or both Decision follow-up suites
+        type: choice
+        default: comparison
+        options:
+          - comparison
+          - decision-follow-up
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -18,7 +25,7 @@ concurrency:
 jobs:
   compare:
     if: github.ref == 'refs/heads/main' && inputs.preflight
-    name: Compare ${{ matrix.provider }}
+    name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -28,24 +35,18 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        include:
-          - provider: decision
-            settings: DECISION
-            audience: https://cognitiveservices.azure.com/
-          - provider: structured
-            settings: STRUCTURED
-            audience: https://ai.azure.com/
+        settings: ${{ fromJSON(inputs.suite == 'decision-follow-up' && '["DECISION"]' || '["DECISION","STRUCTURED"]') }}
     env:
-      ASSISTANT_PROVIDER: ${{ matrix.provider }}
+      ASSISTANT_PROVIDER: ${{ matrix.settings == 'DECISION' && 'decision' || 'structured' }}
+      EVAL_SUITE: ${{ inputs.suite }}
       AZURE_CORE_OUTPUT: none
       FOUNDRY_PREFLIGHT: verified
       FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
-      FOUNDRY_MAX_REQUESTS: '39'
       FOUNDRY_ENDPOINT: ${{ vars[format('{0}_ENDPOINT', matrix.settings)] }}
       FOUNDRY_DEPLOYMENT: ${{ vars[format('{0}_DEPLOYMENT', matrix.settings)] }}
       FOUNDRY_INPUT_USD_PER_MILLION: ${{ vars[format('{0}_INPUT_USD_PER_MILLION', matrix.settings)] }}
       FOUNDRY_OUTPUT_USD_PER_MILLION: ${{ vars[format('{0}_OUTPUT_USD_PER_MILLION', matrix.settings)] }}
-      TOKEN_AUDIENCE: ${{ matrix.audience }}
+      TOKEN_AUDIENCE: ${{ matrix.settings == 'DECISION' && 'https://cognitiveservices.azure.com/' || 'https://ai.azure.com/' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,11 +67,16 @@ jobs:
           echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
           export FOUNDRY_ENTRA_TOKEN
           mkdir -p reports
-          backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
+          if [[ "$EVAL_SUITE" == decision-follow-up ]]; then
+            FOUNDRY_MAX_REQUESTS=37 backend/target/debug/eval --decision-holdout > reports/decision-holdout.json
+            FOUNDRY_MAX_REQUESTS=35 backend/target/debug/eval --decision-fresh > reports/decision-fresh.json
+          else
+            FOUNDRY_MAX_REQUESTS=39 backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
+          fi
           printf '%s\n' "$GITHUB_SHA" > "reports/revision.txt"
       - uses: actions/upload-artifact@v7
         with:
-          name: foundry-eval-${{ matrix.provider }}
+          name: foundry-eval-${{ env.ASSISTANT_PROVIDER }}
           path: reports/
           if-no-files-found: error
           retention-days: 7

@@ -16,7 +16,7 @@ fn pattern(source: &str) -> Regex {
 
 static CLAUSES: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?i)(?:\s*,?\s+then\s+|;\s*|\s+and\s+((?:please\s+)?(?:sort|go to|next page|previous page|switch|change|open|inspect|clear|remove)\b))",
+        r"(?i)(?:\s*,?\s+then\s+|;\s*|\s+and\s+((?:please\s+)?(?:sort|go to|next page|previous page|back one page|switch|change|open|inspect|clear|remove)\b))",
     )
 });
 static TRIP: LazyLock<Regex> = LazyLock::new(|| {
@@ -26,6 +26,14 @@ static TRIP: LazyLock<Regex> = LazyLock::new(|| {
 });
 static PAGE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\bpage\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"));
+static PREVIOUS_PAGE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:(?:previous|prev)\s+page|back\s+(?:a|one|1)\s+page)\b"));
+static NEXT_PAGE: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)\bnext\s+page\b"));
+static DURATION_ORDER: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"\b(longest|shortest)\s+(?:(?:bike\s+)?(?:rides?|trips?)\s+)?(?:first|at\s+the\s+top)\b",
+    )
+});
 static ISO: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b\d{4}-\d{2}-\d{2}\b"));
 static MONTH: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -45,7 +53,7 @@ static TEXT: LazyLock<Regex> = LazyLock::new(|| {
 });
 static QUOTED_SEARCH: LazyLock<Regex> = LazyLock::new(|| {
     pattern(&format!(
-        r#"(?i){TEXT_COMMAND}\s+(?:"[^"]*"|“[^”]*”|'[^']*')"#
+        r#"(?i){TEXT_COMMAND}\s+(?P<literal>"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’)"#
     ))
 });
 static SEARCH_CONTINUATION: LazyLock<Regex> =
@@ -125,10 +133,23 @@ fn interpret_stub(input: &InterpretRequest) -> Interpretation {
 }
 
 pub(super) fn clauses(message: &str) -> Vec<&str> {
+    let mut literals = QUOTED_SEARCH.find_iter(message).peekable();
     let mut parts = Vec::new();
     let mut start = 0;
     for captures in CLAUSES.captures_iter(message) {
         let separator = captures.get(0).expect("separator");
+        while literals
+            .peek()
+            .is_some_and(|literal| literal.end() <= separator.start())
+        {
+            literals.next();
+        }
+        if literals
+            .peek()
+            .is_some_and(|literal| literal.start() <= separator.start())
+        {
+            continue;
+        }
         parts.push(message[start..separator.start()].trim());
         start = captures
             .get(1)
@@ -136,6 +157,17 @@ pub(super) fn clauses(message: &str) -> Vec<&str> {
     }
     parts.push(message[start..].trim());
     parts
+}
+
+pub(super) fn relative_page_offset(clause: &str) -> Option<isize> {
+    let clause = QUOTED_SEARCH.replace_all(clause, " ");
+    if NEXT_PAGE.is_match(&clause) {
+        Some(1)
+    } else if PREVIOUS_PAGE.is_match(&clause) {
+        Some(-1)
+    } else {
+        None
+    }
 }
 
 fn any_filter_criterion(message: &str, matches: impl Fn(&str) -> bool) -> bool {
@@ -215,8 +247,10 @@ fn unsupported(message: &str) -> Interpretation {
 }
 
 pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpretation> {
-    let trimmed = clause.trim_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace());
-    let lower = trimmed.to_lowercase();
+    let instructions = QUOTED_SEARCH.replace_all(clause, " ");
+    let lower = instructions
+        .trim_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace())
+        .to_lowercase();
     if lower.contains("busiest") || lower.contains("highest performing") {
         return Err(clarify(
             "What should I rank, and by which metric? You can sort trips by ride duration.",
@@ -229,7 +263,7 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
     {
         return Ok(Action::ClearFilters);
     }
-    if let Some(found) = TRIP.captures(trimmed) {
+    if let Some(found) = TRIP.captures(&instructions) {
         let id = found
             .get(1)
             .or_else(|| found.get(2))
@@ -245,18 +279,12 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
     if lower.contains("trip") && (lower.starts_with("open") || lower.contains("details")) {
         return Err(clarify("Which trip number should I open?"));
     }
-    if lower.contains("next page") {
+    if let Some(offset) = relative_page_offset(clause) {
         return page
-            .checked_add(1)
-            .map(|page| Action::SetPage { page })
-            .ok_or_else(|| clarify("Which page number should I open?"));
-    }
-    if lower.contains("previous page") || lower.contains("prev page") {
-        return page
-            .checked_sub(1)
+            .checked_add_signed(offset)
             .filter(|p| *p > 0)
             .map(|page| Action::SetPage { page })
-            .ok_or_else(|| clarify("You are on the first page. Which page should I open?"));
+            .ok_or_else(|| clarify("Which page number should I open?"));
     }
     if let Some(found) = PAGE.captures(&lower) {
         let value = &found[1];
@@ -272,6 +300,15 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
             .filter(|p| *p > 0)
             .map(|page| Action::SetPage { page })
             .ok_or_else(|| clarify("Enter a page number of one or greater."));
+    }
+    if let Some(direction) = DURATION_ORDER.captures(&lower) {
+        return Ok(Action::SetSort {
+            sort: if &direction[1] == "longest" {
+                Sort::DurationDesc
+            } else {
+                Sort::DurationAsc
+            },
+        });
     }
     if lower.contains("sort")
         && (lower.contains("duration")
@@ -312,7 +349,7 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
         }
     }
 
-    let patch = filter_patch(trimmed, &lower)?;
+    let patch = filter_patch(clause)?;
     if patch != FilterPatch::default() {
         return Ok(Action::SetFilters { patch });
     }
@@ -321,11 +358,27 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
     ))
 }
 
-fn filter_patch(original: &str, lower: &str) -> Result<FilterPatch, Interpretation> {
+fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
     let mut patch = FilterPatch::default();
+    let original = original.trim_matches(|ch: char| {
+        ch.is_whitespace() || (ch.is_ascii_punctuation() && ch != '"' && ch != '\'')
+    });
+    let lower = original.to_lowercase();
     let clear = lower.starts_with("remove ") || lower.starts_with("clear ");
     // Search terms can contain a station, date or bike label without adding an exact filter.
-    let criteria = if let Some(found) = TEXT.captures(original) {
+    let quoted = QUOTED_SEARCH.captures(original);
+    let outside_quote;
+    let criteria = if let Some(found) = quoted {
+        let literal = found
+            .name("literal")
+            .expect("quoted search literal")
+            .as_str();
+        let first_char = literal.chars().next().expect("opening quote").len_utf8();
+        let last_char = literal.char_indices().next_back().expect("closing quote").0;
+        patch.text = Some((!clear).then(|| literal[first_char..last_char].into()));
+        outside_quote = QUOTED_SEARCH.replace(original, " ").to_lowercase();
+        outside_quote.as_str()
+    } else if let Some(found) = TEXT.captures(original) {
         let text = found[1]
             .trim()
             .trim_matches(['"', '“', '”', '\''])
@@ -337,9 +390,9 @@ fn filter_patch(original: &str, lower: &str) -> Result<FilterPatch, Interpretati
                     .to_lowercase()
                     .len(),
             )
-            .unwrap_or(lower)
+            .unwrap_or(&lower)
     } else {
-        lower
+        &lower
     };
     if clear && (criteria.contains("text") || criteria.contains("search")) {
         patch.text = Some(None);
