@@ -1,7 +1,8 @@
 # v0.1 model evaluation
 
 **Status** — Offline verification passed. Live Foundry comparison and model selection
-are pending subscription sign-in and preflight verification. No inference calls were made.
+are pending a U.S.-billed subscription, its $10 monthly budget, and final preflight verification.
+No inference calls were made.
 
 ## Frozen protocol
 
@@ -31,6 +32,11 @@ reports. A live candidate must reach 90% overall and pass every critical case. I
 warm browser run must pass the 4-second p95 ceiling, with 2.5 seconds as the target.
 
 ## Preflight estimate
+
+The initial Azure sign-in found two enabled subscriptions billed in EUR. The PoC
+requires a USD-billed scope and a verified $10 monthly Azure Budget before resources
+are provisioned. Azure budgets send alerts and totals can arrive with a delay.
+Limit live evaluation calls through the runner and check actual charges separately.
 
 Central US Global Standard is the provisional pricing basis. December 4, 2026 USD
 retail meters returned these rates:
@@ -62,7 +68,7 @@ Use scoped Entra inference rights for both the OIDC workflow and the loopback te
 
 | Candidate | Access and quota | Correctness, critical cases, unintended operations and clarification | Cost and browser timing |
 | --- | --- | --- | --- |
-| Microsoft-Decision-1.1 | Pending authenticated subscription checks | Pending live run | Pending live run |
-| gpt-5.4-nano | Pending authenticated subscription checks | Pending live run | Pending live run |
+| Microsoft-Decision-1.1 | Pending USD subscription and quota checks | Pending live run | Pending live run |
+| gpt-5.4-nano | Pending USD subscription and quota checks | Pending live run | Pending live run |
 
 Model selection remains open.
