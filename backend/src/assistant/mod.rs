@@ -90,6 +90,15 @@ pub async fn interpret(
         if dashboard.selected_trip_id == Some(0) {
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
+        if stub::requests_arrival_filter(&input.message) {
+            return Ok(ProviderOutput {
+                interpretation: Interpretation::Unsupported {
+                    message: "Arrival station filters are not supported yet. Your dashboard is unchanged."
+                        .into(),
+                },
+                usage: None,
+            });
+        }
     }
     let output = provider.interpret(&input).await?;
     validate(

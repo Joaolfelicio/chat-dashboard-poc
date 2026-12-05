@@ -4,7 +4,13 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use chat_dashboard::{router, trips::fixture::FixtureRepository};
+use chat_dashboard::{
+    assistant::{
+        AssistantProvider, InterpretRequest, ProviderFuture, interpret as interpret_request,
+    },
+    router,
+    trips::fixture::FixtureRepository,
+};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -110,4 +116,57 @@ async fn unsupported_ambiguous_and_invalid_inputs_produce_no_operations() {
         interpret(body("next page", dashboard(0))).await.0,
         StatusCode::UNPROCESSABLE_ENTITY
     );
+}
+
+#[tokio::test]
+async fn arrival_requests_are_rejected_before_the_provider_can_propose_actions() {
+    struct UnexpectedProvider;
+    impl AssistantProvider for UnexpectedProvider {
+        fn interpret<'a>(&'a self, _: &'a InterpretRequest) -> ProviderFuture<'a> {
+            panic!("An unsupported arrival request reached the provider");
+        }
+    }
+
+    for message in [
+        "Show only trips that arrived at Union.",
+        "Show trips that started at Market and finished at Union.",
+        "Show rides from West Park station to Union.",
+        "Sort by duration descending, then show trips ending at Market.",
+        "Search for “classic” and show arrivals at Union.",
+        "Search for classic and show arrivals at Union.",
+    ] {
+        let request = serde_json::from_value(body(message, dashboard(2))).unwrap();
+        let output = interpret_request(&UnexpectedProvider, request)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(output.interpretation).unwrap(),
+            json!({"outcome":"unsupported","message":"Arrival station filters are not supported yet. Your dashboard is unchanged."}),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn departure_filters_and_literal_arrival_searches_are_still_supported() {
+    for (message, patch) in [
+        (
+            "Show trips that departed from Union.",
+            json!({"station":"union"}),
+        ),
+        ("Set the station to Union.", json!({"station":"union"})),
+        (
+            "Search for “arrived at Union”",
+            json!({"text":"arrived at Union"}),
+        ),
+        ("Search for destination", json!({"text":"destination"})),
+    ] {
+        let (status, result) = interpret(body(message, dashboard(1))).await;
+        assert_eq!(status, StatusCode::OK, "{message}");
+        assert_eq!(
+            result,
+            json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":patch}]}),
+            "{message}"
+        );
+    }
 }
