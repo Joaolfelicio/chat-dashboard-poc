@@ -38,6 +38,7 @@ to the same path with POST should return 405.
    June downtown trips and page one. Apply June 1–14 and text **Central** and expect 26.
 3. Restore the 62-trip view. Ask for duration descending and page two. Expect trip
    #698 first. Switch the chart preset to bars and check the matching total is unchanged.
+   Repeat using the duration sort, page-number control, and chart toggle in the dashboard.
 4. Open trip #984 from the table on the sorted first page. Close the drawer, then
    send the **Open trip #984** pill from that page. Both paths show a 70-minute
    classic ride from Market to Union. Unknown trip IDs and ambiguous requests preserve
@@ -47,8 +48,8 @@ to the same path with POST should return 405.
    update its originating chat.
 6. Check split and expanded views at representative 14-inch, 16-inch, and desktop
    window widths. Use a real iPhone in Safari to move from chat to dashboard and trip
-   details and back. Verify Send works with the keyboard open. Check drawer focus
-   on open and on return, empty results, and the invalid-date and out-of-range states.
+   details and back. Verify Send works with the keyboard open. Check that focus moves to the detail heading on open and returns to the opener or trip
+   table heading on close. Check empty results and invalid-date and out-of-range states.
 7. Start with one dashboard state and execute the same filter once per source. Check
    the adoption report for one UI event and one chat event. Repeat transport delivery of
    the same event and confirm that the totals stay the same.
@@ -72,7 +73,8 @@ Run the separate, on-demand model eval with the same labeled fixtures for
 Microsoft-Decision-1.1 and the compact Foundry baseline. Save a report with correctness, invalid or unintended actions,
 clarification behavior, p50 and p95 timing, and cost. Keep versions and warm/cold run
 conditions with the report. For warm Send-to-applied-view, check the 2.5-second p95
-target and the 4-second p95 ceiling. Review the selected candidate before deployment.
+target and the 4-second p95 ceiling. Require at least 90% overall and every critical case passing on the labeled release run.
+Review the selected candidate before deployment.
 
 After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
 dispatch the pilot deployment from `main`. Bicep provisions the app and the Cosmos DB database
@@ -85,4 +87,6 @@ and any Azure-hosted model calls succeed through their assigned managed identiti
 Check that the runtime identity cannot write trip data and that the smoke identity
 cannot call the assistant or adoption endpoints. Query at least one persisted trip detail property and one
 adoption property beyond the document ID and partition key. Repeat the workflow, verify that
-all 996 trips remain queryable, and confirm adoption events are retained without duplicates.
+all 996 trips remain queryable, and confirm adoption events are retained without duplicates. Exercise a failing candidate
+smoke and confirm the previous revision and its dataset keep serving. Exercise a failed
+post-promotion smoke and confirm traffic is restored with adoption events intact.

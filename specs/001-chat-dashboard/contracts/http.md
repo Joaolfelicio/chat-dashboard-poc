@@ -26,7 +26,9 @@ identity can call the read-only dashboard route. Credentials and authorization a
   an ID and requests a detail read. Neither changes the matching dataset.
 - No partial commit. Validate operation order and the tentative view, satisfy all
   required reads, and check the originating chat revision before applying any change.
-  Render confirmations from the result actually committed.
+  Render confirmations from the result actually committed. A retry keeps its originating
+  chat, interaction ID, and source attribution. A failed data read leaves the last valid
+  view intact and emits no successful adoption event.
 - Return JSON errors with a stable code and a public message. Use 400 for malformed JSON,
   415 for unsupported content type, 422 for invalid fields or page, 404 for a missing trip,
   and 503 for a temporarily unavailable dependency. Treat a clear zero-match filter as

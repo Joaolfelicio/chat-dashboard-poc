@@ -64,6 +64,10 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
   expected normalized action, clarification, or no-change result. Include the demo, paraphrases,
   compound requests, valid boundary values, invalid IDs, and ambiguous cases. Score behavior and
   exact argument values with deterministic checks. Preserve the fixture and report format in Git.
+  Mark the core demo's filter, ordered sort and page, chart mode, and trip lookup cases critical,
+  plus ambiguous or invalid requests that must leave state intact. Freeze labels and candidate
+  settings before the release run. Count errors and timeouts as failures. Require 90% overall
+  and all critical cases passing.
 - Measure correctness, unintended state changes, end-to-end median and p95 latency, and estimated
   cost per successful interaction. Report model request latency separately from data fetch and
   browser rendering. Distinguish a warm run from a cold start. Repeat important cases to see if

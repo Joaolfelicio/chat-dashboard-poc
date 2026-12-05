@@ -95,9 +95,12 @@ and explicit text. Ask for clarification when the intended change or arguments a
 
 Start with 25–40 labeled cases and score outputs deterministically against expected ordered
 actions or clarification. Compare correctness, unintended changes, warm and cold latency,
-and cost per successful interaction. Aim for all critical cases and at least 90% overall
-correctness as a proposed initial gate. Keep live runs separate from PR checks. Prefer
-the typed decision model if it meets the gates, including the warm p95 ceiling and the
+and cost per successful interaction. Require all critical cases and at least 90% overall
+correctness on the labeled release run. Fix the case suite, candidate configuration, and
+critical tags before the run. Mark the demo's filtering, ordered sort and page, chart mode,
+and trip lookup cases critical, along with ambiguous and invalid requests that must preserve
+state. Count all attempted cases, including errors and timeouts. Report diagnostic reruns
+separately. Keep live runs separate from PR checks. Prefer the typed decision model if it meets the gates, including the warm p95 ceiling and the
 US$10/month total pilot budget. If it fails, report why and review the qualifying baseline
 before selecting a single model.
 
@@ -110,10 +113,22 @@ Entra account ID. Authorize the smoke identity only on the read-only dashboard A
 request size and duration.
 
 Bicep provisions Cosmos DB for NoSQL with separate indexed containers for trips and adoption.
-The workflow seeds and verifies the versioned trip dataset before activating the new app
+The workflow seeds and verifies the versioned trip dataset before promoting the new app
 revision. The hosted API queries Cosmos DB at request time for dashboard results and trip
 details. Before provisioning, verify free-tier availability and price Cosmos DB, registry,
-compute, logging, and model usage against US$10/month. Document the spend check.
+compute, logging, and model usage against US$10/month. Start the estimate with one owner,
+200 chat sends per month, and up to 300 live-eval model calls in the evaluation month. Use
+measured tokens per call and expected request, runtime, storage, and log volumes. Update the
+assumptions with pilot usage. Review month-to-date Actual cost in
+[Azure Cost Analysis](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/customize-cost-analysis-views)
+weekly and after live evals, including any charges billed outside the pilot resource group.
+
+Keep the last verified revision serving while the candidate passes authenticated smoke checks
+using [Container Apps revision traffic routing](https://learn.microsoft.com/azure/container-apps/revisions).
+For an existing pilot, a failed seed or pre-promotion smoke leaves the verified revision and
+dataset active. If the post-promotion smoke fails on the pilot URL, restore traffic to the
+previous revision. Keep its dataset available and preserve adoption events on either path.
+On the first deployment, a failed gate leaves the pilot unpublished.
 
 Verify HTTPS, readiness, and literal `QUERY` against the seeded database through Azure ingress.
 Check all defined filter and sort combinations with representative fixture cases, query a

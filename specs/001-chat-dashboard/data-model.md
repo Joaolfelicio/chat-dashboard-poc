@@ -31,11 +31,14 @@
 
 - **ChatSession** has a per-tab ID, transcript, draft and optional suggestion-origin flag, a
   pending interaction ID and dashboard revision. The store keys persistence by chat and stores
-  the active chat separately. Restore the committed state within the browser tab session.
-  Rehydration clears pending requests. Two tabs and two devices have independent state.
+  the active chat separately. Reload restores the transcript, unsent draft and suggestion origin,
+  committed layout, and an open trip drawer within the same tab. Clear in-flight work on
+  rehydration and show it as interrupted. Keep the submitted request and its attribution
+  available for an explicit retry. Tabs and devices have independent state.
 - **DashboardView** holds the template, the committed query, chart style, selected trip, and
   panel/layout state. The last successful data snapshot stays visible while a change is pending.
-  Local view changes such as hiding a panel never change filters.
+  Hiding a panel preserves its committed state. Closing trip details explicitly clears the
+  selected trip without changing filters, sort, or page.
 - **AssistantInterpretation** is one of `actions`, `clarify`, or `unsupported`. An actions
   response is an ordered list of validated operations with no success copy. The application
   derives confirmation from the actions it committed. Provider-specific responses never enter
@@ -44,7 +47,8 @@
   when Send or a direct control submits. Work for different chats is independent. Commit only
   if the originating revision still matches. If a newer edit made the response stale, keep
   the newer state and invite the user to retry. A late response from Chat A never updates
-  Chat B's visible content.
+  Chat B's visible content or focus. A retry keeps its original chat, interaction ID, source,
+  and suggestion origin. Revalidate against the current revision before applying it.
 - Apply operations left to right to a tentative view. Applying filters or changing duration
   sort resets the page to one. A subsequent explicit page action can override that reset.
   Resolve the tentative query and any requested trip read before committing. An invalid action,
@@ -58,13 +62,18 @@
   The browser emits it after an eligible interaction commits. A compound prompt counts as one
   interaction, with distinct action kinds. Exclude no-ops, browsing, initial loads, retries,
   and draft-only suggestion clicks. A temporary telemetry failure does not undo the dashboard
-  change. Keep the event ID and timestamp stable across retries, including across midnight.
+  change. Keep the pending event in tab session storage until acknowledged. After a temporary
+  failure, retry at most three times per delivery attempt, then wait for network reconnect or
+  tab reload before trying again. Use the same event ID and timestamp on every replay. A permanent
+  rejection ends delivery and records a diagnostic without event content. A pending event can
+  be lost if the tab session ends before delivery.
 - The `adoption` Cosmos DB container partitions by `/pilotId`, with one partition for this
   pilot and interaction UUID as document `id`. Create-only writes and lookup by ID make retries
   idempotent, including across UTC date changes. Reusing an ID with different immutable content
   is a conflict. Index all application properties so the owner can query by occurrence time,
   action kind, source, suggestion flag, or session. Keep prompt text, filter values, transcript,
-  names, and provider payloads out of adoption documents.
+  names, and provider payloads out of adoption documents. Retain recorded events for the PoC
+  without a time-to-live or automatic deletion.
 - **EvalCase** includes case ID, synthetic prompt, current dashboard state, expected outcome,
   and criticality. **EvalRun** records runner/fixture version, provider and deployment, timing
   context, per-case pass/fail, unintended operations, usage estimate, and aggregate scores.

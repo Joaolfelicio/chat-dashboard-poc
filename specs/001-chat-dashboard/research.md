@@ -66,8 +66,8 @@ runner and one production model configuration suffice for the pilot.
 
 **Remaining gate** — Record actual provider access, region, quota, pricing, and
 data handling. Run the labeled cases and select the model before pilot deployment.
-Unavailable candidates are recorded with the specific reason. Review the proposed
-correctness gate before live comparison. The clarified warm p95 target is 2.5 seconds
+Unavailable candidates are recorded with the specific reason. Require all critical cases
+and at least 90% overall on the labeled release run. The warm p95 target is 2.5 seconds
 and the ceiling is 4 seconds. Measure cold starts separately.
 
 Sources: [Microsoft-Decision-1.1 and Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision),
