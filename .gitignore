@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+*.log
+node_modules/
+dist/
+target/
+coverage/
+playwright-report/
+test-results/

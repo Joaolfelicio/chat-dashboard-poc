@@ -12,22 +12,22 @@ description: "Implementation tasks for chat-attached dashboards v0.1"
 
 **Purpose** — Pin reproducible tooling and establish the local same-origin test path.
 
-- [ ] T001 Pin stable Rust and Node 26 LTS in `rust-toolchain.toml` and `.node-version`, and add build and test excludes in `.gitignore`.
-- [ ] T002 [P] Initialize Axum, Tokio, Serde, and test dependencies in `backend/Cargo.toml`, `backend/Cargo.lock`, and `backend/src/main.rs`.
-- [ ] T003 [P] Initialize React, Vite, TypeScript, assistant-ui, and frontend test tooling in `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.config.ts`, and `frontend/src/main.tsx`.
-- [ ] T004 [P] Configure Playwright Chromium and iPhone-sized WebKit, failing-test traces, and a built frontend served by the local Rust app in `e2e/package.json`, `e2e/package-lock.json`, and `e2e/playwright.config.ts`.
+- [X] T001 Pin stable Rust and Node 26 LTS in `rust-toolchain.toml` and `.node-version`, and add build and test excludes in `.gitignore`.
+- [X] T002 [P] Initialize Axum, Tokio, Serde, and test dependencies in `backend/Cargo.toml`, `backend/Cargo.lock`, and `backend/src/main.rs`.
+- [X] T003 [P] Initialize React, Vite, TypeScript, assistant-ui, and frontend test tooling in `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.config.ts`, and `frontend/src/main.tsx`.
+- [X] T004 [P] Configure Playwright Chromium and iPhone-sized WebKit, failing-test traces, and a built frontend served by the local Rust app in `e2e/package.json`, `e2e/package-lock.json`, and `e2e/playwright.config.ts`.
 
 ## Phase 2: Foundation
 
 **Purpose** — Prove literal browser QUERY and establish the shared fixture and typed boundaries.
 
-- [ ] T005 [P] Add method and JSON-body assertions against the actual browser request in `e2e/query-method.spec.ts`. Cover Chromium and WebKit, the Rust response, and POST returning 405 with `Allow: QUERY`.
-- [ ] T006 [P] Use the `stations` and `trips` generator in the reviewed wireframe at `~/.codex/visualizations/2026/12/04/01a23fe1-c7c1-7220-970a-71cee055b123/bike-share-reviewed-design.html` as the fixture source. Preserve the generator and station data in `fixtures/generate-bike-share.mjs` and commit its output in `fixtures/bike-share-v1.json`. Verify the fixture counts, sorted page anchor, and trip details in SC-001 through SC-004, then freeze the fixture version. Subsequent builds use the checked-in fixture and generator. Implement the [data model](data-model.md) fields `Trip.id`, `Trip.serviceDate`, `Trip.originStationId`, `Trip.destinationStationId`, `Trip.bikeType`, `Trip.departureTime`, `Trip.arrivalTime`, `Trip.durationMinutes`, `Trip.distanceKm`, `Station.id`, `Station.name`, and `Station.downtown`.
-- [ ] T007 Serve compiled frontend assets and API routes from one Axum origin in `backend/src/router.rs`. Add a temporary QUERY method/body probe, path-scoped method enforcement, and bounded request sizes and timeouts. Pass T005 against Axum directly before building the dashboard. If a Vite proxy is introduced, verify the same behavior there.
+- [X] T005 [P] Add method and JSON-body assertions against the actual browser request in `e2e/query-method.spec.ts`. Cover Chromium and WebKit, the Rust response, and POST returning 405 with `Allow: QUERY`.
+- [X] T006 [P] Use the `stations` and `trips` generator in the reviewed wireframe at `~/.codex/visualizations/2026/12/04/01a23fe1-c7c1-7220-970a-71cee055b123/bike-share-reviewed-design.html` as the fixture source. Preserve the generator and station data in `fixtures/generate-bike-share.mjs` and commit its output in `fixtures/bike-share-v1.json`. Verify the fixture counts, sorted page anchor, and trip details in SC-001 through SC-004, then freeze the fixture version. Subsequent builds use the checked-in fixture and generator. Implement the [data model](data-model.md) fields `Trip.id`, `Trip.serviceDate`, `Trip.originStationId`, `Trip.destinationStationId`, `Trip.bikeType`, `Trip.departureTime`, `Trip.arrivalTime`, `Trip.durationMinutes`, `Trip.distanceKm`, `Station.id`, `Station.name`, and `Station.downtown`.
+- [X] T007 Serve compiled frontend assets and API routes from one Axum origin in `backend/src/router.rs`. Add a temporary QUERY method/body probe, path-scoped method enforcement, and bounded request sizes and timeouts. Pass T005 against Axum directly before building the dashboard. If a Vite proxy is introduced, verify the same behavior there.
 - [ ] T008 [P] Define strict request and result types in `backend/src/domain.rs` and `backend/src/error.rs` against OpenAPI, including absent-versus-null filter patch behavior and safe public errors. Implement the [data model](data-model.md) fields `FilterSet.dateFrom`, `FilterSet.dateTo`, `FilterSet.text`, `FilterSet.station`, `FilterSet.dayType`, `FilterSet.bikeType`, `FilterSet.minDurationMinutes`, `DashboardQuery.templateId`, `DashboardQuery.filters`, `DashboardQuery.sort`, and `DashboardQuery.page`.
 - [ ] T009 [P] Add the typed browser client in `frontend/src/api/client.ts` and `frontend/src/api/contracts.ts`. Use relative URLs, preserve literal QUERY, and expose consistent errors for invalid input and unavailable dependencies.
 - [ ] T010 Load and validate the versioned trip fixture, declare the repository interface for local and hosted storage, and wire readiness to the configured source and dataset in `backend/src/trips/mod.rs`, `backend/src/trips/fixture.rs`, and `backend/src/routes/health.rs`.
-- [ ] T011 Record the local browser method evidence and reproducible command in `specs/001-chat-dashboard/evidence/local-query.md`. An incompatible browser path blocks the local milestone.
+- [X] T011 Record the local browser method evidence and reproducible command in `specs/001-chat-dashboard/evidence/local-query.md`. An incompatible browser path blocks the local milestone.
 
 ## Phase 3: User Story 1 — Attach a dashboard to a chat (P1)
 
