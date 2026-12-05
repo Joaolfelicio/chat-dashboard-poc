@@ -1,54 +1,58 @@
 # Data Model — Chat-attached dashboards v0.1
 
+Field names below are canonical for task citations. [OpenAPI](contracts/openapi.yaml)
+defines the JSON wire shapes. The browser models and Cosmos documents are internal.
+
 ## Fixture and dashboard data
 
 | Entity | Fields and rules |
 | --- | --- |
-| DashboardTemplate | Stable ID `bike-share`, title, supported widgets, filter types, station catalog, and starting view. The v0.1 picker contains this one declared template. |
-| Trip | Positive numeric ID, service date, origin and destination station IDs, bike type, timezone-aware departure and arrival timestamps, duration in minutes, and distance in kilometers. Service dates cover April 6 through June 28, 2026 in the fixture's `America/Chicago` timezone. Station IDs and bike type are allowlisted. |
-| Station | ID, display name, and downtown membership. The filter, table and station breakdown use departure station. |
-| FilterSet | Optional inclusive `dateFrom` and `dateTo`, trimmed text of up to 100 characters, station or downtown group, weekday/weekend, bike type, and minimum duration. Date values are valid calendar dates and the lower date cannot exceed the upper. Text matches station name, bike type label, or trip ID case-insensitively. |
-| DashboardQuery | Template ID, complete filter set, duration sort direction or fixture order, and a one-based page. Page size is eight. Filtering happens before aggregates and sorting. Sort ties use ascending trip ID. |
-| DashboardResult | Matching trip count, average duration, active stations, weekend share, five chart series, and a table page. Empty results show page one with no rows. Later pages outside the result are invalid. Average duration and weekend share are null for an empty result and display as unavailable. Weekly buckets cover the intersection of the active date window with the fixture. |
+| DashboardTemplate | `DashboardTemplate.id` is the stable string `bike-share`. `DashboardTemplate.title` is the display label. `DashboardTemplate.widgets`, `DashboardTemplate.filterTypes`, and `DashboardTemplate.stations` are the allowed widget and filter lists and station catalog. `DashboardTemplate.startingView` is the default view. The picker contains one template. |
+| Trip | `Trip.id` is a positive numeric ID. `Trip.serviceDate` is an ISO calendar date from April 6 through June 28, 2026 in `America/Chicago`. `Trip.originStationId` and `Trip.destinationStationId` are allowlisted station IDs. `Trip.bikeType` is an allowlisted bike type. `Trip.departureTime` and `Trip.arrivalTime` are timezone-aware timestamps. `Trip.durationMinutes` is a positive integer. `Trip.distanceKm` is a nonnegative number. |
+| Station | `Station.id` is the stable station code. `Station.name` is the display label. `Station.downtown` is a boolean. The station filter, table, and station breakdown use the departure station. |
+| FilterSet | All filters are optional. `FilterSet.dateFrom` and `FilterSet.dateTo` are inclusive calendar dates, with the lower date at or before the upper date. `FilterSet.text` is trimmed and limited to 100 characters and matches station name, bike type label, or trip ID case-insensitively. `FilterSet.station` is an allowlisted station or downtown group. `FilterSet.dayType` is weekday or weekend. `FilterSet.bikeType` is an allowlisted bike type. `FilterSet.minDurationMinutes` is a nonnegative integer. Omitted or null values are inactive in a complete query. In a patch, omission preserves the value and null clears it. |
+| DashboardQuery | `DashboardQuery.templateId` is the template ID. `DashboardQuery.filters` is the complete filter set. `DashboardQuery.sort` is fixture order or duration ascending or descending. `DashboardQuery.page` is a one-based integer. Apply filters before aggregation and sorting. Resolve duration ties by ascending numeric trip ID. |
+| DashboardResult | `DashboardResult.matchingTrips` and `DashboardResult.activeStations` are nonnegative counts. `DashboardResult.averageDurationMinutes` is a nonnegative number or null. `DashboardResult.weekendShare` is a number from zero to one or null. Empty results use null for both averages and shares and display them as unavailable. `DashboardResult.charts` has five series with nonnegative bucket counts. Weekly buckets cover the intersection of the active date window with the fixture. `DashboardResult.table` holds the one-based page, page count, and up to eight rows with a fixed page size of eight. Empty results use page one with no rows. Reject pages outside the result. |
 
 ## Hosted trip storage
 
-- The `trips` Cosmos DB container partitions by `/datasetId`. Use a stable string document
-  `id` for point reads and retain the numeric trip ID for sorting and display. Persist all
-  trip fields, including origin and destination names, downtown membership, and normalized
-  searchable labels. Keep consistent indexing on all application property paths.
+- The `trips` container partitions by `HostedTripDocument.datasetId`, the string identifying
+  an immutable dataset version. `HostedTripDocument.id` is the stable string document ID used
+  together with the partition key for point reads. `HostedTripDocument.tripId` is the
+  positive numeric `Trip.id` used for ordering and display.
+- Persist all remaining trip fields, plus the string fields `HostedTripDocument.originStationName`
+  and `HostedTripDocument.destinationStationName`, the boolean `HostedTripDocument.originDowntown`,
+  and `HostedTripDocument.searchLabels` for normalized station, bike type, and trip ID labels.
+  Index all application property paths consistently.
 - Push validated filters and stable ordering into parameterized Cosmos DB queries. Add composite
   indexes for duration ascending and descending, each with numeric trip ID ascending for ties.
   Use case-insensitive substring matching over the supported search fields. Stream matching
   projections into Rust to calculate the five widget series, metrics, and eight-row page
-  from a single result set. The cloud app reads from Cosmos DB at request time.
+  from a single result set. The hosted app reads from Cosmos DB at request time.
 - The deployment workflow seeds one immutable dataset version and verifies expected IDs,
-  document count, and fixture integrity before rollout. A rerun for the same version must
-  accept identical items and surface mismatches. Future fixture revisions use a new
-  `datasetId`. The app identity reads trips. The deployment seeder writes them.
+  document count, and fixture integrity before rollout. A rerun for the same version accepts
+  identical items and surfaces mismatches. Fixture revisions use a new dataset ID.
+  The app identity reads trips. The deployment seeder writes them.
 
 ## Conversation and action state
 
-- **ChatSession** has a per-tab ID, transcript, draft and optional suggestion-origin flag, a
-  pending interaction ID and dashboard revision. The store keys persistence by chat and stores
-  the active chat separately. Reload restores the transcript, unsent draft and suggestion origin,
-  committed layout, and an open trip drawer within the same tab. Clear in-flight work on
-  rehydration and show it as interrupted. Keep the submitted request and its attribution
-  available for an explicit retry. Tabs and devices have independent state.
-- **DashboardView** holds the template, the committed query, chart style, selected trip, and
-  panel/layout state. The last successful data snapshot stays visible while a change is pending.
-  Hiding a panel preserves its committed state. Closing trip details explicitly clears the
-  selected trip without changing filters, sort, or page.
-- **AssistantInterpretation** is one of `actions`, `clarify`, or `unsupported`. An actions
-  response is an ordered list of validated operations with no success copy. The application
-  derives confirmation from the actions it committed. Provider-specific responses never enter
-  the workspace state.
-- **Interaction** captures source, originating chat, base dashboard revision, and a unique ID
-  when Send or a direct control submits. Work for different chats is independent. Commit only
-  if the originating revision still matches. If a newer edit made the response stale, keep
-  the newer state and invite the user to retry. A late response from Chat A never updates
-  Chat B's visible content or focus. A retry keeps its original chat, interaction ID, source,
-  and suggestion origin. Revalidate against the current revision before applying it.
+| Entity | Fields and rules |
+| --- | --- |
+| ChatSession | `ChatSession.id` identifies a chat within its tab. `ChatSession.transcript` is its ordered message history. `ChatSession.draft` is the unsent text. `ChatSession.fromSuggestion` is an optional boolean for the draft's origin. `ChatSession.pendingInteractionId` is the UUID of pending work, when present. `ChatSession.dashboardRevision` is the nonnegative revision used for commit checks. |
+| DashboardView | `DashboardView.templateId` identifies the attached template. `DashboardView.query` holds the committed query. `DashboardView.trendMode` is line or bar. `DashboardView.selectedTripId` is a positive trip ID or null. `DashboardView.layout` holds the panel and layout selection. `DashboardView.snapshot` holds the last successful dashboard result, when available. |
+| AssistantInterpretation | `AssistantInterpretation.outcome` is actions, clarify, or unsupported. `AssistantInterpretation.actions` is present for the actions outcome and holds one to six ordered validated operations. `AssistantInterpretation.message` is nonempty feedback for clarify or unsupported. The app derives success copy from committed actions. Provider responses stay out of workspace state. |
+| Interaction | `Interaction.id` is the UUID assigned at Send or a direct submission. `Interaction.chatId` identifies the originating chat. `Interaction.source` is ui or chat. `Interaction.baseRevision` is the dashboard revision used for the commit check. `Interaction.fromSuggestion` is an optional boolean for chat only. `Interaction.submittedRequest` is the input kept for explicit retry within the same tab. |
+
+- Store state per chat and keep the active chat separately. Reload restores the transcript,
+  unsent draft and suggestion origin, committed layout, and open trip details. Clear in-flight
+  work on reload, mark the submission as interrupted, and keep it available for explicit retry.
+  Tabs and devices have independent state.
+- Hiding a panel preserves the view. Closing trip details clears the selected trip while
+  preserving filters, sort and page. Keep the last successful snapshot visible during pending work.
+- Commit only when the originating chat's current revision matches the request's base revision.
+  A stale response leaves the newer view in place and invites retry. A late response only updates
+  its originating chat. A retry retains its chat, interaction ID, source, and suggestion origin.
+  Revalidate against the current revision before applying it.
 - Apply operations left to right to a tentative view. Applying filters or changing duration
   sort resets the page to one. A subsequent explicit page action can override that reset.
   Resolve the tentative query and any requested trip read before committing. An invalid action,
@@ -57,24 +61,28 @@
 
 ## Adoption and evaluation
 
-- **AdoptionEvent** uses a random per-tab session ID, interaction UUID, UTC occurrence time,
-  `source` (`ui` or `chat`), action kinds, template ID, and optional suggestion-origin flag.
-  The browser emits it after an eligible interaction commits. A compound prompt counts as one
-  interaction, with distinct action kinds. Exclude no-ops, browsing, initial loads, retries,
-  and draft-only suggestion clicks. A temporary telemetry failure does not undo the dashboard
-  change. Keep the pending event in tab session storage until acknowledged. After a temporary
-  failure, retry at most three times per delivery attempt, then wait for network reconnect or
-  tab reload before trying again. Use the same event ID and timestamp on every replay. A permanent
-  rejection ends delivery and records a diagnostic without event content. A pending event can
-  be lost if the tab session ends before delivery.
-- The `adoption` Cosmos DB container partitions by `/pilotId`, with one partition for this
-  pilot and interaction UUID as document `id`. Create-only writes and lookup by ID make retries
-  idempotent, including across UTC date changes. Reusing an ID with different immutable content
-  is a conflict. Index all application properties so the owner can query by occurrence time,
-  action kind, source, suggestion flag, or session. Keep prompt text, filter values, transcript,
-  names, and provider payloads out of adoption documents. Retain recorded events for the PoC
-  without a time-to-live or automatic deletion.
-- **EvalCase** includes case ID, synthetic prompt, current dashboard state, expected outcome,
-  and criticality. **EvalRun** records runner/fixture version, provider and deployment, timing
-  context, per-case pass/fail, unintended operations, usage estimate, and aggregate scores.
-  Only synthetic cases are sent during evals.
+| Entity | Fields and rules |
+| --- | --- |
+| AdoptionEvent | `AdoptionEvent.sessionId` is a random per-tab UUID. `AdoptionEvent.interactionId` is the original interaction UUID. `AdoptionEvent.occurredAt` is the first successful commit time in UTC. `AdoptionEvent.templateId` is the bike-share template ID. `AdoptionEvent.source` is ui or chat. `AdoptionEvent.actionKinds` is a list of one to six distinct allowed action kinds. `AdoptionEvent.fromSuggestion` is an optional boolean for chat only. |
+| HostedAdoptionDocument | `HostedAdoptionDocument.pilotId` is the string partition key for this pilot. `HostedAdoptionDocument.id` equals the adoption event's interaction UUID. Persist the event fields with these storage keys. |
+| EvalCase | `EvalCase.id` is a stable case identifier. `EvalCase.prompt` is synthetic input. `EvalCase.dashboard` is the current dashboard context or null. `EvalCase.expected` is the normalized expected outcome. `EvalCase.critical` is a boolean. |
+| EvalRun | `EvalRun.runnerVersion` and `EvalRun.fixtureVersion` identify the runner and fixture. `EvalRun.provider` and `EvalRun.deployment` identify the candidate. `EvalRun.timingContext` captures warm and cold conditions. `EvalRun.caseResults` records per-case pass or fail. `EvalRun.unintendedOperations`, `EvalRun.usageEstimate`, and `EvalRun.aggregateScores` capture unintended outcomes, usage and estimated cost, and summary scores. Only synthetic cases are sent during evals. |
+
+- Emit one adoption event at the first successful commit of an eligible interaction, including
+  a successful retry after a failed or interrupted attempt. The retry uses the original ID and
+  source attribution. A compound prompt counts as one interaction. No-ops, browsing, initial
+  loads, failed attempts, refreshes, and draft-only clicks produce no success event. A duplicate
+  completion or replay leaves the count unchanged.
+- A temporary telemetry failure leaves the dashboard change applied. Keep the pending event
+  in tab session storage until acknowledged. After failure, retry at most three times per
+  delivery attempt, then wait for reconnect or reload. Preserve the immutable ID and timestamp
+  on every replay. A permanent rejection ends delivery and records a diagnostic without event
+  content. A pending event can be lost if the tab session ends before delivery.
+- Use create-only writes and lookup by document ID and pilot partition. Reusing an ID with
+  different immutable content is a conflict. Index all event properties. Exclude prompt text,
+  filter values, transcripts, names, and provider payloads. Keep recorded events for the PoC
+  without a TTL or automatic deletion.
+- In the chosen report window, calculate chat interaction share as chat events divided by all
+  eligible committed events. An active session is a distinct session ID with at least one
+  eligible event in the window. Chat session share is active sessions with a chat event divided
+  by all active sessions. Display an unavailable rate when its denominator is zero.

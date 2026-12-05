@@ -45,10 +45,12 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
   `ui` or `chat`, with an optional suggestion-prompt flag for chat. Store the action kinds,
   dashboard template, a pseudonymous session identifier, and the event time. Use an interaction ID
   to deduplicate retries. A multi-action prompt counts as one interaction with multiple action kinds.
-- Emit the success event after the change is applied. Track failures separately for diagnosis.
+- Emit the success event on the first successful commit, including on retry with its original
+  interaction ID. A replay does not add a count. Track failures separately for diagnosis.
   Initial loads, draft-only pill clicks, and follow-up data refreshes do not count as adoption.
 - Report successful interactions by source and action, the chat share of eligible interactions,
-  and the share of active pilot sessions that use chat for a dashboard action. Draft and send
+  and the share of active pilot sessions that use chat for a dashboard action. Count a session
+  as active when it has at least one eligible event in the report window. Draft and send
   counts for starter pills can be separate signals. Exclude raw prompts and filter values from
   these events and verify that the logging sink respects the pilot cost target.
 

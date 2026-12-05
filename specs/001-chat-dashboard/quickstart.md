@@ -50,9 +50,12 @@ to the same path with POST should return 405.
    window widths. Use a real iPhone in Safari to move from chat to dashboard and trip
    details and back. Verify Send works with the keyboard open. Check that focus moves to the detail heading on open and returns to the opener or trip
    table heading on close. Check empty results and invalid-date and out-of-range states.
-7. Start with one dashboard state and execute the same filter once per source. Check
-   the adoption report for one UI event and one chat event. Repeat transport delivery of
-   the same event and confirm that the totals stay the same.
+7. Start with one dashboard state and execute the same filter once per source, resetting
+   the view between runs. Check the report for one UI event and one chat event for that
+   filter. Exercise a failed update followed by a successful retry and verify that the
+   first commit counts once under the original interaction ID. Replay the event and
+   confirm the count stays the same. Check both chat share rates against the events in
+   the selected report window.
 
 Use the planned local checks and the matching PR CI jobs to reproduce the flow:
 
@@ -69,18 +72,28 @@ failing flows.
 
 ## Model and pilot validation
 
-Run the separate, on-demand model eval with the same labeled fixtures for
-Microsoft-Decision-1.1 and the compact Foundry baseline. Save a report with correctness, invalid or unintended actions,
-clarification behavior, p50 and p95 timing, and cost. Keep versions and warm/cold run
-conditions with the report. For warm Send-to-applied-view, check the 2.5-second p95
-target and the 4-second p95 ceiling. Require at least 90% overall and every critical case passing on the labeled release run.
-Review the selected candidate before deployment.
+After reviewing the evaluation-month estimate and candidate access, configure scoped
+Foundry inference for the dedicated OIDC-federated eval identity. Dispatch the on-demand
+workflow with the same frozen labels for Microsoft-Decision-1.1 and the compact Foundry
+baseline. Save candidate versions, correctness, invalid or unintended actions,
+clarification behavior, timing, and cost. Require at least 90% overall and every
+critical case passing.
+
+For browser timing, start the built app on loopback with the synthetic fixture and
+one live adapter at a time. Authenticate the local Rust process through the project
+owner's scoped Entra credentials. Keep tokens out of the browser and reports. Use the same
+flows, browser, and representative network for both candidates. Record the warm-up,
+sample count, separate cold run, and p50 and p95 from Send to the committed view.
+Break out model, data-fetch, and rendering timings. Check the 2.5-second warm p95
+target and 4-second ceiling before reviewing a candidate for deployment.
 
 After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
 dispatch the pilot deployment from `main`. Bicep provisions the app and the Cosmos DB database
 and containers. The pipeline verifies the versioned trip seed before rollout. Check readiness,
 access as the owner, denial both signed out and as a different signed-in account,
-and authenticated QUERY through the real Azure hostname. Confirm the expected fixture result via the browser and record the
+and authenticated QUERY through the real Azure hostname. Before promotion, repeat the
+browser timing through the candidate revision as the owner with hosted Cosmos DB.
+Confirm the expected fixture result via the browser and record the
 response using both `curl --http1.1` and `curl --http2`. Check the adoption report using
 the owner-only reporting path. Verify that registry pull, Cosmos DB queries and writes,
 and any Azure-hosted model calls succeed through their assigned managed identities.

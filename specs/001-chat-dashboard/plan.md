@@ -100,8 +100,18 @@ correctness on the labeled release run. Fix the case suite, candidate configurat
 critical tags before the run. Mark the demo's filtering, ordered sort and page, chart mode,
 and trip lookup cases critical, along with ambiguous and invalid requests that must preserve
 state. Count all attempted cases, including errors and timeouts. Report diagnostic reruns
-separately. Keep live runs separate from PR checks. Prefer the typed decision model if it meets the gates, including the warm p95 ceiling and the
-US$10/month total pilot budget. If it fails, report why and review the qualifying baseline
+separately. Keep live runs separate from PR checks.
+
+Before provisioning any eval resources, verify candidate access, region, quota, and
+data handling and review the total evaluation-month cost estimate against US$10. Prepare
+Foundry inference access for the eval workflow through a dedicated OIDC-federated managed
+identity and for the project owner's Entra user in the pre-pilot browser run. Use a
+loopback-only copy of the local demo with the real adapter and the same synthetic fixture
+for each candidate. Run the same browser scenarios over a representative connection.
+Record the browser, network conditions, warm-up, and sample count. Measure warm p50 and p95
+from Send to the committed view, and record a separate cold run. Break out provider, data
+fetch, and rendering timings. Prefer the typed decision model if it meets the correctness,
+latency, and US$10/month gates. If it fails, report why and review the qualifying baseline
 before selecting a single model.
 
 ### 3. Azure pilot
@@ -128,7 +138,10 @@ using [Container Apps revision traffic routing](https://learn.microsoft.com/azur
 For an existing pilot, a failed seed or pre-promotion smoke leaves the verified revision and
 dataset active. If the post-promotion smoke fails on the pilot URL, restore traffic to the
 previous revision. Keep its dataset available and preserve adoption events on either path.
-On the first deployment, a failed gate leaves the pilot unpublished.
+On the first deployment, a failed gate leaves the pilot unpublished. Before promotion,
+the owner repeats the Send-to-commit check on the candidate revision with hosted Cosmos
+DB and the selected model. The 4-second warm p95 ceiling applies to this check. The
+deployment smoke identity remains limited to the read-only dashboard route.
 
 Verify HTTPS, readiness, and literal `QUERY` against the seeded database through Azure ingress.
 Check all defined filter and sort combinations with representative fixture cases, query a
@@ -151,10 +164,11 @@ where the selected service supports it.
 | Rust → Microsoft Foundry model endpoint | Runtime identity with scoped inference access on the selected Azure resource. |
 | GitHub Actions → Azure deployment and trip seed | GitHub OIDC federates to a dedicated user-assigned managed identity. Use scoped provisioning and registry push permissions plus trip-container seed access. |
 | GitHub Actions → hosted API smoke check | Separate OIDC-federated managed identity with only the app's read-only smoke role. |
+| GitHub Actions → pre-pilot Foundry eval | Separate OIDC-federated managed identity with inference access scoped to the candidate deployments or their Azure resources. |
 
-The project owner's browser signs in with Microsoft Entra as a user. Both model candidates
-are evaluated through Foundry using Entra authentication. The deployed app uses its runtime
-managed identity for the selected model endpoint.
+The project owner's browser signs in with Microsoft Entra as a user in the hosted pilot.
+The pre-pilot browser run uses the owner's scoped Entra credentials in the loopback Rust
+API. The deployed app uses its runtime managed identity for the selected model endpoint.
 
 ## Verification Coverage
 
