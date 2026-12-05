@@ -47,17 +47,18 @@ Sources: [ExternalStoreRuntime](https://www.assistant-ui.com/docs/runtimes/custo
 
 ## Assistant model and eval
 
-**Decision** — Keep a stub for PR validation. Trial Jev for bounded action choices.
-Resolve explicit IDs, dates, and text literals in code and ask for clarification
-when they cannot be resolved. Use an available compact Foundry structured-output
-model as the comparison and provisional fallback, with GPT-5 mini as the first
-candidate to check. Send each provider the same synthetic contexts and grade the
-same validated action contract.
+**Decision** — Keep a stub for PR validation. Use Foundry's `Microsoft-Decision-1.1`
+as the first candidate for bounded actions. Its System One endpoint supports Entra
+authentication. Resolve explicit IDs, dates, and text literals in Rust and ask for
+clarification if they cannot be resolved. Compare with an available compact model
+such as `gpt-5.4-nano` using strict structured outputs. Evaluate the same synthetic
+contexts and grade the same validated action contract.
 
-**Rationale** — Jev answers focused typed questions. A prompt can also require arbitrary
-text, exact date or number values, or ordered operations. The Foundry JSON schema
-constrains shape. Shared Rust validation still determines whether a value and
-operation are valid. Measure correctness and cost alongside observed latency.
+**Rationale** — Microsoft Decision returns typed choices or scores for bounded
+questions. Exact text, date and numeric arguments, and action order still need
+validation in code. The compact baseline can propose arguments in a structured
+envelope. A valid schema cannot establish that those arguments match the user's
+request. Measure correctness and cost alongside observed latency.
 
 **Alternatives considered** — Two live models in the default path and a separate
 eval platform add cost and complexity before we have evidence. A single repository
@@ -69,9 +70,9 @@ Unavailable candidates are recorded with the specific reason. Review the propose
 correctness gate before live comparison. The clarified warm p95 target is 2.5 seconds
 and the ceiling is 4 seconds. Measure cold starts separately.
 
-Sources: [TypeSafe docs](https://docs.typesafe.ai/introduction),
-[TypeSafe Choice](https://docs.typesafe.ai/primitives/choice),
-[Foundry structured outputs](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/structured-outputs).
+Sources: [Microsoft-Decision-1.1 and Entra authentication](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision),
+[Azure model capabilities](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning),
+[Foundry model availability](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure-region-availability).
 
 ## Delivery, identity, and telemetry
 

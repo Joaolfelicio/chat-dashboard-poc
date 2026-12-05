@@ -38,7 +38,7 @@ pilot cost review.
 | II. Conversation-owned dashboards | Pass. One optional dashboard per chat. | State is keyed by chat, with revision checks for late or stale actions. |
 | III. Validate dashboard actions | Pass. Validate action types and fields. | Rust validates proposals, the browser commits after successful reads, and QUERY has a read-only contract. |
 | IV. Responsive by design | Pass. Phone and desktop are in scope. | Chromium and WebKit flows plus real iPhone Safari verify layouts and focus. |
-| V. Verify the pilot with evidence | Pass. Stub, live evals, and deployment are separate milestones. | Each has its own gate and evidence. The live-model decision is earned by the eval, with a compact Foundry model as the provisional fallback. |
+| V. Verify the pilot with evidence | Pass. Stub, live evals, and deployment are separate milestones. | Each has its own gate and evidence. The eval compares a native typed decision model with a compact Foundry baseline. |
 
 ## Project Structure
 
@@ -87,13 +87,19 @@ provider credentials. Preserve the data fixture and acceptance results from the 
 
 ### 2. Model evaluation
 
-Add provider adapters behind the existing Rust contract. Compare Jev, if access is available,
-with an available compact Foundry model such as GPT-5 mini. Start with 25–40 labeled cases with
-prompt, current context, and expected ordered actions or clarification. Score structured outcomes
-deterministically. Compare correctness, unintended changes, latency, and cost. Aim for all
-critical demo and no-change cases to pass, with at least 90% overall correctness as a proposed
-initial gate. Document failures, candidate availability, region, warm and cold measurements,
-and the chosen single model. Keep a live run separate from PR gates. Choose the fastest qualifying candidate while honoring the warm p95 ceiling and total pilot budget.
+Use `Microsoft-Decision-1.1` in Foundry as the first choice for typed decisions. Compare it
+with an available compact Foundry structured-output baseline such as `gpt-5.4-nano`.
+Both adapters return the same validated Rust action types. Test whether the decision model
+can interpret bounded actions reliably while Rust handles exact IDs, dates, numeric arguments,
+and explicit text. Ask for clarification when the intended change or arguments are unclear.
+
+Start with 25–40 labeled cases and score outputs deterministically against expected ordered
+actions or clarification. Compare correctness, unintended changes, warm and cold latency,
+and cost per successful interaction. Aim for all critical cases and at least 90% overall
+correctness as a proposed initial gate. Keep live runs separate from PR checks. Prefer
+the typed decision model if it meets the gates, including the warm p95 ceiling and the
+US$10/month total pilot budget. If it fails, report why and review the qualifying baseline
+before selecting a single model.
 
 ### 3. Azure pilot
 
@@ -127,14 +133,13 @@ where the selected service supports it.
 | --- | --- |
 | Container Apps platform → Azure Container Registry | Dedicated user-assigned pull identity with read-only image access. Keep it unavailable to application code where supported. |
 | Rust → Cosmos DB | Runtime user-assigned identity with data-plane read access to trips and create/read access to adoption events for deduplication. The app cannot seed, replace, or delete trip data. |
-| Rust → Azure OpenAI in Microsoft Foundry | Runtime identity with scoped inference access on the selected Azure resource. |
+| Rust → Microsoft Foundry model endpoint | Runtime identity with scoped inference access on the selected Azure resource. |
 | GitHub Actions → Azure deployment and trip seed | GitHub OIDC federates to a dedicated user-assigned managed identity. Use scoped provisioning and registry push permissions plus trip-container seed access. |
 | GitHub Actions → hosted API smoke check | Separate OIDC-federated managed identity with only the app's read-only smoke role. |
 
-The project owner's browser signs in with Microsoft Entra as a user. Jev is evaluated
-separately. If the selected Jev endpoint requires a vendor credential, access that
-credential in Azure Key Vault via managed identity. The external provider credential is
-reviewed separately and never used to authenticate Azure service calls.
+The project owner's browser signs in with Microsoft Entra as a user. Both model candidates
+are evaluated through Foundry using Entra authentication. The deployed app uses its runtime
+managed identity for the selected model endpoint.
 
 ## Verification Coverage
 

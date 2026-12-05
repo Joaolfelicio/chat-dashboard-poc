@@ -54,13 +54,12 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
 
 ## Model selection and evals
 
-- Keep Jev and other candidates behind the same Rust action contract. Jev is the first candidate
-  for bounded decisions such as sort direction and chart type. Also test exact arguments, date
-  ranges, free-text filters, and combined instructions before choosing it.
-- Compare Jev with a compact Microsoft Foundry model that supports structured output and is
-  available in the target region. Verify Jev access, model availability, price, and data handling
-  before making live calls. Use one model for the pilot if it passes the acceptance cases at an
-  acceptable speed.
+- Prefer a native typed decision model that is fast and inexpensive. Start with
+  `Microsoft-Decision-1.1` in Foundry for bounded choices such as sort direction and chart type.
+  Also test exact arguments, date ranges, free-text filters, and compound instructions.
+- Compare with a compact Foundry structured-output model under the same Rust action contract.
+  Verify Microsoft Entra authentication, regional availability, quota, pricing, and data handling
+  before making live calls. Keep a single selected model in the pilot.
 - Start with roughly 25–40 synthetic cases that record a prompt, relevant dashboard state, and the
   expected normalized action, clarification, or no-change result. Include the demo, paraphrases,
   compound requests, valid boundary values, invalid IDs, and ambiguous cases. Score behavior and
@@ -69,6 +68,5 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
   cost per successful interaction. Report model request latency separately from data fetch and
   browser rendering. Distinguish a warm run from a cold start. Repeat important cases to see if
   results are stable. Treat the initial p95 as directional from a small sample.
-- Pick the fastest candidate that satisfies the correctness and clarification cases, with latency
-  and cost targets agreed during planning. Escalation to a second model is a later option if the
-  evals justify the extra latency, cost, and operational work.
+- Prefer the typed candidate if it meets the correctness, clarification, latency, and budget targets.
+  Use the compact comparison to understand any tradeoffs if the typed candidate falls short.

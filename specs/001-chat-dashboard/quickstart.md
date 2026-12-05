@@ -68,8 +68,8 @@ failing flows.
 
 ## Model and pilot validation
 
-Run the separate, on-demand model eval using the same labeled fixtures for both
-available candidates. Save a report with correctness, invalid or unintended actions,
+Run the separate, on-demand model eval with the same labeled fixtures for
+Microsoft-Decision-1.1 and the compact Foundry baseline. Save a report with correctness, invalid or unintended actions,
 clarification behavior, p50 and p95 timing, and cost. Keep versions and warm/cold run
 conditions with the report. For warm Send-to-applied-view, check the 2.5-second p95
 target and the 4-second p95 ceiling. Review the selected candidate before deployment.
