@@ -11,6 +11,6 @@ export default defineConfig({
   testMatch: 'model-eval.benchmark.ts',
   workers: 1,
   retries: 0,
-  timeout: 300_000,
+  timeout: 720_000,
   use: { ...devices['Desktop Chrome'], baseURL },
 });

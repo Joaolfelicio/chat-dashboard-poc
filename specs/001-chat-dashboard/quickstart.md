@@ -109,11 +109,21 @@ terms and total evaluation-month costs. Send the synthetic fixture prompts only.
 Create eval resources only after the estimate and access checks pass.
 
 For the manual GitHub workflow, configure a dedicated user-assigned managed identity
-with a GitHub OIDC credential for `repo:Joaolfelicio/chat-dashboard-poc:ref:refs/heads/main`.
-Grant it only inference permissions at the selected deployment or resource scopes.
-Use the corresponding scoped Entra role for the owner's local benchmark. The evaluation
-workflow takes a preflight confirmation and runs from `main`. Set these repository
-variables from the verified preflight:
+with a GitHub OIDC credential scoped to this repository's `main` branch.
+Match the subject printed by `azure/login`. This repository uses GitHub's
+[immutable subject format](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims),
+`repo:OWNER@OWNER-ID/REPO@REPO-ID:ref:refs/heads/main`.
+For Decision and the OpenAI Responses API on the same Foundry account, the Azure
+data plane requires these two data actions:
+
+- `Microsoft.CognitiveServices/accounts/AIServices/providers/action`
+- `Microsoft.CognitiveServices/accounts/OpenAI/responses/write`
+
+Define a custom role with those data actions and no management actions. Assign it
+at the dedicated evaluation account to both the managed identity and the owner
+running the loopback benchmark. Disable local authentication on the account.
+The evaluation workflow takes a preflight confirmation and runs from `main`. Set
+these repository variables from the verified preflight:
 
 - `EVAL_AZURE_CLIENT_ID` and `EVAL_AZURE_TENANT_ID` for the managed identity.
 - `FOUNDRY_EVAL_MONTH_USD` for the approved full evaluation-month estimate.
@@ -124,9 +134,16 @@ variables from the verified preflight:
   When a single meter charges combined tokens, use its unit rate for both directions
   after verifying the billing definition.
 
+The runner expects USD estimates and records token cost in USD. When an approved
+subscription bills in another currency, also verify its local-currency budget and
+record the local-currency estimate separately.
+
 Dispatch **Foundry model evaluation** after the preflight. Download both JSON artifacts
 with their revisions. The workflow runs 39 calls per candidate, including the cold
-client sample, two warm-ups, and all 36 scored cases. Keep reruns separate.
+client sample, two warm-ups, and all 36 scored cases. Allow at least 25 requests
+and 25,000 tokens per minute per deployment for this workload. The live runner
+waits five seconds between samples, outside the reported duration. Run the scorer
+and browser benchmark separately for each deployment. Keep reruns separate.
 
 ### Browser timings
 
@@ -150,7 +167,8 @@ Use `ASSISTANT_PROVIDER=structured` for the second candidate. In another shell f
 the repo root, run the benchmark and change the provider and report filename to match
 the server. The first prompt is measured separately, followed by two warm-ups and
 20 timed cases. The cold sample is the first request of the local client process.
-Foundry infrastructure coldness is unknown.
+Foundry infrastructure coldness is unknown. Playwright pauses between live
+samples to preserve quota headroom, outside the Send-to-commit measurement.
 
 ```sh
 EVAL_BROWSER_PROVIDER=decision EVAL_BROWSER_NETWORK="Describe the connection tested" \

@@ -260,7 +260,14 @@ struct TimingContext {
     scope: &'static str,
     cold_first_request: TimingStats,
     warmups: usize,
+    request_gap_ms: u128,
     warm_scored: TimingStats,
+}
+
+pub struct RunOptions {
+    pub warmups: usize,
+    pub rates: Option<TokenRates>,
+    pub request_gap: Duration,
 }
 
 pub async fn run<'a>(
@@ -269,9 +276,13 @@ pub async fn run<'a>(
     deployment: &'a str,
     fixture: &'a Fixture,
     dataset: &Dataset,
-    warmups: usize,
-    rates: Option<TokenRates>,
+    options: RunOptions,
 ) -> EvalRun<'a> {
+    let RunOptions {
+        warmups,
+        rates,
+        request_gap,
+    } = options;
     let cold = run_case(provider, dataset, &fixture.cases[0], DEFAULT_TIMEOUT).await;
     let mut input_tokens = 0;
     let mut output_tokens = 0;
@@ -285,6 +296,9 @@ pub async fn run<'a>(
     };
     include(&cold);
     for index in 0..warmups {
+        if !request_gap.is_zero() {
+            tokio::time::sleep(request_gap).await;
+        }
         include(
             &run_case(
                 provider,
@@ -297,6 +311,9 @@ pub async fn run<'a>(
     }
     let mut case_results = Vec::with_capacity(fixture.cases.len());
     for case in &fixture.cases {
+        if !request_gap.is_zero() {
+            tokio::time::sleep(request_gap).await;
+        }
         let result = run_case(provider, dataset, case, DEFAULT_TIMEOUT).await;
         include(&result);
         case_results.push(result);
@@ -317,6 +334,7 @@ pub async fn run<'a>(
             scope: "Provider and interpretation endpoint logic. Cold is the first request of this client process, not an Azure infrastructure cold-start measurement.",
             cold_first_request: timings(vec![cold.provider_ms]),
             warmups,
+            request_gap_ms: request_gap.as_millis(),
             warm_scored: timings(case_results.iter().map(|r| r.provider_ms).collect()),
         },
         unintended_operations: aggregate_scores.unintended_operations,
