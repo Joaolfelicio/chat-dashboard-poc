@@ -42,6 +42,17 @@ test('chat and direct filters, paging, chart and feedback share one state', asyn
   await expect(page.getByText(/Updated filters/).last()).toBeVisible();
   await openDashboard(page);
   await expect(matching).toHaveText('26');
+  const chatRows = await page.getByRole('table').locator('tbody').innerText();
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(matching).toHaveText('996');
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  if (await filters.getAttribute('aria-expanded') === 'false') await filters.click();
+  await page.getByLabel('Start date').fill('2026-06-01');
+  await page.getByLabel('End date').fill('2026-06-14');
+  await page.getByLabel('Text match').fill('Central');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(matching).toHaveText('26');
+  await expect(page.getByRole('table').locator('tbody')).toHaveText(chatRows.replace(/\s+/g, ' ').trim(), { useInnerText: true });
   await send(page, 'Show me the busiest ones');
   await expect(page.getByText(/What should I rank/)).toBeVisible();
   await openDashboard(page);

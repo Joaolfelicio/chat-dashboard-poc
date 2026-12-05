@@ -40,17 +40,33 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
     actions = submittedRequest.actions;
   }
   if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.' };
-  const tentative = reduceActions(view, actions);
+  let tentative = view;
+  const requestedPages: DashboardView['query'][] = [];
+  const requestedTrips = new Set<number>();
+  for (const action of actions) {
+    tentative = reduceActions(tentative, [action]);
+    if (action.kind === 'set_page' && !isSameQuery(view.query, tentative.query)
+        && !requestedPages.some((query) => isSameQuery(query, tentative.query))) {
+      requestedPages.push(tentative.query);
+    }
+    if (action.kind === 'open_trip' && action.tripId !== view.selectedTripId) {
+      requestedTrips.add(action.tripId);
+    }
+  }
+
   const readDashboard = !isSameQuery(view.query, tentative.query);
   const readTrip = view.selectedTripId !== tentative.selectedTripId && tentative.selectedTripId !== null;
+  const pages = requestedPages.map((query) => ({ query, result: loadDashboard(query) }));
+  const trips = new Map([...requestedTrips].map((id) => [id, loadTrip(id)]));
+  const [snapshot, detail] = await Promise.all([
+    readDashboard ? pages.find(({ query }) => isSameQuery(query, tentative.query))?.result
+      ?? loadDashboard(tentative.query) : view.snapshot,
+    readTrip ? trips.get(tentative.selectedTripId!) : view.tripDetail,
+    Promise.all([...pages.map(({ result }) => result), ...trips.values()]),
+  ]);
   if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
     return { kind: 'unchanged', message: 'The dashboard already shows that view.' };
   }
-
-  const [snapshot, detail] = await Promise.all([
-    readDashboard ? loadDashboard(tentative.query) : view.snapshot,
-    readTrip ? loadTrip(tentative.selectedTripId!) : view.tripDetail,
-  ]);
   const updated = { ...tentative, snapshot, tripDetail: detail };
   return {
     kind: 'commit', view: updated, message: confirm(actions, updated),
@@ -67,8 +83,10 @@ function confirm(actions: DashboardAction[], view: DashboardView) {
       case 'set_sort': changes.push('Updated duration sort.'); break;
       case 'set_page': changes.push(`Opened page ${view.query.page}.`); break;
       case 'set_trend_mode': changes.push(`Changed the trend to ${view.trendMode === 'bar' ? 'bars' : 'a line'}.`); break;
-      case 'open_trip': changes.push(`Opened trip #${action.tripId}.`); break;
+      case 'open_trip':
+        if (view.selectedTripId === action.tripId) changes.push(`Opened trip #${action.tripId}.`);
+        break;
     }
   }
-  return changes.join(' ');
+  return [...new Set(changes)].join(' ');
 }

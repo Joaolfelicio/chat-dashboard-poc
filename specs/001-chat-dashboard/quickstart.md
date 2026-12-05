@@ -1,8 +1,7 @@
 # Quickstart — Validate chat-attached dashboards v0.1
 
-These commands describe the planned implementation. At the planning stage, the spec,
-data model, and contracts are available. App and test commands become runnable in the
-implementation milestone.
+Run the local demo and automated checks from the repository root. The hosted model
+and Azure procedures below describe later milestones.
 
 ## Local run with the stub
 
@@ -57,7 +56,7 @@ to the same path with POST should return 405.
    confirm the count stays the same. Check both chat share rates against the events in
    the selected report window.
 
-Use the planned local checks and the matching PR CI jobs to reproduce the flow:
+Use the local checks and the matching PR CI job to reproduce the flow:
 
 ```sh
 cargo test --manifest-path backend/Cargo.toml
