@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Bucket, DashboardResult, TrendMode } from '../api/contracts';
 
 function WeeklyTrend({ buckets, mode }: { buckets: Bucket[]; mode: TrendMode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = canvas.current;
     if (!element) return;
     const draw = () => {
@@ -67,13 +67,15 @@ function WeeklyTrend({ buckets, mode }: { buckets: Bucket[]; mode: TrendMode }) 
   }, [buckets, mode]);
 
   if (!buckets.length) return <p className="muted">No weeks in this date range.</p>;
-  const tickInterval = Math.ceil(buckets.length / 4);
+  const ticks = Math.min(4, buckets.length);
+  const tickIndexes = Array.from({ length: ticks }, (_, index) =>
+    Math.round(index * (buckets.length - 1) / Math.max(1, ticks - 1)));
   return <>
     <canvas ref={canvas} role="img" className="trend-canvas"
       aria-label={`Weekly trips, ${mode} chart. ${buckets.map(({ label, count }) => `${label}: ${count}`).join(', ')}`} />
     <div className="chart-ticks" aria-hidden="true">
-      {buckets.filter((_, index) => index % tickInterval === 0 || index === buckets.length - 1)
-        .map(({ key, label }) => <span key={key}>{label}</span>)}
+      {tickIndexes.map((index) => <span key={buckets[index].key}
+        style={{ left: `${(index + 0.5) / buckets.length * 100}%` }}>{buckets[index].label}</span>)}
     </div>
   </>;
 }

@@ -1,4 +1,4 @@
-name: Verify local dashboard
+name: CI
 
 on:
   pull_request:
@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  dashboard-checks:
+    name: Dashboard checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

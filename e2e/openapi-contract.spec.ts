@@ -44,4 +44,14 @@ test('browser request and live results match the OpenAPI 3.2 contract', async ({
   const missing = await page.request.get('/api/trips/999999');
   expect(missing.status()).toBe(404);
   matchesSchema('Error', await missing.json());
+
+  const event = {
+    interactionId: crypto.randomUUID(), sessionId: crypto.randomUUID(), occurredAt: new Date().toISOString(),
+    templateId: 'bike-share', source: 'chat', actionKinds: ['set_filters'], fromSuggestion: true,
+  };
+  matchesSchema('AdoptionEvent', event);
+  const recorded = await page.request.post('/api/analytics/interactions', { data: event });
+  const replay = await page.request.post('/api/analytics/interactions', { data: event });
+  expect(recorded.status()).toBe(204);
+  expect(replay.status()).toBe(204);
 });

@@ -47,5 +47,9 @@ test('unknown trips are transactional, and known trips can be outside current ro
   await expect(page.getByRole('alert')).toContainText('That trip could not be found');
   await openDashboard(page);
   await expect(page.getByTestId('metric-matching-trips')).toHaveText('0');
+  await send(page, 'Open trip #99999 then open trip #984');
+  await expect(page.getByRole('alert')).toContainText('That trip could not be found');
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('0');
   await expect(page.getByRole('complementary', { name: /Trip #/ })).toHaveCount(0);
 });

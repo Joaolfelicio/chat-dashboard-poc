@@ -10,7 +10,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn a_trip_is_read_independently_of_the_active_dashboard_filters() {
-    let app = router::app(Arc::new(FixtureRepository::load().unwrap()));
+    let app = router::local_app(Arc::new(FixtureRepository::load().unwrap()));
     let response = app.clone().oneshot(Request::builder().method("QUERY").uri("/api/dashboard")
         .header("content-type", "application/json")
         .body(Body::from(r#"{"templateId":"bike-share","filters":{"station":"central"},"sort":"fixture","page":1}"#)).unwrap())

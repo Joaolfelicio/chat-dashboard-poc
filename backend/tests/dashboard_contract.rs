@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn fixture() -> axum::Router {
-    router::app(Arc::new(FixtureRepository::load().unwrap()))
+    router::local_app(Arc::new(FixtureRepository::load().unwrap()))
 }
 
 async fn query(app: axum::Router, value: Value) -> (StatusCode, Value) {
@@ -131,7 +131,7 @@ async fn method_and_error_codes_follow_the_http_contract() {
         }
     }
     let (status, json) = query(
-        router::app(Arc::new(Unavailable)),
+        router::local_app(Arc::new(Unavailable)),
         body(json!({}), "fixture", 1),
     )
     .await;
