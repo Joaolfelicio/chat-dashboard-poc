@@ -100,6 +100,23 @@ are graded by kind. An expected rejection needs the exact operations and a
 failed fixture read. It leaves the view unchanged. Timeout and provider failures
 stay in the denominator. The stub result verifies the scorer and shared contract.
 
+### Decision-only holdout
+
+Use the [Decision holdout](evidence/decision-holdout.md) to check fresh wording,
+follow-ups, and instructions that should preserve the dashboard. Set the
+Decision provider and Entra variables described below, confirm the deployment
+quota and budget, and cap the process at 37 requests.
+
+```sh
+ASSISTANT_PROVIDER=decision FOUNDRY_MAX_REQUESTS=37 \
+  cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- \
+  --decision-holdout > /tmp/decision-holdout-report.json
+```
+
+The report includes one first request, two warm-ups, and 34 scored cases.
+Add `--require-pass` to enforce the correctness gate. The normal stub CI
+command continues to use the v0.1 fixture.
+
 ### Foundry preflight
 
 Use an authorized Azure subscription and review the [evaluation record](evidence/model-eval.md)

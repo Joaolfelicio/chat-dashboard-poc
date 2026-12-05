@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     assistant::{
-        self, AssistantProvider, DashboardContext, InterpretRequest, TokenUsage,
+        self, AssistantProvider, DashboardContext, InterpretRequest, Message, TokenUsage,
         actions::{Action, Interpretation, apply_to_query},
     },
     dashboard::query,
@@ -17,6 +17,8 @@ use crate::{
 const CORRECTNESS_MIN: f64 = 0.90;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FROZEN_FIXTURE: &str = include_str!("../../../fixtures/evals/v0.1.json");
+const DECISION_HOLDOUT_FIXTURE: &str =
+    include_str!("../../../fixtures/evals/decision-holdout-v1.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +32,8 @@ pub struct Fixture {
 pub struct EvalCase {
     pub id: String,
     pub prompt: String,
+    #[serde(default)]
+    pub recent_messages: Vec<Message>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub dashboard: Option<DashboardContext>,
     pub expected: Outcome,
@@ -49,8 +53,16 @@ pub enum Outcome {
 }
 
 pub fn frozen_fixture() -> Result<Fixture, &'static str> {
+    parse_fixture(FROZEN_FIXTURE)
+}
+
+pub fn decision_holdout_fixture() -> Result<Fixture, &'static str> {
+    parse_fixture(DECISION_HOLDOUT_FIXTURE)
+}
+
+fn parse_fixture(source: &str) -> Result<Fixture, &'static str> {
     let fixture: Fixture =
-        serde_json::from_str(FROZEN_FIXTURE).map_err(|_| "Malformed evaluation fixture")?;
+        serde_json::from_str(source).map_err(|_| "Malformed evaluation fixture")?;
     let unique: HashSet<_> = fixture.cases.iter().map(|case| &case.id).collect();
     if fixture.version.is_empty()
         || !(25..=40).contains(&fixture.cases.len())
@@ -359,7 +371,7 @@ pub async fn run_case(
 ) -> CaseResult {
     let input = InterpretRequest {
         message: case.prompt.clone(),
-        recent_messages: vec![],
+        recent_messages: case.recent_messages.clone(),
         dashboard: case.dashboard.clone(),
     };
     let start = Instant::now();

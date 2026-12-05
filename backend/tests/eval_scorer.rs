@@ -1,10 +1,61 @@
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use chat_dashboard::{
-    assistant::{AssistantProvider, InterpretRequest, ProviderFuture, Stub, actions::Action},
-    eval::{Outcome, aggregate, frozen_fixture, grade, run_case, timings},
+    assistant::{
+        AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput, Stub,
+        actions::{Action, Interpretation},
+    },
+    eval::{
+        Outcome, aggregate, decision_holdout_fixture, frozen_fixture, grade, run_case, timings,
+    },
     trips::{TripRepository, fixture::FixtureRepository},
 };
+
+#[tokio::test]
+async fn decision_holdout_has_fresh_prompts_and_forwards_their_chat_history() {
+    let baseline = frozen_fixture().unwrap();
+    let baseline_prompts: HashSet<_> = baseline.cases.iter().map(|case| &case.prompt).collect();
+    let holdout = decision_holdout_fixture().unwrap();
+    assert_ne!(baseline.version, holdout.version);
+    assert!(
+        holdout
+            .cases
+            .iter()
+            .all(|case| !baseline_prompts.contains(&case.prompt))
+    );
+    let follow_up = holdout
+        .cases
+        .iter()
+        .find(|case| case.id == "context-same-next")
+        .unwrap();
+    let repository = FixtureRepository::load().unwrap();
+
+    struct CheckHistory;
+    impl AssistantProvider for CheckHistory {
+        fn interpret<'a>(&'a self, input: &'a InterpretRequest) -> ProviderFuture<'a> {
+            Box::pin(async move {
+                assert_eq!(input.recent_messages.len(), 2);
+                assert_eq!(input.recent_messages[0].text, "Only Market rides.");
+                assert_eq!(input.dashboard.as_ref().unwrap().query.page, 2);
+                Ok(ProviderOutput {
+                    interpretation: Interpretation::Actions {
+                        actions: vec![Action::SetPage { page: 3 }],
+                    },
+                    usage: None,
+                })
+            })
+        }
+    }
+
+    let outcome = run_case(
+        &CheckHistory,
+        repository.dataset().unwrap(),
+        follow_up,
+        Duration::from_secs(1),
+    )
+    .await;
+    assert!(outcome.passed);
+}
 
 #[tokio::test]
 async fn frozen_cases_match_the_stub_and_cover_critical_no_change() {
