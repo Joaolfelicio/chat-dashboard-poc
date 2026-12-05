@@ -7,9 +7,12 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
 - Define application resources as Bicep in the repo. The GitHub Actions deployment workflow must
   provision or update them, seed and verify the versioned trip data in Cosmos DB for NoSQL,
   deploy the app, and run a smoke test against its Azure URL.
-- Use GitHub-to-Azure OIDC. The first federated identity and role grant need a one-time authorized
-  bootstrap. Give the deployment identity the scope needed to create or update the pilot resources,
-  including the resource group if the workflow creates it.
+- Require managed identity for Azure service-to-service authentication. Use separate scoped
+  identities for registry pulls, app runtime, CI deployment and seeding, and CI smoke checks.
+  GitHub-hosted jobs use OIDC federation to dedicated user-assigned managed identities.
+  The first federation and role grants need a one-time authorized bootstrap. Give deployment
+  only the scope needed to create or update pilot resources, including the resource group
+  if the workflow creates it.
 - Run validation and tests on pull requests with the local stub. Use a dedicated pilot deployment
   workflow or environment for Azure resources and real-model runs. Confirm region, quota, and costs
   before provisioning. A second deployment should be safe to run against the same environment.

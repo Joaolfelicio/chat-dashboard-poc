@@ -80,6 +80,9 @@ and containers. The pipeline verifies the versioned trip seed before rollout. Ch
 access as the owner, denial both signed out and as a different signed-in account,
 and authenticated QUERY through the real Azure hostname. Confirm the expected fixture result via the browser and record the
 response using both `curl --http1.1` and `curl --http2`. Check the adoption report using
-the owner-only reporting path. Query at least one persisted trip detail property and one
+the owner-only reporting path. Verify that registry pull, Cosmos DB queries and writes,
+and any Azure-hosted model calls succeed through their assigned managed identities.
+Check that the runtime identity cannot write trip data and that the smoke identity
+cannot call the assistant or adoption endpoints. Query at least one persisted trip detail property and one
 adoption property beyond the document ID and partition key. Repeat the workflow, verify that
 all 996 trips remain queryable, and confirm adoption events are retained without duplicates.

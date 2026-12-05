@@ -81,13 +81,17 @@ owner, with an API check on the expected tenant and immutable owner ID, and a re
 CI smoke identity. Prefer ACR Basic with managed-identity
 image pulls if its recurring charge fits the budget. Use one Cosmos DB for NoSQL
 database for trips and adoption, with separate containers and scoped data-plane roles.
+All Azure service calls use managed identity. Use dedicated user-assigned identities for
+app runtime and image pulls. GitHub-hosted jobs use OIDC federation to separate
+user-assigned identities for deploy and read-only smoke checks.
 
 **Rationale** — One app preserves same-origin behavior. ACR supports credential-free
 runtime pulls with managed identity. A single database provides queryable persistence
 for both domain data and adoption. Keep raw prompts and filter values out of adoption.
 
 **Alternatives considered** — Private GHCR avoids an ACR fixed fee but requires a
-package-read credential for pulls outside GitHub Actions. Structured stdout plus
+package-read credential for pulls outside GitHub Actions. That would fall outside the
+managed-identity image-pull design. Structured stdout plus
 log aggregation has lower application complexity but weaker delivery and dedup
 guarantees.
 
@@ -104,7 +108,10 @@ Sources: [Azure Bicep deployment](https://learn.microsoft.com/azure/azure-resour
 [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing),
 [managed-identity pulls](https://learn.microsoft.com/azure/container-apps/managed-identity-image-pull),
 [ACR pricing](https://azure.microsoft.com/en-us/pricing/details/container-registry/),
-[Entra app authentication](https://learn.microsoft.com/azure/container-apps/authentication-entra).
+[Entra app authentication](https://learn.microsoft.com/azure/container-apps/authentication-entra),
+[Container Apps managed identity](https://learn.microsoft.com/azure/container-apps/managed-identity),
+[GitHub OIDC federation to managed identities](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect),
+[Azure OpenAI managed identity](https://learn.microsoft.com/azure/ai-foundry/openai/how-to/managed-identity).
 
 ## Queryable persistence on Azure
 

@@ -21,7 +21,7 @@ through GitHub Actions.
 | Data | Persist the 996 trips and pilot adoption events in separate Azure Cosmos DB for NoSQL containers in one database. Index all application properties. Local and PR runs use the same versioned fixture and an in-memory adoption sink. Chat state uses tab-scoped browser session storage. |
 | API | Literal, same-origin HTTP `QUERY /api/dashboard` with JSON. Use separate endpoints for interpretation, trip details, adoption, and readiness. See the [HTTP contract](contracts/http.md). |
 | Testing | Rust and TypeScript unit tests, real API integration and contract checks, Playwright Chromium and WebKit, accessibility checks, a real iPhone Safari run, and an authenticated deployed smoke test. Run live model evals separately. |
-| Release | One Linux container on Azure Container Apps Consumption. Azure Bicep and GitHub Actions provision and deploy it. Only the project owner can use the hosted app interactively. A separate identity can run read-only deployment checks. |
+| Release | One Linux container on Azure Container Apps Consumption. Azure services authenticate to each other with scoped managed identities. Azure Bicep and GitHub Actions provision and deploy the pilot. Only the project owner can use the hosted app interactively. A separate identity can run read-only deployment checks. |
 | Scale | One template, one fixture, a small pilot audience, and one deployed model configuration at a time. Horizontal replication requires no shared conversation state. |
 | Performance | Target 2.5 s for warm p95 Send-to-applied-view, with 4 s as the highest acceptable warm p95. A 300 ms warm p95 dashboard read is a planning target. Use a representative connection and report provider, API, rendering, and cold starts separately. |
 
@@ -115,6 +115,27 @@ persisted detail field other than an ID, and confirm signed-out visitors and oth
 accounts are denied. Check one manual and one chat action in the deduplicated report, then
 redeploy and verify that both trips and adoption events are still queryable.
 
+### Azure identity and access
+
+Use managed identity for every Azure service-to-service call. Define role assignments in
+Bicep. Hosted code explicitly selects its runtime identity and authenticates with Microsoft
+Entra tokens. Azure data-plane keys, shared connection strings, registry passwords, and
+long-lived CI client secrets are outside the design. Disable local/key authentication
+where the selected service supports it.
+
+| Path | Identity and permissions |
+| --- | --- |
+| Container Apps platform → Azure Container Registry | Dedicated user-assigned pull identity with read-only image access. Keep it unavailable to application code where supported. |
+| Rust → Cosmos DB | Runtime user-assigned identity with data-plane read access to trips and create/read access to adoption events for deduplication. The app cannot seed, replace, or delete trip data. |
+| Rust → Azure OpenAI in Microsoft Foundry | Runtime identity with scoped inference access on the selected Azure resource. |
+| GitHub Actions → Azure deployment and trip seed | GitHub OIDC federates to a dedicated user-assigned managed identity. Use scoped provisioning and registry push permissions plus trip-container seed access. |
+| GitHub Actions → hosted API smoke check | Separate OIDC-federated managed identity with only the app's read-only smoke role. |
+
+The project owner's browser signs in with Microsoft Entra as a user. Jev is evaluated
+separately. If the selected Jev endpoint requires a vendor credential, access that
+credential in Azure Key Vault via managed identity. The external provider credential is
+reviewed separately and never used to authenticate Azure service calls.
+
 ## Verification Coverage
 
 | Scope | Evidence to produce |
@@ -124,7 +145,7 @@ redeploy and verify that both trips and adoption events are still queryable.
 | FR-008 and FR-009, SC-005 | Late-response isolation, laptop and desktop layouts, and iPhone Safari including the keyboard. |
 | FR-010 and SC-007 | One successful event per eligible action and deduplication after a retry. |
 | SC-008 and SC-011 | Candidate comparison, correctness, cost, and Send-to-applied-view timing. |
-| FR-011, SC-009 and SC-010 | Owner-only access, scoped smoke identity, and a reviewed estimate within US$10/month with an actual-spend check. |
+| FR-011, SC-009 and SC-010 | Owner-only access, read-only managed-identity smoke checks, Azure dependency access through scoped managed identities, and a reviewed estimate within US$10/month with an actual-spend check. |
 
 ## Complexity Tracking
 
