@@ -1,4 +1,5 @@
-mod router;
+use chat_dashboard::{router, trips::fixture::FixtureRepository};
+use std::sync::Arc;
 
 #[tokio::main]
 async fn main() {
@@ -10,7 +11,8 @@ async fn main() {
         "Workspace ready at http://{}",
         listener.local_addr().expect("listener address")
     );
-    axum::serve(listener, router::app())
+    let fixture = FixtureRepository::load().expect("load bike-share fixture");
+    axum::serve(listener, router::app(Arc::new(fixture)))
         .await
         .expect("serve workspace");
 }

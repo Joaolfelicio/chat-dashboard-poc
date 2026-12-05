@@ -1,19 +1,28 @@
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
-    routing::any,
+    routing::{any, get},
 };
 use serde_json::Value;
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
-pub fn app() -> Router {
+use crate::{routes::health::health, trips::TripRepository};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub trips: Arc<dyn TripRepository>,
+}
+
+pub fn app(trips: Arc<dyn TripRepository>) -> Router {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
     Router::new()
         .route("/api/dashboard", any(dashboard_probe))
+        .route("/healthz", get(health))
+        .with_state(AppState { trips })
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
