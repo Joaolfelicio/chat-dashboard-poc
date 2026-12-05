@@ -50,7 +50,7 @@ async fn readiness_follows_the_configured_source() {
             json!({"code": "unavailable", "message": "The dashboard service is temporarily unavailable."}),
         ),
     ] {
-        let response = router::app(trips)
+        let response = router::local_app(trips)
             .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
             .await
             .unwrap();

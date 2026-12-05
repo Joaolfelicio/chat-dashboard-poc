@@ -9,8 +9,11 @@ use axum::{
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 use crate::{
+    analytics::memory::MemoryAdoption,
     assistant::{AssistantProvider, Stub},
-    routes::{dashboard::dashboard, health::health, interpret::interpret, trips::get_trip},
+    routes::{
+        adoption, dashboard::dashboard, health::health, interpret::interpret, trips::get_trip,
+    },
     trips::TripRepository,
 };
 
@@ -18,18 +21,22 @@ use crate::{
 pub struct AppState {
     pub trips: Arc<dyn TripRepository>,
     pub assistant: Arc<dyn AssistantProvider>,
+    pub adoption: Arc<MemoryAdoption>,
 }
 
-pub fn app(trips: Arc<dyn TripRepository>) -> Router {
+pub fn local_app(trips: Arc<dyn TripRepository>) -> Router {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
     Router::new()
         .route("/api/dashboard", any(dashboard))
         .route("/healthz", get(health))
         .route("/api/trips/{id}", get(get_trip))
         .route("/api/assistant/interpret", post(interpret))
+        .route("/api/analytics/interactions", post(adoption::record))
+        .route("/api/analytics/report", get(adoption::local_report))
         .with_state(AppState {
             trips,
             assistant: Arc::new(Stub),
+            adoption: Arc::new(MemoryAdoption::default()),
         })
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(TimeoutLayer::with_status_code(

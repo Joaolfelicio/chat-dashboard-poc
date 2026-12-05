@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod assistant;
 pub mod dashboard;
 pub mod domain;

@@ -70,6 +70,23 @@ npm --prefix e2e run test
 The Playwright job starts the local app with the stub. Save browser traces for
 failing flows.
 
+## Local adoption report
+
+With the stub app still running, inspect its in-memory counts and rates:
+
+```sh
+curl --fail-with-body -sS http://127.0.0.1:8080/api/analytics/report
+curl --fail-with-body -sS --get http://127.0.0.1:8080/api/analytics/report \
+  --data-urlencode "from=2026-12-04T00:00:00Z" \
+  --data-urlencode "to=2026-12-05T00:00:00Z"
+```
+
+The optional timestamps define an inclusive start and exclusive end. The report
+counts committed interactions by source and action. Chat interaction share uses
+all eligible actions as its denominator. Chat session share uses distinct tab IDs
+with at least one eligible action in the window. Empty rates are null. The local
+stub clears the in-memory report on server restart.
+
 ## Model and pilot validation
 
 After reviewing the evaluation-month estimate and candidate access, configure scoped

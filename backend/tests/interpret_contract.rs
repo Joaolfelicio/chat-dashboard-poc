@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn interpret(body: Value) -> (StatusCode, Value) {
-    let app = router::app(Arc::new(FixtureRepository::load().unwrap()));
+    let app = router::local_app(Arc::new(FixtureRepository::load().unwrap()));
     let response = app
         .oneshot(
             Request::post("/api/assistant/interpret")
