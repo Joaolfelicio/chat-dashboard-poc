@@ -1,0 +1,105 @@
+use chrono::{Datelike, Weekday};
+
+use crate::{
+    domain::{
+        DashboardQuery, DashboardResult, DayType, FilterSet, Sort, Station, TablePage, Trip,
+        TripRow,
+    },
+    error::ApiError,
+    trips::Dataset,
+};
+
+use super::aggregate::aggregate;
+
+const PAGE_SIZE: usize = 8;
+
+fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> bool {
+    filters
+        .date_from
+        .is_none_or(|date| trip.service_date >= date)
+        && filters.date_to.is_none_or(|date| trip.service_date <= date)
+        && filters
+            .station
+            .is_none_or(|selected| selected.matches(station))
+        && filters
+            .day_type
+            .is_none_or(|day| is_weekend(trip) == (day == DayType::Weekend))
+        && filters.bike_type.is_none_or(|bike| bike == trip.bike_type)
+        && filters
+            .min_duration_minutes
+            .is_none_or(|min| trip.duration_minutes >= min)
+        && (text.is_empty()
+            || station.name.to_lowercase().contains(text)
+            || trip.bike_type.label().to_lowercase().contains(text)
+            || trip.id.to_string().contains(text))
+}
+
+pub(super) fn is_weekend(trip: &Trip) -> bool {
+    matches!(trip.service_date.weekday(), Weekday::Sat | Weekday::Sun)
+}
+
+pub fn trip_row(trip: &Trip, station: &Station) -> TripRow {
+    TripRow {
+        id: trip.id,
+        service_date: trip.service_date,
+        origin_station: station.name.clone(),
+        bike_type: trip.bike_type,
+        duration_minutes: trip.duration_minutes,
+    }
+}
+
+pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResult, ApiError> {
+    query.normalize()?;
+    let text = query
+        .filters
+        .text
+        .as_deref()
+        .unwrap_or_default()
+        .to_lowercase();
+    let text = text
+        .strip_prefix('#')
+        .filter(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()))
+        .unwrap_or(&text);
+
+    let mut matching = Vec::new();
+    for trip in &dataset.trips {
+        let station = dataset
+            .station(trip.origin_station_id)
+            .ok_or_else(ApiError::unavailable)?;
+        if matches(trip, station, &query.filters, text) {
+            matching.push((trip, station));
+        }
+    }
+    let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
+    if query.page > page_count {
+        return Err(ApiError::invalid(
+            "That page is outside the current results.",
+        ));
+    }
+    let (metrics, charts) = aggregate(dataset, &matching, &query.filters)?;
+    match query.sort {
+        Sort::Fixture => {}
+        Sort::DurationAsc => {
+            matching.sort_unstable_by_key(|(trip, _)| (trip.duration_minutes, trip.id))
+        }
+        Sort::DurationDesc => matching
+            .sort_unstable_by_key(|(trip, _)| (std::cmp::Reverse(trip.duration_minutes), trip.id)),
+    }
+    let rows = matching
+        .iter()
+        .skip((query.page - 1) * PAGE_SIZE)
+        .take(PAGE_SIZE)
+        .map(|(trip, station)| trip_row(trip, station))
+        .collect();
+    let table = TablePage {
+        page: query.page,
+        page_size: PAGE_SIZE,
+        page_count,
+        rows,
+    };
+    Ok(DashboardResult {
+        metrics,
+        charts,
+        table,
+    })
+}

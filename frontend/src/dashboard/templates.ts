@@ -1,0 +1,10 @@
+import { stations, templateId, type DashboardQuery } from '../api/contracts';
+
+export const bikeShare = {
+  id: templateId,
+  title: 'Bike-share trips',
+  widgets: ['weekly', 'station', 'dayOfWeek', 'duration', 'bikeType'],
+  filterTypes: ['dateFrom', 'dateTo', 'text', 'station', 'dayType', 'bikeType', 'minDurationMinutes'],
+  stations,
+  startingView: { templateId, filters: {}, sort: 'fixture', page: 1 } satisfies DashboardQuery,
+} as const;

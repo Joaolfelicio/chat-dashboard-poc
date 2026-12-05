@@ -11,4 +11,6 @@ From the repo root, with the pinned dependencies and browser engines installed, 
 npm --prefix e2e run test -- query-method.spec.ts
 ```
 
-The dashboard integration reruns this check against the fixture-backed endpoint.
+The fixture-backed endpoint also passed in both browsers. The response contained 996
+matching trips and eight first-page rows. The attachment flow passed in Chromium and
+WebKit, including opening and dismissing the picker before attaching the template.

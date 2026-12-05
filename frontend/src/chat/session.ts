@@ -1,0 +1,51 @@
+import type { DashboardQuery, DashboardResult, TrendMode } from '../api/contracts';
+import { bikeShare } from '../dashboard/templates';
+
+export type Layout = 'split' | 'chat' | 'dashboard';
+
+export interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface DashboardView {
+  templateId: typeof bikeShare.id;
+  query: DashboardQuery;
+  snapshot: DashboardResult;
+  trendMode: TrendMode;
+  selectedTripId: number | null;
+  layout: Layout;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  transcript: Message[];
+  draft: string;
+  fromSuggestion?: boolean;
+  pendingInteractionId?: string;
+  dashboardRevision: number;
+  dashboard?: DashboardView;
+}
+
+export function newChat(number: number): ChatSession {
+  return {
+    id: crypto.randomUUID(),
+    title: number < 26 ? `Chat ${String.fromCharCode(65 + number)}` : `Chat ${number + 1}`,
+    transcript: [],
+    draft: '',
+    dashboardRevision: 0,
+  };
+}
+
+export function startingView(snapshot: DashboardResult): DashboardView {
+  return {
+    templateId: bikeShare.id, query: bikeShare.startingView, snapshot,
+    trendMode: 'line', selectedTripId: null, layout: 'split',
+  };
+}
+
+export function makeMessage(role: Message['role'], text: string): Message {
+  return { id: crypto.randomUUID(), role, text };
+}

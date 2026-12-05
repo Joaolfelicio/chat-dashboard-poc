@@ -17,12 +17,8 @@ test('browser sends literal QUERY with JSON to Axum', async ({ page }) => {
   expect(observed.postDataJSON()).toEqual(payload);
   expect(result.status).toBe(200);
   expect(result.cache).toBe('no-store');
-  if ('metrics' in result.body) {
-    expect(result.body.metrics.matchingTrips).toBe(996);
-    expect(result.body.table.rows).toHaveLength(8);
-  } else {
-    expect(result.body).toEqual(payload);
-  }
+  expect(result.body.metrics.matchingTrips).toBe(996);
+  expect(result.body.table.rows).toHaveLength(8);
   const wrongMethod = await page.request.post('/api/dashboard', { data: payload });
   expect(wrongMethod.status()).toBe(405);
   expect(wrongMethod.headers().allow).toBe('QUERY');
