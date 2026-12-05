@@ -88,20 +88,80 @@ stub clears the in-memory report on server restart.
 
 ## Model and pilot validation
 
-After reviewing the evaluation-month estimate and candidate access, configure scoped
-Foundry inference for the dedicated OIDC-federated eval identity. Dispatch the on-demand
-workflow with the same frozen labels for Microsoft-Decision-1.1 and the compact Foundry
-baseline. Save candidate versions, correctness, invalid or unintended actions,
-clarification behavior, timing, and cost. Require at least 90% overall and every
-critical case passing.
+### Offline verification
 
-For browser timing, start the built app on loopback with the synthetic fixture and
-one live adapter at a time. Authenticate the local Rust process through the project
-owner's scoped Entra credentials. Keep tokens out of the browser and reports. Use the same
-flows, browser, and representative network for both candidates. Record the warm-up,
-sample count, separate cold run, and p50 and p95 from Send to the committed view.
-Break out model, data-fetch, and rendering timings. Check the 2.5-second warm p95
-target and 4-second ceiling before reviewing a candidate for deployment.
+```sh
+ASSISTANT_PROVIDER=stub cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass
+```
+
+The runner emits per-case and aggregate JSON. The 36 frozen cases grade the
+ordered operations and exact arguments. Clarification and unsupported outcomes
+are graded by kind. An expected rejection needs the exact operations and a
+failed fixture read. It leaves the view unchanged. Timeout and provider failures
+stay in the denominator. The stub result verifies the scorer and shared contract.
+
+### Foundry preflight
+
+Use an authorized Azure subscription and review the [evaluation record](evidence/model-eval.md)
+before any paid operation. Confirm both deployments or candidate SKUs, the actual
+region and deployment types, subscription quota, access policies, data processing
+terms and total evaluation-month costs. Send the synthetic fixture prompts only.
+Create eval resources only after the estimate and access checks pass.
+
+For the manual GitHub workflow, configure a dedicated user-assigned managed identity
+with a GitHub OIDC credential for `repo:Joaolfelicio/chat-dashboard-poc:ref:refs/heads/main`.
+Grant it only inference permissions at the selected deployment or resource scopes.
+Use the corresponding scoped Entra role for the owner's local benchmark. The evaluation
+workflow takes a preflight confirmation and runs from `main`. Set these repository
+variables from the verified preflight:
+
+- `EVAL_AZURE_CLIENT_ID` and `EVAL_AZURE_TENANT_ID` for the managed identity.
+- `FOUNDRY_EVAL_MONTH_USD` for the approved full evaluation-month estimate.
+- `DECISION_ENDPOINT` and `STRUCTURED_ENDPOINT` for the HTTPS resource roots.
+- `DECISION_DEPLOYMENT` and `STRUCTURED_DEPLOYMENT` for deployment names.
+- `DECISION_INPUT_USD_PER_MILLION`, `DECISION_OUTPUT_USD_PER_MILLION`,
+  `STRUCTURED_INPUT_USD_PER_MILLION`, and `STRUCTURED_OUTPUT_USD_PER_MILLION` for the quoted rates.
+  When a single meter charges combined tokens, use its unit rate for both directions
+  after verifying the billing definition.
+
+Dispatch **Foundry model evaluation** after the preflight. Download both JSON artifacts
+with their revisions. The workflow runs 39 calls per candidate, including the cold
+client sample, two warm-ups, and all 36 scored cases. Keep reruns separate.
+
+### Browser timings
+
+For each candidate, use a new loopback server process and the same browser, hardware,
+network connection, and fixture. Sign in through Azure CLI as the scoped owner.
+Set the approved preflight variables and candidate deployment details. Use
+`https://cognitiveservices.azure.com/` as the Decision token audience and
+`https://ai.azure.com/` as the structured Responses API audience. Keep the Entra
+token only in the process environment.
+
+```sh
+# Export the candidate endpoint, deployment, and both price variables using the preflight values.
+export FOUNDRY_PREFLIGHT=verified
+export FOUNDRY_MAX_REQUESTS=23
+# Export FOUNDRY_EVAL_MONTH_USD and set TOKEN_AUDIENCE to the selected candidate's audience.
+export FOUNDRY_ENTRA_TOKEN="$(az account get-access-token --resource "$TOKEN_AUDIENCE" --query accessToken -o tsv)"
+APP_ADDR=127.0.0.1:18082 ASSISTANT_PROVIDER=decision cargo run --locked --manifest-path backend/Cargo.toml
+```
+
+Use `ASSISTANT_PROVIDER=structured` for the second candidate. In another shell from
+the repo root, run the benchmark and change the provider and report filename to match
+the server. The first prompt is measured separately, followed by two warm-ups and
+20 timed cases. The cold sample is the first request of the local client process.
+Foundry infrastructure coldness is unknown.
+
+```sh
+EVAL_BROWSER_PROVIDER=decision EVAL_BROWSER_NETWORK="Describe the connection tested" \
+  EVAL_BROWSER_REPORT=/tmp/decision-browser.json \
+  npm --prefix e2e exec -- playwright test --config e2e/model-eval.config.ts
+```
+
+Check the 2.5-second warm p95 target and 4-second ceiling. A qualifying candidate
+also needs at least 90% overall correctness, every critical case passing, a complete
+browser run, and the reviewed cost within budget. Report model time, data fetch,
+and time remaining until the dashboard commits, along with warm-ups and any failures.
 
 After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
 dispatch the pilot deployment from `main`. Bicep provisions the app and the Cosmos DB database

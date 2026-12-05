@@ -25,6 +25,13 @@ pub struct AppState {
 }
 
 pub fn local_app(trips: Arc<dyn TripRepository>) -> Router {
+    app_with_provider(trips, Arc::new(Stub))
+}
+
+pub fn app_with_provider(
+    trips: Arc<dyn TripRepository>,
+    assistant: Arc<dyn AssistantProvider>,
+) -> Router {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
     Router::new()
         .route("/api/dashboard", any(dashboard))
@@ -35,7 +42,7 @@ pub fn local_app(trips: Arc<dyn TripRepository>) -> Router {
         .route("/api/analytics/report", get(adoption::local_report))
         .with_state(AppState {
             trips,
-            assistant: Arc::new(Stub),
+            assistant,
             adoption: Arc::new(MemoryAdoption::default()),
         })
         .layer(DefaultBodyLimit::max(16 * 1024))

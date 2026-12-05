@@ -1,6 +1,9 @@
+use std::time::Instant;
+
 use axum::{
     Json,
     extract::{Request, State},
+    http::HeaderValue,
 };
 
 use crate::{
@@ -12,11 +15,12 @@ use crate::{
 pub async fn interpret(
     State(state): State<AppState>,
     request: Request,
-) -> Result<Json<Interpretation>, ApiError> {
+) -> Result<([(&'static str, HeaderValue); 1], Json<Interpretation>), ApiError> {
     let input = json_body(request).await?;
-    Ok(Json(
-        assistant::interpret(state.assistant.as_ref(), input)
-            .await?
-            .interpretation,
-    ))
+    let start = Instant::now();
+    let result = assistant::interpret(state.assistant.as_ref(), input).await?;
+    let milliseconds = start.elapsed().as_secs_f64() * 1000.0;
+    let timing =
+        HeaderValue::from_str(&format!("model;dur={milliseconds:.3}")).expect("numeric duration");
+    Ok(([("server-timing", timing)], Json(result.interpretation)))
 }

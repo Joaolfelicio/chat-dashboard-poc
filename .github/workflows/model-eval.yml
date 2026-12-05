@@ -1,0 +1,76 @@
+name: Foundry model evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      preflight:
+        description: Verified region, access, quota, data handling, and evaluation-month budget
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-evaluation
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main' && inputs.preflight
+    name: Compare ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - provider: decision
+            settings: DECISION
+            audience: https://cognitiveservices.azure.com/
+          - provider: structured
+            settings: STRUCTURED
+            audience: https://ai.azure.com/
+    env:
+      ASSISTANT_PROVIDER: ${{ matrix.provider }}
+      AZURE_CORE_OUTPUT: none
+      FOUNDRY_PREFLIGHT: verified
+      FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
+      FOUNDRY_MAX_REQUESTS: '39'
+      FOUNDRY_ENDPOINT: ${{ vars[format('{0}_ENDPOINT', matrix.settings)] }}
+      FOUNDRY_DEPLOYMENT: ${{ vars[format('{0}_DEPLOYMENT', matrix.settings)] }}
+      FOUNDRY_INPUT_USD_PER_MILLION: ${{ vars[format('{0}_INPUT_USD_PER_MILLION', matrix.settings)] }}
+      FOUNDRY_OUTPUT_USD_PER_MILLION: ${{ vars[format('{0}_OUTPUT_USD_PER_MILLION', matrix.settings)] }}
+      TOKEN_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the frozen runner
+        run: cargo build --locked --manifest-path backend/Cargo.toml --bin eval
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Score frozen synthetic cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          FOUNDRY_ENTRA_TOKEN="$(az account get-access-token --resource "$TOKEN_AUDIENCE" --query accessToken --output tsv)"
+          test -n "$FOUNDRY_ENTRA_TOKEN"
+          echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
+          export FOUNDRY_ENTRA_TOKEN
+          mkdir -p reports
+          backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
+          printf '%s\n' "$GITHUB_SHA" > "reports/revision.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foundry-eval-${{ matrix.provider }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 7

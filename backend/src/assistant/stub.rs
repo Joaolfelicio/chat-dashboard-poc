@@ -62,27 +62,31 @@ fn interpret_stub(input: &InterpretRequest) -> Interpretation {
             "Open Dashboards and choose Bike-share trips to ask about the dashboard.",
         );
     };
-    let message = input.message.trim();
     let mut tentative = dashboard.query.clone();
     let mut actions = Vec::new();
-    let mut start = 0;
-    for captures in CLAUSES.captures_iter(message) {
-        let separator = captures.get(0).expect("separator");
-        let clause = message[start..separator.start()].trim();
+    for clause in clauses(input.message.trim()) {
         if let Err(feedback) = append_action(clause, &mut tentative, &mut actions) {
             return feedback;
         }
-        start = captures
-            .get(1)
-            .map_or(separator.end(), |command| command.start());
-    }
-    if let Err(feedback) = append_action(message[start..].trim(), &mut tentative, &mut actions) {
-        return feedback;
     }
     if actions.len() > 6 {
         return clarify("Send up to six dashboard changes at a time.");
     }
     Interpretation::Actions { actions }
+}
+
+pub(super) fn clauses(message: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for captures in CLAUSES.captures_iter(message) {
+        let separator = captures.get(0).expect("separator");
+        parts.push(message[start..separator.start()].trim());
+        start = captures
+            .get(1)
+            .map_or(separator.end(), |command| command.start());
+    }
+    parts.push(message[start..].trim());
+    parts
 }
 
 fn append_action(
@@ -109,7 +113,7 @@ fn unsupported(message: &str) -> Interpretation {
     }
 }
 
-fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpretation> {
+pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpretation> {
     let trimmed = clause.trim_matches(|ch: char| ch.is_ascii_punctuation() || ch.is_whitespace());
     let lower = trimmed.to_lowercase();
     if lower.contains("busiest") || lower.contains("highest performing") {

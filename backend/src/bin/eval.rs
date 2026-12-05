@@ -1,5 +1,5 @@
 use chat_dashboard::{
-    assistant::Stub,
+    assistant::config::ProviderConfig,
     eval::{frozen_fixture, run},
     trips::{TripRepository, fixture::FixtureRepository},
 };
@@ -11,16 +11,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         [flag] if flag == "--require-pass" => true,
         _ => return Err("Usage: eval [--require-pass]".into()),
     };
+    let config = ProviderConfig::from_environment()?;
     let fixture = frozen_fixture()?;
     let repository = FixtureRepository::load()?;
     let report = run(
-        &Stub,
-        "stub",
-        "local",
+        config.provider.as_ref(),
+        &config.name,
+        &config.deployment,
         &fixture,
         repository.dataset()?,
         2,
-        None,
+        config.rates,
     )
     .await;
     println!("{}", serde_json::to_string_pretty(&report)?);

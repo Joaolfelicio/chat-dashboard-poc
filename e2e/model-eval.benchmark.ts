@@ -1,0 +1,117 @@
+import { writeFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+
+const warmupCount = 2;
+const measuredCount = 20;
+const scenarios = [
+  { id: 'filter', prompt: 'Show weekend rides from downtown stations in June', verify: 'count' },
+  { id: 'sort-page', prompt: 'Show weekend rides from downtown stations in June then sort by duration descending then go to page two', verify: 'row' },
+  { id: 'chart', prompt: 'Switch to bars', verify: 'chart' },
+  { id: 'trip', prompt: 'Open trip #984', verify: 'trip' },
+] as const;
+
+async function evaluate(page: Page, scenario: typeof scenarios[number]) {
+  await page.goto('/');
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await page.getByRole('button', { name: 'Dashboards', exact: true }).click();
+  await page.getByRole('button', { name: 'Bike-share trips', exact: true }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+
+  await page.getByRole('textbox', { name: 'Message' }).fill(scenario.prompt);
+  await page.evaluate((criterion) => {
+    const send = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === 'Send');
+    if (!send) throw new Error('Send button missing');
+    const committed = () => {
+      switch (criterion) {
+        case 'count': return document.querySelector('[data-testid="metric-matching-trips"]')?.textContent === '62';
+        case 'row': return document.querySelector('tbody tr')?.textContent?.startsWith('#698');
+        case 'chart': return document.querySelector('canvas')?.getAttribute('aria-label')?.includes('bar chart');
+        case 'trip': return document.getElementById('trip-detail-heading')?.textContent === 'Trip #984';
+      }
+      return false;
+    };
+    send.addEventListener('click', () => {
+      performance.mark('eval-send');
+      const observer = new MutationObserver(() => {
+        if (committed()) {
+          performance.mark('eval-commit');
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.querySelector('main')!, {
+        childList: true, subtree: true, attributes: true, characterData: true,
+      });
+    }, { capture: true, once: true });
+  }, scenario.verify);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.waitForFunction(() => performance.getEntriesByName('eval-commit').length > 0, undefined, { timeout: 12_000 });
+  return page.evaluate(() => {
+    const start = performance.getEntriesByName('eval-send')[0].startTime;
+    const end = performance.getEntriesByName('eval-commit')[0].startTime;
+    const requests = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((request) => request.startTime >= start && request.responseEnd <= end);
+    const interpretation = requests.find((request) => request.name.endsWith('/api/assistant/interpret'));
+    const reads = requests.filter((request) => /\/api\/(dashboard|trips\/\d+)$/.test(request.name));
+    if (!interpretation) throw new Error('Interpretation resource timing unavailable');
+    const model = interpretation.serverTiming.find(({ name }) => name === 'model');
+    if (!model) throw new Error('Model timing header missing');
+    const last = Math.max(interpretation.responseEnd, ...reads.map((request) => request.responseEnd));
+    return {
+      sendToCommitMs: end - start,
+      modelMs: model.duration,
+      dataFetchMs: reads.length ? Math.max(...reads.map(({ responseEnd }) => responseEnd))
+        - Math.min(...reads.map(({ startTime }) => startTime)) : 0,
+      renderingMs: end - last,
+    };
+  });
+}
+
+type Measurement = Awaited<ReturnType<typeof evaluate>>;
+type Sample = { caseId: string; timings: Measurement } | { caseId: string; failure: true };
+
+function percentile(samples: number[], probability: number) {
+  const sorted = [...samples].sort((left, right) => left - right);
+  return sorted[Math.ceil(sorted.length * probability) - 1] ?? null;
+}
+
+test('measure the fixed browser Send-to-commit protocol', async ({ page, browser }, info) => {
+  const provider = process.env.EVAL_BROWSER_PROVIDER;
+  if (!provider || !['decision', 'structured', 'stub'].includes(provider)) throw new Error('Set EVAL_BROWSER_PROVIDER');
+  const network = process.env.EVAL_BROWSER_NETWORK;
+  if (!network) throw new Error('Set EVAL_BROWSER_NETWORK to the network description used for both candidates');
+
+  async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
+    try {
+      return { caseId: scenario.id, timings: await evaluate(page, scenario) };
+    } catch {
+      return { caseId: scenario.id, failure: true };
+    }
+  }
+
+  const cold = await sample(scenarios[0]);
+  const warmups: Sample[] = [];
+  for (let i = 0; i < warmupCount; i++) warmups.push(await sample(scenarios[i]));
+  const warm: Sample[] = [];
+  for (let i = 0; i < measuredCount; i++) warm.push(await sample(scenarios[i % scenarios.length]));
+  const successful = warm.flatMap((entry) => 'timings' in entry ? [entry.timings] : []);
+  const summary = Object.fromEntries(
+    (['sendToCommitMs','modelMs','dataFetchMs','renderingMs'] as const).map((metric) => {
+      const samples = successful.map((timing) => timing[metric]);
+      return [metric,{ p50: percentile(samples,0.50), p95: percentile(samples,0.95) }];
+    }));
+  const complete = 'timings' in cold && warmups.every((entry) => 'timings' in entry)
+    && successful.length === measuredCount;
+  const p95 = summary.sendToCommitMs.p95;
+  const report = {
+    provider, network, browser: `Chromium ${browser.version()}`,
+    coldProtocol: 'First prompt after starting a fresh loopback server and browser. Provider infrastructure coldness is unknown.',
+    cold, warmups, warm, summary,
+    timingGate: complete && p95 !== null && p95 <= 4000,
+    meetsTarget: complete && p95 !== null && p95 <= 2500,
+  };
+  const path = process.env.EVAL_BROWSER_REPORT ?? info.outputPath('browser-timing.json');
+  writeFileSync(path, JSON.stringify(report,null,2)+'\n');
+  await info.attach('browser-timing', { path, contentType: 'application/json' });
+  expect(complete).toBe(true);
+});
