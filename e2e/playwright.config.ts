@@ -4,6 +4,7 @@ const baseURL = 'http://127.0.0.1:18080';
 
 export default defineConfig({
   testDir: '.',
+  workers: process.env.CI ? 1 : undefined,
   testMatch: '**/*.spec.ts',
   use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
