@@ -6,7 +6,7 @@ use regex::Regex;
 use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, TrendMode};
 
 use super::{
-    AssistantProvider, InterpretRequest,
+    AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
 };
 
@@ -46,35 +46,43 @@ static TEXT: LazyLock<Regex> = LazyLock::new(|| {
 pub struct Stub;
 
 impl AssistantProvider for Stub {
-    fn interpret(&self, input: &InterpretRequest) -> Interpretation {
-        let Some(dashboard) = &input.dashboard else {
-            return unsupported(
-                "Open Dashboards and choose Bike-share trips to ask about the dashboard.",
-            );
-        };
-        let message = input.message.trim();
-        let mut tentative = dashboard.query.clone();
-        let mut actions = Vec::new();
-        let mut start = 0;
-        for captures in CLAUSES.captures_iter(message) {
-            let separator = captures.get(0).expect("separator");
-            let clause = message[start..separator.start()].trim();
-            if let Err(feedback) = append_action(clause, &mut tentative, &mut actions) {
-                return feedback;
-            }
-            start = captures
-                .get(1)
-                .map_or(separator.end(), |command| command.start());
-        }
-        if let Err(feedback) = append_action(message[start..].trim(), &mut tentative, &mut actions)
-        {
+    fn interpret<'a>(&'a self, input: &'a InterpretRequest) -> ProviderFuture<'a> {
+        Box::pin(async move {
+            Ok(ProviderOutput {
+                interpretation: interpret_stub(input),
+                usage: None,
+            })
+        })
+    }
+}
+
+fn interpret_stub(input: &InterpretRequest) -> Interpretation {
+    let Some(dashboard) = &input.dashboard else {
+        return unsupported(
+            "Open Dashboards and choose Bike-share trips to ask about the dashboard.",
+        );
+    };
+    let message = input.message.trim();
+    let mut tentative = dashboard.query.clone();
+    let mut actions = Vec::new();
+    let mut start = 0;
+    for captures in CLAUSES.captures_iter(message) {
+        let separator = captures.get(0).expect("separator");
+        let clause = message[start..separator.start()].trim();
+        if let Err(feedback) = append_action(clause, &mut tentative, &mut actions) {
             return feedback;
         }
-        if actions.len() > 6 {
-            return clarify("Send up to six dashboard changes at a time.");
-        }
-        Interpretation::Actions { actions }
+        start = captures
+            .get(1)
+            .map_or(separator.end(), |command| command.start());
     }
+    if let Err(feedback) = append_action(message[start..].trim(), &mut tentative, &mut actions) {
+        return feedback;
+    }
+    if actions.len() > 6 {
+        return clarify("Send up to six dashboard changes at a time.");
+    }
+    Interpretation::Actions { actions }
 }
 
 fn append_action(

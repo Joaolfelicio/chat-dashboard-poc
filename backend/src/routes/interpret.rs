@@ -14,5 +14,9 @@ pub async fn interpret(
     request: Request,
 ) -> Result<Json<Interpretation>, ApiError> {
     let input = json_body(request).await?;
-    Ok(Json(assistant::interpret(state.assistant.as_ref(), input)?))
+    Ok(Json(
+        assistant::interpret(state.assistant.as_ref(), input)
+            .await?
+            .interpretation,
+    ))
 }

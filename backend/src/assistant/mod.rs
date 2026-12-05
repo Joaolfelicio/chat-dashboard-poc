@@ -1,7 +1,9 @@
 pub mod actions;
 mod stub;
 
-use serde::Deserialize;
+use std::{future::Future, pin::Pin};
+
+use serde::{Deserialize, Serialize};
 
 use crate::{
     domain::{DashboardQuery, TrendMode},
@@ -10,21 +12,21 @@ use crate::{
 
 use self::actions::{Interpretation, validate};
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     User,
     Assistant,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Message {
     pub role: Role,
     pub text: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DashboardContext {
     pub query: DashboardQuery,
@@ -33,7 +35,7 @@ pub struct DashboardContext {
     pub selected_trip_id: Option<u32>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InterpretRequest {
     pub message: String,
@@ -42,16 +44,31 @@ pub struct InterpretRequest {
     pub dashboard: Option<DashboardContext>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+pub struct ProviderOutput {
+    pub interpretation: Interpretation,
+    pub usage: Option<TokenUsage>,
+}
+
+pub type ProviderFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<ProviderOutput, ApiError>> + Send + 'a>>;
+
 pub trait AssistantProvider: Send + Sync {
-    fn interpret(&self, input: &InterpretRequest) -> Interpretation;
+    fn interpret<'a>(&'a self, input: &'a InterpretRequest) -> ProviderFuture<'a>;
 }
 
 pub use stub::Stub;
 
-pub fn interpret(
+pub async fn interpret(
     provider: &dyn AssistantProvider,
     mut input: InterpretRequest,
-) -> Result<Interpretation, ApiError> {
+) -> Result<ProviderOutput, ApiError> {
     let valid_text = |message: &str| !message.trim().is_empty() && message.chars().count() <= 2000;
     if !valid_text(&input.message)
         || input.recent_messages.len() > 4
@@ -70,9 +87,9 @@ pub fn interpret(
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
     }
-    let output = provider.interpret(&input);
+    let output = provider.interpret(&input).await?;
     validate(
-        &output,
+        &output.interpretation,
         input.dashboard.as_ref().map(|dashboard| &dashboard.query),
     )?;
     Ok(output)

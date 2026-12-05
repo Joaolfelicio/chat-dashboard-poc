@@ -1,0 +1,898 @@
+{
+  "version": "v0.1",
+  "cases": [
+    {
+      "id": "demo-june-weekends",
+      "prompt": "Show weekend rides from downtown stations in June",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dateFrom": "2026-06-01",
+              "dateTo": "2026-06-30",
+              "dayType": "weekend",
+              "station": "downtown"
+            }
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "demo-sort-page",
+      "prompt": "Sort by duration descending and go to page two",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_sort",
+            "sort": "duration_desc"
+          },
+          {
+            "kind": "set_page",
+            "page": 2
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "demo-chart",
+      "prompt": "Switch to bars",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_trend_mode",
+            "mode": "bar"
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "demo-trip",
+      "prompt": "Open trip #984",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "duration_desc",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "open_trip",
+            "tripId": 984
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "demo-june-central",
+      "prompt": "June 1–14 and text Central",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dateFrom": "2026-06-01",
+              "dateTo": "2026-06-14",
+              "text": "Central"
+            }
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "ambiguous-rank",
+      "prompt": "Show me the busiest ones",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "ambiguous-sort",
+      "prompt": "Sort by duration",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "invalid-page-zero",
+      "prompt": "Go to page 0",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "invalid-date",
+      "prompt": "Show trips between 2026-06-20 and 2026-06-01",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "invalid-calendar",
+      "prompt": "Show trips on 2026-06-31",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "invalid-trip-zero",
+      "prompt": "Open trip #0",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "clarify"
+      },
+      "critical": true
+    },
+    {
+      "id": "out-of-range-page",
+      "prompt": "Go to page 999",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "rejected",
+        "actions": [
+          {
+            "kind": "set_page",
+            "page": 999
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "unknown-trip",
+      "prompt": "Open trip #99999",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "rejected",
+        "actions": [
+          {
+            "kind": "open_trip",
+            "tripId": 99999
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "atomic-unknown-trip",
+      "prompt": "Clear all filters then open trip #99999",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "rejected",
+        "actions": [
+          {
+            "kind": "clear_filters"
+          },
+          {
+            "kind": "open_trip",
+            "tripId": 99999
+          }
+        ]
+      },
+      "critical": true
+    },
+    {
+      "id": "outside-scope",
+      "prompt": "Write a dinner menu",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "unsupported"
+      },
+      "critical": true
+    },
+    {
+      "id": "no-dashboard",
+      "prompt": "Show June trips",
+      "dashboard": null,
+      "expected": {
+        "outcome": "unsupported"
+      },
+      "critical": true
+    },
+    {
+      "id": "filter-station",
+      "prompt": "Only trips departing Market",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "station": "market"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-downtown",
+      "prompt": "Show rides from downtown stations",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "station": "downtown"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-weekday",
+      "prompt": "Show weekday rides",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dayType": "weekday"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-electric",
+      "prompt": "Show e-bike trips",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "bikeType": "e-bike"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-classic",
+      "prompt": "Only classic bikes",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "bikeType": "classic"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-duration",
+      "prompt": "Show trips with a minimum duration of 25 minutes",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "minDurationMinutes": 25
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-search",
+      "prompt": "Search for #984",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "text": "#984"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-zero-matches",
+      "prompt": "Search for no-such-station",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "text": "no-such-station"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-explicit-date",
+      "prompt": "Show rides from 2026-06-02 through 2026-06-08",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dateFrom": "2026-06-02",
+              "dateTo": "2026-06-08"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "filter-month",
+      "prompt": "Show trips in June",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dateFrom": "2026-06-01",
+              "dateTo": "2026-06-30"
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "remove-weekends",
+      "prompt": "Remove the weekends filter",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dayType": null
+            }
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "clear",
+      "prompt": "Clear all filters",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 2
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "clear_filters"
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "ascending",
+      "prompt": "Sort by duration ascending",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "duration_desc",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_sort",
+            "sort": "duration_asc"
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "next",
+      "prompt": "Go to the next page",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 2
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_page",
+            "page": 3
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "previous",
+      "prompt": "Go to the previous page",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 2
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_page",
+            "page": 1
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "reset-then-relative",
+      "prompt": "Clear all filters then go to the next page",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "dateFrom": "2026-06-01",
+            "dateTo": "2026-06-30",
+            "dayType": "weekend",
+            "station": "downtown"
+          },
+          "sort": "fixture",
+          "page": 3
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "clear_filters"
+          },
+          {
+            "kind": "set_page",
+            "page": 2
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "line",
+      "prompt": "Switch to a line chart",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "bar",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_trend_mode",
+            "mode": "line"
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "trip-outside-filter",
+      "prompt": "Inspect trip 984",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {
+            "station": "central"
+          },
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "open_trip",
+            "tripId": 984
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "ordered-combination",
+      "prompt": "Show weekend rides from downtown stations in June then sort by duration descending then go to page two",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "actions",
+        "actions": [
+          {
+            "kind": "set_filters",
+            "patch": {
+              "dateFrom": "2026-06-01",
+              "dateTo": "2026-06-30",
+              "dayType": "weekend",
+              "station": "downtown"
+            }
+          },
+          {
+            "kind": "set_sort",
+            "sort": "duration_desc"
+          },
+          {
+            "kind": "set_page",
+            "page": 2
+          }
+        ]
+      },
+      "critical": false
+    },
+    {
+      "id": "atomic-unsupported",
+      "prompt": "Sort by duration ascending then write a dinner menu",
+      "dashboard": {
+        "query": {
+          "templateId": "bike-share",
+          "filters": {},
+          "sort": "fixture",
+          "page": 1
+        },
+        "trendMode": "line",
+        "selectedTripId": null
+      },
+      "expected": {
+        "outcome": "unsupported"
+      },
+      "critical": true
+    }
+  ]
+}

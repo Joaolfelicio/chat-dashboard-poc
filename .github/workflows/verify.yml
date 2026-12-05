@@ -39,6 +39,8 @@ jobs:
         run: |
           cargo fmt --check --manifest-path backend/Cargo.toml
           cargo test --locked --manifest-path backend/Cargo.toml
+      - name: Run frozen cases with the deterministic stub
+        run: cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass
       - name: Install locked frontend dependencies
         run: npm --prefix frontend ci
       - name: TypeScript unit tests
