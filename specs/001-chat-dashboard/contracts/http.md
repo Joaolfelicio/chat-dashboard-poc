@@ -12,8 +12,8 @@ identity can call the read-only dashboard route. Credentials and authorization a
 | `QUERY /api/dashboard` | Send the complete filter set, sort and page as JSON. Return summaries and table data for the same scope. The request is read-only, idempotent, and sends `Cache-Control: no-store`. Reject unsupported methods with 405 and `Allow: QUERY`. |
 | `POST /api/assistant/interpret` | Send the new message and current conversation context. Return ordered operations, a clarification, or an unsupported outcome. The endpoint never commits dashboard state, counts adoption, or sends success copy. |
 | `GET /api/trips/{tripId}` | Return one existing trip's details regardless of active filters. Unknown IDs return 404. |
-| `POST /api/analytics/interactions` | Accept only committed, eligible action metadata. A new event and an identical retry both return 204. A conflicting reuse within the same UTC partition returns 409. |
-| `GET /healthz` | Await successful fixture load and return a minimal readiness response. The hosted probe may use an authentication exception scoped to this path. |
+| `POST /api/analytics/interactions` | Accept only committed, eligible action metadata. A new event and an identical retry both return 204. A conflicting reuse within the same pilot partition returns 409. |
+| `GET /healthz` | Return a minimal readiness response once the configured trip source and dataset are ready. The hosted probe may use an authentication exception scoped to this path. |
 
 ## Operation semantics
 

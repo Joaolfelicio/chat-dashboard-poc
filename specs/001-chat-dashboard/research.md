@@ -79,19 +79,17 @@ Sources: [TypeSafe docs](https://docs.typesafe.ai/introduction),
 GitHub Actions workflow. Use immutable image digests, Entra sign-in assigned to the project
 owner, with an API check on the expected tenant and immutable owner ID, and a restricted
 CI smoke identity. Prefer ACR Basic with managed-identity
-image pulls if its recurring charge fits the budget. Use a single LRS storage table
-for adoption writes, via an app managed identity scoped to the table, and an owner-only
-date-range report using a Table read identity.
+image pulls if its recurring charge fits the budget. Use one Cosmos DB for NoSQL
+database for trips and adoption, with separate containers and scoped data-plane roles.
 
 **Rationale** — One app preserves same-origin behavior. ACR supports credential-free
-runtime pulls with managed identity. A keyed table can deduplicate successful
-interactions across restarts. Limit operational logging and keep raw prompts and filter
-values out of adoption events.
+runtime pulls with managed identity. A single database provides queryable persistence
+for both domain data and adoption. Keep raw prompts and filter values out of adoption.
 
 **Alternatives considered** — Private GHCR avoids an ACR fixed fee but requires a
 package-read credential for pulls outside GitHub Actions. Structured stdout plus
 log aggregation has lower application complexity but weaker delivery and dedup
-guarantees. The static trip fixture needs no database.
+guarantees.
 
 **Remaining gate** — Verify region and quota before provisioning. Estimate Azure infrastructure,
 storage, logging, and expected model use against the US$10/month budget. Document how
@@ -106,8 +104,40 @@ Sources: [Azure Bicep deployment](https://learn.microsoft.com/azure/azure-resour
 [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing),
 [managed-identity pulls](https://learn.microsoft.com/azure/container-apps/managed-identity-image-pull),
 [ACR pricing](https://azure.microsoft.com/en-us/pricing/details/container-registry/),
-[Entra app authentication](https://learn.microsoft.com/azure/container-apps/authentication-entra),
-[Table Storage identity](https://learn.microsoft.com/azure/storage/tables/authorize-access-azure-active-directory).
+[Entra app authentication](https://learn.microsoft.com/azure/container-apps/authentication-entra).
+
+## Queryable persistence on Azure
+
+**Decision** — Use single-region Azure Cosmos DB for NoSQL with provisioned shared
+throughput, consistent indexing of all application properties, and composite indexes
+for the duration sorts. The Rust SDK queries the cloud containers. The deploy workflow
+provisions them and seeds trips. App, seed, and report identities receive only the
+needed Cosmos DB data-plane permissions.
+
+**Rationale** — The owner wants to query both the sample data and pilot interactions by
+their properties. Cosmos DB indexes document properties automatically, including new
+ones under the default policy. Keeping the public query contract typed and allowlisted
+lets the dashboard support just its designed controls. It preserves ad hoc database
+queries for the owner.
+
+**Alternatives considered** — Azure Table Storage offers cheap persistence but indexes
+partition and row keys only. Azure SQL Database offers flexible SQL and a free option
+with different availability and compute behavior. Keep it as a candidate if Cosmos DB
+eligibility or the cost check blocks the selected design.
+
+**Remaining gate** — Verify free-tier eligibility before creating an account. The Cosmos
+DB free tier must be enabled at account creation, is limited to one account per
+subscription, and includes up to 1,000 RU/s and 25 GB for eligible provisioned accounts.
+Use one region and check the selected shared throughput and storage against the
+US$10/month total budget. If the subscription's free-tier slot is unavailable, compare a
+costed alternative before provisioning. Verify query charges and latency during the pilot.
+
+Sources: [Cosmos DB free tier](https://learn.microsoft.com/azure/cosmos-db/free-tier),
+[Cosmos DB indexing](https://learn.microsoft.com/azure/cosmos-db/index-overview),
+[composite indexes](https://learn.microsoft.com/azure/cosmos-db/nosql/how-to-manage-indexing-policy),
+[Rust SDK](https://learn.microsoft.com/azure/cosmos-db/quickstart-rust),
+[Azure Table query design](https://learn.microsoft.com/azure/storage/tables/table-storage-design-for-query),
+[Azure SQL Database free offer](https://learn.microsoft.com/azure/azure-sql/database/free-offer).
 
 ## Browser and device coverage
 

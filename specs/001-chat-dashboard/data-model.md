@@ -11,6 +11,22 @@
 | DashboardQuery | Template ID, complete filter set, duration sort direction or fixture order, and a one-based page. Page size is eight. Filtering happens before aggregates and sorting. Sort ties use ascending trip ID. |
 | DashboardResult | Matching trip count, average duration, active stations, weekend share, five chart series, and a table page. Empty results show page one with no rows. Later pages outside the result are invalid. Average duration and weekend share are null for an empty result and display as unavailable. Weekly buckets cover the intersection of the active date window with the fixture. |
 
+## Hosted trip storage
+
+- The `trips` Cosmos DB container partitions by `/datasetId`. Use a stable string document
+  `id` for point reads and retain the numeric trip ID for sorting and display. Persist all
+  trip fields, including origin and destination names, downtown membership, and normalized
+  searchable labels. Keep consistent indexing on all application property paths.
+- Push validated filters and stable ordering into parameterized Cosmos DB queries. Add composite
+  indexes for duration ascending and descending, each with numeric trip ID ascending for ties.
+  Use case-insensitive substring matching over the supported search fields. Stream matching
+  projections into Rust to calculate the five widget series, metrics, and eight-row page
+  from a single result set. The cloud app reads from Cosmos DB at request time.
+- The deployment workflow seeds one immutable dataset version and verifies expected IDs,
+  document count, and fixture integrity before rollout. A rerun for the same version must
+  accept identical items and surface mismatches. Future fixture revisions use a new
+  `datasetId`. The app identity reads trips. The deployment seeder writes them.
+
 ## Conversation and action state
 
 - **ChatSession** has a per-tab ID, transcript, draft and optional suggestion-origin flag, a
@@ -43,11 +59,12 @@
   interaction, with distinct action kinds. Exclude no-ops, browsing, initial loads, retries,
   and draft-only suggestion clicks. A temporary telemetry failure does not undo the dashboard
   change. Keep the event ID and timestamp stable across retries, including across midnight.
-- Pilot Table Storage uses the event's UTC date as `PartitionKey` and interaction UUID as
-  `RowKey`. Insert-only writes make duplicates idempotent. A duplicate ID with different
-  immutable event content is a conflict. Use a bounded pilot date range to compute UI/chat
-  interaction counts and chat share among eligible sessions. Store no prompt text, filter
-  values, transcript, user name, or provider payload in this table.
+- The `adoption` Cosmos DB container partitions by `/pilotId`, with one partition for this
+  pilot and interaction UUID as document `id`. Create-only writes and lookup by ID make retries
+  idempotent, including across UTC date changes. Reusing an ID with different immutable content
+  is a conflict. Index all application properties so the owner can query by occurrence time,
+  action kind, source, suggestion flag, or session. Keep prompt text, filter values, transcript,
+  names, and provider payloads out of adoption documents.
 - **EvalCase** includes case ID, synthetic prompt, current dashboard state, expected outcome,
   and criticality. **EvalRun** records runner/fixture version, provider and deployment, timing
   context, per-case pass/fail, unintended operations, usage estimate, and aggregate scores.

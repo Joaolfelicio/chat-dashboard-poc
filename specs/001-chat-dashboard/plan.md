@@ -7,8 +7,8 @@
 ## Summary
 
 Build a responsive React chat workspace that can attach a bike-share dashboard. The browser
-owns per-chat state. Rust serves the dashboard data, trip details, and validated assistant
-interpretations. The same browser controller applies direct and chat actions. Deliver a local
+owns per-chat state. Rust serves dashboard data and trip details from Azure Cosmos DB for NoSQL in the hosted
+pilot and returns validated assistant interpretations. The same browser controller applies direct and chat actions. Deliver a local
 demo with a deterministic stub, compare real model candidates, and deploy the pilot to Azure
 through GitHub Actions.
 
@@ -17,8 +17,8 @@ through GitHub Actions.
 | Area | Decision |
 | --- | --- |
 | Browser | TypeScript, React, Vite, Node 26 LTS, and assistant-ui ExternalStoreRuntime. The React store owns the thread transcript, draft, pending actions, and dashboard state. Use accessible React controls and charts with visible labels and summaries. |
-| Service | Stable Rust with Axum, Tokio, and Serde. The Rust service serves compiled frontend assets in production. Local development may use a Vite same-origin proxy. |
-| Data | Load the deterministic 996-trip fixture into memory at startup. Use tab-scoped browser session storage for chat and dashboard state. Use a local in-memory adoption sink in tests and Azure Table Storage for pilot adoption events. |
+| Service | Stable Rust with Axum, Tokio, and Serde. Use the Azure Cosmos DB SDK for the hosted data adapters. The Rust service serves compiled frontend assets in production. Local development may use a Vite same-origin proxy. |
+| Data | Persist the 996 trips and pilot adoption events in separate Azure Cosmos DB for NoSQL containers in one database. Index all application properties. Local and PR runs use the same versioned fixture and an in-memory adoption sink. Chat state uses tab-scoped browser session storage. |
 | API | Literal, same-origin HTTP `QUERY /api/dashboard` with JSON. Use separate endpoints for interpretation, trip details, adoption, and readiness. See the [HTTP contract](contracts/http.md). |
 | Testing | Rust and TypeScript unit tests, real API integration and contract checks, Playwright Chromium and WebKit, accessibility checks, a real iPhone Safari run, and an authenticated deployed smoke test. Run live model evals separately. |
 | Release | One Linux container on Azure Container Apps Consumption. Azure Bicep and GitHub Actions provision and deploy it. Only the project owner can use the hosted app interactively. A separate identity can run read-only deployment checks. |
@@ -61,10 +61,10 @@ specs/001-chat-dashboard/
 
 ```text
 frontend/       React workspace, assistant-ui adapter, dashboard, direct controls and tests
-backend/        Rust API, fixture reader, provider and telemetry adapters, tests
+backend/        Rust API, fixture and Cosmos DB repositories, provider adapters, tests
 fixtures/       Versioned synthetic trips and labeled eval cases
 e2e/            Playwright demo scenarios and browser projects
-infra/          Bicep and deployment smoke checks
+infra/          Bicep, deployment seed, and smoke checks
 .github/workflows/
                 PR verification, pilot deployment, and on-demand live eval
 Dockerfile      Single release image with Rust service and compiled frontend assets
@@ -99,20 +99,27 @@ and the chosen single model. Keep a live run separate from PR gates. Choose the 
 
 Deploy Bicep and the release image from a main-only GitHub Actions workflow. After a one-time
 OIDC bootstrap, the workflow manages application resources. Start at zero minimum replicas
-and one maximum replica for the small pilot. Use Entra sign-in and allow only the owner's tenant
-and immutable account ID. Authorize the separate smoke identity only on the read-only dashboard API. Bound request
-size and duration. Before provisioning, price the selected registry, compute, storage,
-logs, and model usage against the US$10/month budget and document how to check actual spend. Verify HTTPS, readiness, and literal
-`QUERY` against the fixture through the actual ingress. Check that signed-out visitors and other signed-in
-accounts are denied. Run the browser demo against the pilot URL and confirm
-one manual and one chat action appear in the deduplicated adoption report. Rerunning the
-deployment must leave the application and its adoption records usable.
+and one maximum replica for the small pilot. Allow only the owner's tenant and immutable
+Entra account ID. Authorize the smoke identity only on the read-only dashboard API. Bound
+request size and duration.
+
+Bicep provisions Cosmos DB for NoSQL with separate indexed containers for trips and adoption.
+The workflow seeds and verifies the versioned trip dataset before activating the new app
+revision. The hosted API queries Cosmos DB at request time for dashboard results and trip
+details. Before provisioning, verify free-tier availability and price Cosmos DB, registry,
+compute, logging, and model usage against US$10/month. Document the spend check.
+
+Verify HTTPS, readiness, and literal `QUERY` against the seeded database through Azure ingress.
+Check all defined filter and sort combinations with representative fixture cases, query a
+persisted detail field other than an ID, and confirm signed-out visitors and other signed-in
+accounts are denied. Check one manual and one chat action in the deduplicated report, then
+redeploy and verify that both trips and adoption events are still queryable.
 
 ## Verification Coverage
 
 | Scope | Evidence to produce |
 | --- | --- |
-| FR-001 through FR-005, SC-001 through SC-003 | Fixture-backed API checks plus the Playwright attach, filter, paging, chart and prompt flow. |
+| FR-001 through FR-005, SC-001 through SC-003 | Fixture-backed API and Playwright checks, then verify equivalent results from hosted Cosmos DB filters, including stable sort ties and paging. |
 | FR-006 and FR-007, SC-004 and SC-006 | Clarification, no-change error, and trip drawer parity checks. |
 | FR-008 and FR-009, SC-005 | Late-response isolation, laptop and desktop layouts, and iPhone Safari including the keyboard. |
 | FR-010 and SC-007 | One successful event per eligible action and deduplication after a retry. |
@@ -121,6 +128,6 @@ deployment must leave the application and its adoption records usable.
 
 ## Complexity Tracking
 
-No constitutional exceptions. Table Storage is limited to pilot adoption events and is needed
-to deduplicate retries across restarts. Browser session storage and the static fixture keep
-the rest of the pilot free of a database dependency.
+No constitutional exceptions. One hosted database covers queryable trip data and durable
+adoption reports. The fixture remains the local test source and deployment seed. Chat state
+stays in the browser tab.

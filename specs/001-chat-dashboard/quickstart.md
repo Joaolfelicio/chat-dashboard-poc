@@ -75,9 +75,11 @@ conditions with the report. For warm Send-to-applied-view, check the 2.5-second 
 target and the 4-second p95 ceiling. Review the selected candidate before deployment.
 
 After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
-dispatch the pilot deployment from `main`. Bicep provisions and updates the application resources. Check readiness,
+dispatch the pilot deployment from `main`. Bicep provisions the app and the Cosmos DB database
+and containers. The pipeline verifies the versioned trip seed before rollout. Check readiness,
 access as the owner, denial both signed out and as a different signed-in account,
 and authenticated QUERY through the real Azure hostname. Confirm the expected fixture result via the browser and record the
 response using both `curl --http1.1` and `curl --http2`. Check the adoption report using
-the owner-only reporting path. Repeat the workflow to verify that it can update the
-same environment without duplicating resources.
+the owner-only reporting path. Query at least one persisted trip detail property and one
+adoption property beyond the document ID and partition key. Repeat the workflow, verify that
+all 996 trips remain queryable, and confirm adoption events are retained without duplicates.

@@ -5,7 +5,8 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
 ## Azure delivery
 
 - Define application resources as Bicep in the repo. The GitHub Actions deployment workflow must
-  provision or update them, deploy the app, and run a smoke test against its Azure URL.
+  provision or update them, seed and verify the versioned trip data in Cosmos DB for NoSQL,
+  deploy the app, and run a smoke test against its Azure URL.
 - Use GitHub-to-Azure OIDC. The first federated identity and role grant need a one-time authorized
   bootstrap. Give the deployment identity the scope needed to create or update the pilot resources,
   including the resource group if the workflow creates it.
@@ -13,7 +14,8 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
   workflow or environment for Azure resources and real-model runs. Confirm region, quota, and costs
   before provisioning. A second deployment should be safe to run against the same environment.
 - The deploy smoke test must send an actual HTTP `QUERY /api/dashboard` through Azure ingress and
-  check the returned data. A local Rust test cannot verify ingress compatibility.
+  check the returned data from the hosted database. A local Rust test cannot verify
+  ingress or database compatibility.
 
 ## Tests and CI
 
@@ -23,8 +25,16 @@ These decisions feed `$speckit-plan`. The feature spec remains the source for ac
 | Integration and contract tests | The React and Rust action and dashboard contracts agree. The real local API returns the expected fixture data. Invalid, ambiguous, or failed changes preserve state. |
 | Playwright | The demo works with a deterministic stub in wide and narrow views. Cover chat and manual filters, trip details, late responses after chat switching, and keyboard navigation. Run Chromium and a WebKit mobile project. |
 | Device and accessibility checks | Run the primary flow on an iPhone in Safari, including the software keyboard. Add a basic automated accessibility scan and verify focus when the drawer opens and closes. |
-| Deployment smoke | The hosted app loads, the dashboard accepts `QUERY`, and a known filter returns the expected result. |
+| Deployment smoke | The hosted app accepts `QUERY`, known filters and a non-key query return persisted data, and trips and adoption records survive redeployment. |
 | Model evals | Run labeled cases against live candidates on demand and before pilot selection. Keep this run separate from PR gates that must be repeatable without model credentials. |
+
+## Hosted persistence
+
+- The hosted pilot persists trip data and adoption events in separate containers in one queryable
+  Azure database. Cosmos DB for NoSQL is the planned choice. The Rust API queries the database
+  through its managed identity, with an allowlisted dashboard filter contract.
+- Keep the versioned fixture for local development and PR checks, and validate parity against
+  Cosmos DB in the pilot. Chat transcripts and per-chat view state stay in the browser tab.
 
 ## Adoption instrumentation
 
