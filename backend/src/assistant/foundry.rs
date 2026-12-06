@@ -1,5 +1,8 @@
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -7,16 +10,21 @@ use axum::http::StatusCode;
 use reqwest::{Client, Url, redirect::Policy};
 use serde_json::Value;
 
-use crate::error::ApiError;
+use crate::{cosmos::ManagedIdentity, error::ApiError};
 
 use super::{TokenUsage, actions::Interpretation};
 
 pub(super) struct FoundryClient {
     endpoint: Url,
     client: Client,
-    token: String,
-    remaining_requests: AtomicUsize,
+    credential: Credential,
+    remaining_requests: Option<AtomicUsize>,
     pub(super) deployment: String,
+}
+
+enum Credential {
+    Eval(String),
+    Managed(Arc<ManagedIdentity>),
 }
 
 impl FoundryClient {
@@ -25,6 +33,31 @@ impl FoundryClient {
         deployment: String,
         token: String,
         max_requests: usize,
+    ) -> Result<Self, &'static str> {
+        if token.trim().is_empty() || max_requests == 0 {
+            return Err("Foundry eval needs an Entra token and a positive request limit");
+        }
+        Self::configured(
+            endpoint,
+            deployment,
+            Credential::Eval(token),
+            Some(AtomicUsize::new(max_requests)),
+        )
+    }
+
+    pub(super) fn hosted(
+        endpoint: &str,
+        deployment: String,
+        identity: Arc<ManagedIdentity>,
+    ) -> Result<Self, &'static str> {
+        Self::configured(endpoint, deployment, Credential::Managed(identity), None)
+    }
+
+    fn configured(
+        endpoint: &str,
+        deployment: String,
+        credential: Credential,
+        remaining_requests: Option<AtomicUsize>,
     ) -> Result<Self, &'static str> {
         let endpoint = Url::parse(endpoint).map_err(|_| "Invalid Foundry resource URL")?;
         let allowed = endpoint.host_str().is_some_and(|host| {
@@ -47,8 +80,8 @@ impl FoundryClient {
         {
             return Err("Use the HTTPS root URL of an Azure Foundry resource");
         }
-        if deployment.trim().is_empty() || token.trim().is_empty() || max_requests == 0 {
-            return Err("Foundry needs a deployment, an Entra token, and a positive request limit");
+        if deployment.trim().is_empty() {
+            return Err("Foundry needs a deployment name");
         }
         let client = Client::builder()
             .https_only(true)
@@ -59,29 +92,39 @@ impl FoundryClient {
         Ok(Self {
             endpoint,
             client,
-            token,
-            remaining_requests: AtomicUsize::new(max_requests),
+            credential,
+            remaining_requests,
             deployment,
         })
     }
 
     pub(super) async fn post(&self, path: &str, payload: &Value) -> Result<Value, ApiError> {
-        self.remaining_requests
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                left.checked_sub(1)
-            })
-            .map_err(|_| {
-                ApiError::new(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "eval_call_limit",
-                    "The configured evaluation request limit was reached.",
-                )
-            })?;
+        if let Some(remaining_requests) = &self.remaining_requests {
+            remaining_requests
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                    left.checked_sub(1)
+                })
+                .map_err(|_| {
+                    ApiError::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "eval_call_limit",
+                        "The configured evaluation request limit was reached.",
+                    )
+                })?;
+        }
+        let token = match &self.credential {
+            Credential::Eval(token) => token.clone(),
+            Credential::Managed(identity) => {
+                identity
+                    .access_token("https://cognitiveservices.azure.com/")
+                    .await?
+            }
+        };
         let url = self.endpoint.join(path).map_err(|_| invalid_output())?;
         let mut response = self
             .client
             .post(url)
-            .bearer_auth(&self.token)
+            .bearer_auth(token)
             .json(payload)
             .send()
             .await

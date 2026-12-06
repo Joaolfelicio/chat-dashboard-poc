@@ -3,8 +3,8 @@ targetScope = 'resourceGroup'
 @description('Short pilot prefix used in Azure resource names.')
 param prefix string
 param location string = resourceGroup().location
-@description('GitHub repository in owner/name form. Match the exact OIDC subject case.')
-param repository string
+@description('GitHub repository component of the exact OIDC subject, including immutable IDs where enabled.')
+param repositorySubject string
 
 var identities = [
   'runtime'
@@ -24,7 +24,7 @@ resource deployFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/fede
   properties: {
     audiences: ['api://AzureADTokenExchange']
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${repository}:environment:pilot-deploy'
+    subject: 'repo:${repositorySubject}:environment:pilot-deploy'
   }
 }
 
@@ -34,7 +34,7 @@ resource smokeFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/feder
   properties: {
     audiences: ['api://AzureADTokenExchange']
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${repository}:environment:pilot-smoke'
+    subject: 'repo:${repositorySubject}:environment:pilot-smoke'
   }
 }
 

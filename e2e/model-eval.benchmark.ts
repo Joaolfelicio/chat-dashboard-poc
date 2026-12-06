@@ -81,6 +81,8 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   if (!provider || !['decision', 'structured', 'stub'].includes(provider)) throw new Error('Set EVAL_BROWSER_PROVIDER');
   const network = process.env.EVAL_BROWSER_NETWORK;
   if (!network) throw new Error('Set EVAL_BROWSER_NETWORK to the network description used for both candidates');
+  const hosted = process.env.EVAL_BROWSER_MODE === 'pilot';
+  if (hosted && provider !== 'decision') throw new Error('Pilot evidence requires the Decision provider');
   const requestGapMs = provider === 'stub' ? 0 : 5_000;
 
   async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
@@ -113,7 +115,16 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   const p95 = summary.sendToCommitMs.p95;
   const report = {
     provider, network, browser: `Chromium ${browser.version()}`,
-    coldProtocol: 'First prompt after starting a fresh loopback server and browser. Provider infrastructure coldness is unknown.',
+    coldProtocol: hosted
+      ? 'First measured prompt in a fresh owner browser context on the staged Azure revision. Infrastructure coldness is unknown.'
+      : 'First prompt after starting a fresh loopback server and browser. Provider infrastructure coldness is unknown.',
+    ...(hosted && {
+      targetUrl: new URL(process.env.EVAL_BROWSER_URL!).origin,
+      pilotRelease: {
+        stageRunId: process.env.EVAL_PILOT_STAGE_RUN_ID,
+        revision: process.env.EVAL_PILOT_REVISION,
+      },
+    }),
     requestGapMs, cold, warmups, warm, summary,
     timingGate: complete && p95 !== null && p95 <= 4000,
     meetsTarget: complete && p95 !== null && p95 <= 2500,

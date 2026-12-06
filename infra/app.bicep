@@ -49,7 +49,11 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
         targetPort: 8080
         transport: 'auto'
         allowInsecure: false
-        traffic: [{ revisionName: primaryRevision, weight: 100 }]
+        traffic: mode == 'hold' ? [
+          { latestRevision: true, weight: 100 }
+        ] : [
+          { revisionName: primaryRevision, weight: 100 }
+        ]
       }
       registries: [{ server: registryServer, identity: pullIdentityId }]
     }

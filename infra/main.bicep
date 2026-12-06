@@ -5,7 +5,7 @@ targetScope = 'resourceGroup'
 @maxLength(11)
 param prefix string
 param location string = 'centralus'
-param repository string
+param repositorySubject string
 param ownerPrincipal string
 
 module identities 'identities.bicep' = {
@@ -13,7 +13,7 @@ module identities 'identities.bicep' = {
   params: {
     prefix: prefix
     location: location
-    repository: repository
+    repositorySubject: repositorySubject
   }
 }
 

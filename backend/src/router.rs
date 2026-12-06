@@ -11,6 +11,7 @@ use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 use crate::{
     analytics::{AdoptionRepository, memory::MemoryAdoption},
     assistant::{AssistantProvider, Stub},
+    auth::OwnerAccess,
     routes::{
         adoption, dashboard::dashboard, health::health, interpret::interpret, trips::get_trip,
     },
@@ -40,16 +41,46 @@ pub fn app_with_repositories(
     assistant: Arc<dyn AssistantProvider>,
     adoption: Arc<dyn AdoptionRepository>,
 ) -> Router {
+    build(trips, assistant, adoption, None)
+}
+
+pub fn hosted_app(
+    trips: Arc<dyn TripRepository>,
+    assistant: Arc<dyn AssistantProvider>,
+    adoption: Arc<dyn AdoptionRepository>,
+    access: OwnerAccess,
+) -> Router {
+    build(trips, assistant, adoption, Some(access))
+}
+
+pub fn hold_app() -> Router {
+    Router::new().route(
+        "/healthz",
+        get(|| async { axum::Json(serde_json::json!({"status":"ready"})) }),
+    )
+}
+
+fn build(
+    trips: Arc<dyn TripRepository>,
+    assistant: Arc<dyn AssistantProvider>,
+    adoption: Arc<dyn AdoptionRepository>,
+    access: Option<OwnerAccess>,
+) -> Router {
     let assets = std::env::var_os("APP_ASSETS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist"));
-    Router::new()
+    let router = Router::new()
         .route("/api/dashboard", any(dashboard))
         .route("/healthz", get(health))
         .route("/api/trips/{id}", get(get_trip))
         .route("/api/assistant/interpret", post(interpret))
-        .route("/api/analytics/interactions", post(adoption::record))
-        .route("/api/analytics/report", get(adoption::report))
+        .route("/api/analytics/interactions", post(adoption::record));
+    let router = if access.is_none() {
+        router.route("/api/analytics/report", get(adoption::report))
+    } else {
+        router
+    };
+    let router = router
         .with_state(AppState {
             trips,
             assistant,
@@ -60,5 +91,9 @@ pub fn app_with_repositories(
             StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(10),
         ))
-        .fallback_service(ServeDir::new(assets))
+        .fallback_service(ServeDir::new(assets));
+    match access {
+        Some(access) => access.protect(router),
+        None => router,
+    }
 }
