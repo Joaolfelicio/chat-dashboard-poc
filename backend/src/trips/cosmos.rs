@@ -34,14 +34,15 @@ impl CosmosTrips {
     }
 
     async fn read_trip(&self, id: u32) -> Result<Option<Trip>, ApiError> {
+        let document_id = id.to_string();
         let Some(mut record) = self
             .client
-            .read::<Value>(&self.database, CONTAINER, DATASET_ID, &id.to_string())
+            .read::<Value>(&self.database, CONTAINER, DATASET_ID, &document_id)
             .await?
         else {
             return Ok(None);
         };
-        if record["id"].as_str() != Some(&id.to_string())
+        if record["id"].as_str() != Some(document_id.as_str())
             || record["tripId"] != id
             || record["datasetId"] != DATASET_ID
         {

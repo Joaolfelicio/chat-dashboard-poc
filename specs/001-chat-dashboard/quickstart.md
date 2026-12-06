@@ -198,8 +198,18 @@ also needs at least 90% overall correctness, every critical case passing, a comp
 browser run, and the reviewed cost within budget. Report model time, data fetch,
 and time remaining until the dashboard commits, along with warm-ups and any failures.
 
+The hosted router applies its Entra policy behind Container Apps managed
+authentication. Configure the ingress for the pilot tenant and API audience.
+The platform validates the token and injects `X-MS-CLIENT-PRINCIPAL`. Keep the
+backend accessible only through that ingress. The app checks the owner and smoke
+identity by tenant and object ID. Assign the application role
+`Dashboard.Smoke.Read` to the smoke identity. It can send only
+`QUERY /api/dashboard`. Allow anonymous ingress to `GET /healthz` for the
+minimal readiness check.
+
 After the one-time Azure OIDC bootstrap and a total cost estimate within US$10/month,
-dispatch the pilot deployment from `main`. Bicep provisions the app and the Cosmos DB database
+dispatch the pilot deployment from `main`. Reference the published registry image as
+`repository@sha256:<manifest digest>` in the candidate revision. Bicep provisions the app and the Cosmos DB database
 and containers. The pipeline verifies the versioned trip seed before rollout. Check readiness,
 access as the owner, denial both signed out and as a different signed-in account,
 and authenticated QUERY through the real Azure hostname. Before promotion, repeat the
