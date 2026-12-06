@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod domain;
 pub mod error;
 pub mod eval;
+pub mod pilot_data;
 pub mod router;
 mod routes;
 pub mod storage;

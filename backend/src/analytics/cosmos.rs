@@ -69,35 +69,40 @@ impl AdoptionRepository for CosmosAdoption {
 
     fn report(&self, window: ReportWindow) -> RepositoryFuture<'_, AdoptionReport> {
         Box::pin(async move {
-            window.validate()?;
-            let mut sql = SqlQuery::new(concat!(
-                "SELECT c.interactionId, c.sessionId, c.occurredAt, c.templateId, ",
-                "c.source, c.actionKinds, c.fromSuggestion FROM c WHERE c.pilotId = @pilot"
-            ))
-            .bind("@pilot", &self.pilot_id);
-            if let Some(from) = window.from {
-                sql.filter(
-                    "c.occurredAt >= @from",
-                    "@from",
-                    from.to_utc().to_rfc3339_opts(SecondsFormat::Nanos, true),
-                );
-            }
-            if let Some(to) = window.to {
-                sql.filter(
-                    "c.occurredAt < @to",
-                    "@to",
-                    to.to_utc().to_rfc3339_opts(SecondsFormat::Nanos, true),
-                );
-            }
-            if let Some(session) = window.session_id {
-                sql.filter("c.sessionId = @session", "@session", session);
-            }
-            let events = self
-                .client
-                .query::<AdoptionEvent>(&self.database, CONTAINER, &self.pilot_id, &sql)
-                .await?;
+            let events = self.events(window).await?;
             Ok(summarize(events.iter()))
         })
+    }
+}
+
+impl CosmosAdoption {
+    pub async fn events(&self, window: ReportWindow) -> Result<Vec<AdoptionEvent>, ApiError> {
+        window.validate()?;
+        let mut sql = SqlQuery::new(concat!(
+            "SELECT c.interactionId, c.sessionId, c.occurredAt, c.templateId, ",
+            "c.source, c.actionKinds, c.fromSuggestion FROM c WHERE c.pilotId = @pilot"
+        ))
+        .bind("@pilot", &self.pilot_id);
+        if let Some(from) = window.from {
+            sql.filter(
+                "c.occurredAt >= @from",
+                "@from",
+                from.to_utc().to_rfc3339_opts(SecondsFormat::Nanos, true),
+            );
+        }
+        if let Some(to) = window.to {
+            sql.filter(
+                "c.occurredAt < @to",
+                "@to",
+                to.to_utc().to_rfc3339_opts(SecondsFormat::Nanos, true),
+            );
+        }
+        if let Some(session) = window.session_id {
+            sql.filter("c.sessionId = @session", "@session", session);
+        }
+        self.client
+            .query(&self.database, CONTAINER, &self.pilot_id, &sql)
+            .await
     }
 }
 
