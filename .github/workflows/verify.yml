@@ -52,6 +52,21 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: Browser workflows, accessible controls, and OpenAPI contracts
         run: npm --prefix e2e run test
+      - name: Build and smoke-test the release image
+        run: |
+          docker build --iidfile /tmp/chat-dashboard-image .
+          image="$(cat /tmp/chat-dashboard-image)"
+          container="$(docker run --detach --publish 127.0.0.1:18083:8080 "$image")"
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          base=http://127.0.0.1:18083
+          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          asset="$(curl --fail --silent --show-error "$base/" | sed -n 's/.*src="\(\/assets\/[^"]*\)".*/\1/p')"
+          test -n "$asset"
+          curl --fail --silent --show-error "$base$asset" >/dev/null
+          curl --fail --silent --show-error --request QUERY "$base/api/dashboard" \
+            --header 'Content-Type: application/json' \
+            --data '{"templateId":"bike-share","filters":{"destinationStation":"union"},"sort":"fixture","page":1}' |
+            jq -e '.metrics.matchingTrips == 161'
       - name: Upload browser test traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v7

@@ -32,7 +32,9 @@ pub fn app_with_provider(
     trips: Arc<dyn TripRepository>,
     assistant: Arc<dyn AssistantProvider>,
 ) -> Router {
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
+    let assets = std::env::var_os("APP_ASSETS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist"));
     Router::new()
         .route("/api/dashboard", any(dashboard))
         .route("/healthz", get(health))
