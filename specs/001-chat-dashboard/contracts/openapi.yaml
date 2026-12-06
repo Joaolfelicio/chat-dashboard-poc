@@ -220,6 +220,7 @@ components:
                 query: {$ref: '#/components/schemas/DashboardQuery'}
                 trendMode: {enum: [line, bar]}
                 selectedTripId: {type: [integer, 'null'], minimum: 1}
+                lastOpenedTripId: {type: [integer, 'null'], minimum: 1}
     ActionKind:
       enum: [set_filters, clear_filters, set_sort, set_page, set_trend_mode, open_trip]
     Action:

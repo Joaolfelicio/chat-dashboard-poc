@@ -288,3 +288,44 @@ async fn natural_sort_paging_and_quoted_search_preserve_exact_intent() {
     assert_eq!(result["outcome"], "clarify");
     assert!(result.get("actions").is_none());
 }
+
+#[tokio::test]
+async fn ordinal_and_directional_phrasing_build_correct_typed_actions() {
+    for (message, expected) in [
+        (
+            "Jump straight to the fourth page.",
+            json!({"kind":"set_page","page":4}),
+        ),
+        (
+            "Order the rides from longest to shortest.",
+            json!({"kind":"set_sort","sort":"duration_desc"}),
+        ),
+        (
+            "Rank trips from shortest to longest.",
+            json!({"kind":"set_sort","sort":"duration_asc"}),
+        ),
+    ] {
+        let (status, response) = interpret(body(message, dashboard(2))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(response["actions"], json!([expected]), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn reopening_requires_structured_trip_context() {
+    let mut view = dashboard(1);
+    view["lastOpenedTripId"] = json!(984);
+    let (_, response) = interpret(body("Reopen that trip.", view)).await;
+    assert_eq!(
+        response["actions"],
+        json!([{"kind":"open_trip","tripId":984}])
+    );
+    let (_, response) = interpret(json!({
+        "message":"Reopen that trip.",
+        "dashboard":dashboard(1),
+        "recentMessages":[{"role":"assistant","text":"Trip #984 is open."}]
+    }))
+    .await;
+    assert_eq!(response["outcome"], "clarify");
+    assert!(response.get("actions").is_none());
+}

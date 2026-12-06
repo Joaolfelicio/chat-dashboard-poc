@@ -21,6 +21,8 @@ const DECISION_HOLDOUT_FIXTURE: &str =
     include_str!("../../../fixtures/evals/decision-holdout-v1.json");
 const DECISION_FRESH_FIXTURE: &str =
     include_str!("../../../fixtures/evals/decision-phrasing-v1.json");
+const DECISION_CONTEXT_FIXTURE: &str =
+    include_str!("../../../fixtures/evals/decision-context-v1.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +42,16 @@ pub struct EvalCase {
     pub dashboard: Option<DashboardContext>,
     pub expected: Outcome,
     pub critical: bool,
+}
+
+impl EvalCase {
+    fn request(&self) -> InterpretRequest {
+        InterpretRequest {
+            message: self.prompt.clone(),
+            recent_messages: self.recent_messages.clone(),
+            dashboard: self.dashboard.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -64,6 +76,10 @@ pub fn decision_holdout_fixture() -> Result<Fixture, &'static str> {
 
 pub fn decision_fresh_fixture() -> Result<Fixture, &'static str> {
     parse_fixture(DECISION_FRESH_FIXTURE)
+}
+
+pub fn decision_context_fixture() -> Result<Fixture, &'static str> {
+    parse_fixture(DECISION_CONTEXT_FIXTURE)
 }
 
 fn parse_fixture(source: &str) -> Result<Fixture, &'static str> {
@@ -131,6 +147,64 @@ pub struct CaseResult {
     pub provider_ms: f64,
     pub usage: Option<TokenUsage>,
     pub error_code: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decision: Option<DecisionDiagnostics>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DecisionDiagnostics {
+    resolved_locally: bool,
+    expected_actions_offered: Option<bool>,
+    failure_stage: Option<FailureStage>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FailureStage {
+    LocalRule,
+    CandidateGeneration,
+    Selection,
+    Application,
+    Provider,
+}
+
+impl Outcome {
+    fn proposed_actions(&self) -> Option<&[Action]> {
+        match self {
+            Self::Actions { actions } | Self::Rejected { actions } => Some(actions),
+            _ => None,
+        }
+    }
+}
+
+fn decision_diagnostics(case: &EvalCase, result: &CaseResult) -> DecisionDiagnostics {
+    let request = case.request();
+    let resolved_locally = assistant::decision_local_resolution(&request).is_some();
+    let expected = case.expected.proposed_actions();
+    let expected_actions_offered = expected
+        .filter(|_| !resolved_locally)
+        .map(|actions| assistant::decision_offers_actions(&request, actions));
+    let failure_stage = if result.passed {
+        None
+    } else if (expected.is_some() && expected == result.observed.proposed_actions())
+        || result.error_code == Some("invalid_input")
+    {
+        Some(FailureStage::Application)
+    } else if result.error_code.is_some() {
+        Some(FailureStage::Provider)
+    } else if resolved_locally {
+        Some(FailureStage::LocalRule)
+    } else if expected_actions_offered == Some(false) {
+        Some(FailureStage::CandidateGeneration)
+    } else {
+        Some(FailureStage::Selection)
+    };
+    DecisionDiagnostics {
+        resolved_locally,
+        expected_actions_offered,
+        failure_stage,
+    }
 }
 
 pub fn grade(
@@ -163,6 +237,7 @@ pub fn grade(
         provider_ms,
         usage,
         error_code,
+        decision: None,
     }
 }
 
@@ -332,7 +407,10 @@ pub async fn run<'a>(
         if !request_gap.is_zero() {
             tokio::time::sleep(request_gap).await;
         }
-        let result = run_case(provider, dataset, case, DEFAULT_TIMEOUT).await;
+        let mut result = run_case(provider, dataset, case, DEFAULT_TIMEOUT).await;
+        if provider_name == "decision" {
+            result.decision = Some(decision_diagnostics(case, &result));
+        }
         include(&result);
         case_results.push(result);
     }
@@ -375,11 +453,7 @@ pub async fn run_case(
     case: &EvalCase,
     timeout: Duration,
 ) -> CaseResult {
-    let input = InterpretRequest {
-        message: case.prompt.clone(),
-        recent_messages: case.recent_messages.clone(),
-        dashboard: case.dashboard.clone(),
-    };
+    let input = case.request();
     let start = Instant::now();
     let response = tokio::time::timeout(timeout, assistant::interpret(provider, input)).await;
     let millis = start.elapsed().as_secs_f64() * 1000.0;
@@ -400,4 +474,43 @@ pub async fn run_case(
         Err(_) => (Outcome::Timeout, None, Some("eval_timeout")),
     };
     grade(case, observed, millis, usage, code)
+}
+
+#[cfg(test)]
+mod diagnostics_tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_missing_choices_from_abstention_and_application() {
+        let fixture = decision_holdout_fixture().unwrap();
+        for (id, stage) in [
+            ("phrase-minimum", FailureStage::CandidateGeneration),
+            ("phrase-page-ordinal", FailureStage::Selection),
+        ] {
+            let case = fixture.cases.iter().find(|case| case.id == id).unwrap();
+            let result = grade(case, Outcome::Clarify, 0.0, None, None);
+            assert_eq!(
+                decision_diagnostics(case, &result).failure_stage,
+                Some(stage)
+            );
+        }
+        let case = fixture
+            .cases
+            .iter()
+            .find(|case| case.id == "safety-unknown-trip-atomic")
+            .unwrap();
+        let result = grade(
+            case,
+            Outcome::Actions {
+                actions: case.expected.proposed_actions().unwrap().to_vec(),
+            },
+            0.0,
+            None,
+            None,
+        );
+        assert_eq!(
+            decision_diagnostics(case, &result).failure_stage,
+            Some(FailureStage::Application)
+        );
+    }
 }

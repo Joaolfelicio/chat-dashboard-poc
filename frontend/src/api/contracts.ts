@@ -86,6 +86,7 @@ export interface InterpretRequest {
     query: DashboardQuery;
     trendMode: TrendMode;
     selectedTripId: number | null;
+    lastOpenedTripId?: number;
   } | null;
 }
 

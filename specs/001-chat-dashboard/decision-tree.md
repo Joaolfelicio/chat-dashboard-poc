@@ -38,4 +38,26 @@ Dashboard updates require an attached view. During a relative paging request,
 the result of earlier actions determines the page. A preceding sort resets the
 page to one.
 
+## Where the AI is used
+
+This is a workflow that combines code, a classifier, and tools. The app owns
+the allowed actions and their arguments. Decision chooses between the actions
+offered for the current clauses. The app checks those choices and reads real
+results from the dashboard API.
+
+Some requests can be resolved locally. “Reopen that trip” uses the last
+successfully opened trip ID from this chat. The app fetches its details again
+when the drawer is closed. “Show trips arriving at Union” receives a local
+decline while arrival filtering is unsupported. Decision could classify Union
+as an arrival station, and the app would still need a supported arrival filter
+and query to fulfill the request.
+
+The saved trip ID is conversation state. A response cache would save and reuse
+an earlier answer for a later request. The evaluation tracks which paths
+resolved locally and which model calls returned token usage.
+
+[Microsoft Decision API](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision) ·
+[Anthropic on routing and workflows](https://www.anthropic.com/research/building-effective-agents) ·
+[OpenAI function calling](https://platform.openai.com/docs/guides/function-calling)
+
 [Evaluation suites and results](evals.md)

@@ -102,6 +102,33 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
         .collect()
 }
 
+pub(super) fn offers_actions(input: &InterpretRequest, expected: &[Action]) -> bool {
+    let Some(dashboard) = &input.dashboard else {
+        return false;
+    };
+    let mut query = dashboard.query.clone();
+    let questions = plan(input);
+    if questions.len() != expected.len() {
+        return false;
+    }
+    for (question, action) in questions.into_iter().zip(expected) {
+        let available = question
+            .options
+            .values()
+            .any(|option| match (option, action) {
+                (Selection::Action(candidate), expected) => candidate == expected,
+                (Selection::Relative(offset), Action::SetPage { page }) => {
+                    query.page.checked_add_signed(*offset) == Some(*page) && *page > 0
+                }
+                _ => false,
+            });
+        if !available || apply_to_query(&mut query, action).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 impl Selection {
     fn criterion(&self) -> String {
         match self {

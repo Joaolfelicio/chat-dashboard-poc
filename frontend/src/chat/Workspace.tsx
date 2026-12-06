@@ -163,7 +163,12 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     updateChat(origin, (item) => item.dashboard ? {
       ...item,
       dashboardRevision: item.dashboardRevision + 1,
-      dashboard: { ...item.dashboard, selectedTripId: null, tripDetail: undefined },
+      dashboard: {
+        ...item.dashboard,
+        lastOpenedTripId: item.dashboard.tripDetail?.trip.id ?? item.dashboard.lastOpenedTripId,
+        selectedTripId: null,
+        tripDetail: undefined,
+      },
     } : item);
     requestAnimationFrame(() => {
       if (latestActive.current !== origin) return;
