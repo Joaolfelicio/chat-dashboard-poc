@@ -1,0 +1,77 @@
+# Azure pilot verification
+
+The first pilot was staged in Central US on December 6, 2026, using the
+approved EUR-billed subscription. The monthly Azure budget alert is €10.
+Azure subscription Cost Analysis showed €0.0303 in month-to-date evaluation
+charges before provisioning. The Central US environment quota was five, with
+zero in use. The projected Decision-only pilot and evaluation month was
+US$5.18 at public retail rates. The actual Cosmos account received free tier
+and Azure reported local authentication disabled.
+[Cost estimate and review procedure](pilot-cost.md)
+
+## Staging and smoke checks
+
+| Check | Observed result |
+| --- | --- |
+| Deployment authorization | Main-only GitHub workflow signed in through the dedicated deploy identity using OIDC. |
+| Image and first release routing | Stage artifact pins the ACR image by digest. The default hostname routed 100% to the readiness-only hold revision. The pilot revision was available at its separate label URL with zero default traffic. |
+| Seed | Cosmos stored and re-read all 996 expected documents for `bike-share-v1`. The first run created 996 documents. |
+| Candidate readiness and anonymous access | Candidate GET `/healthz` returned HTTP 200 with only `{"status":"ready"}`. The signed-out dashboard root returned 401. Explicit `/.auth/login/aad?post_login_redirect_uri=%2F` redirected to Entra. |
+| Read-only smoke role | The federated smoke identity successfully queried the default, Union arrival, and Market-to-Union dashboards. The same job verified that the identity could not load the workspace or use trip details, the assistant, adoption recording, reporting, or a different dashboard HTTP method. |
+| Cosmos roles | Runtime trip reads and adoption creates use distinct container scopes. The deploy identity can seed only trips. The owner token successfully queried the initially empty adoption report through the reporting command. |
+
+[First Azure staging and smoke run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47672742681)
+
+## Pre-promotion rejection
+
+A separate release run used invalid timing evidence. The release failed during
+stage evidence validation, before Azure deployment login or a traffic change.
+The default hostname continued to serve the hold revision's readiness path
+with HTTP 200.
+[Pre-promotion rejection run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47673832079)
+
+## Owner checks and ingress issue
+
+The owner signed in to the staged workspace. The candidate committed one cold,
+two warm-up, and all 20 warm action samples with Decision and hosted Cosmos DB.
+Cold Send-to-commit was 786 ms. Warm p50 was 169 ms and p95 was 248 ms, below the
+2.5-second target and 4-second release ceiling. Warm p95 model time was 78 ms,
+data fetch was 52 ms, and rendering was 7 ms. The cold sample was the first
+measured prompt in a fresh browser context.
+
+Chromium responses over HTTP/2 matched the local fixture across 11 dashboard
+queries, covering both station roles, ranges, text, duration, day and bike
+filters, the three sorts, pagination, empty results, and invalid pages. Trip
+715's point-read details matched the fixture. Twenty sequential dashboard
+reads had a warm p95 of 425 ms, above the 300 ms planning target on the
+owner workstation's connection.
+
+| Probe | Negotiated protocol | Result |
+| --- | --- | --- |
+| Owner dashboard QUERY in Chromium | HTTP/2 | 200, 996 trips |
+| Owner dashboard QUERY in Chromium with HTTP/2 and QUIC disabled | HTTP/1.1 | 400 |
+| Signed-out dashboard QUERY from curl | HTTP/1.1 | 400 |
+| Signed-out dashboard GET and POST from curl | HTTP/1.1 | 401 |
+| Signed-out dashboard QUERY from curl | HTTP/2 | 401 |
+
+The HTTP/1.1 rejection occurs even without the owner session and returns plain
+`Bad Request`. The pilot contract requires literal QUERY on both protocols.
+The app remains on the hold revision at the default hostname. The workflow now
+requires successful smoke evidence for both protocols before promotion.
+Azure documents upstream transport selection. The Envoy 1.40 release notes
+document adding QUERY to its HTTP/1 method parser. We did not verify the
+managed ingress's Envoy version.
+[Azure Container Apps networking](https://learn.microsoft.com/azure/container-apps/networking) ·
+[Envoy HTTP/1 QUERY change](https://www.envoyproxy.io/docs/envoy/latest/version_history/v1.40/v1.40.0.html)
+
+## Persisted adoption
+
+The owner submitted one synthetic UI event and one synthetic chat event to the
+hosted adoption endpoint. Initial submissions and identical replays returned
+204. Both conflicting reuses returned 409. The owner Cosmos report returned
+two persisted events across two active sessions in the isolated time window,
+with chat interaction share and chat session share both 50%, and one chat event
+attributed to a suggestion.
+
+Live promotion, post-promotion rollback, redeploy persistence, and automatic
+staging remain pending the ingress release gate.
