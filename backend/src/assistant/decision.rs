@@ -53,8 +53,8 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
                     }
                 } else if let Ok(action) = parse_clause(clause, 1) {
                     match action {
-                        Action::OpenLongestTrip => {
-                            options.insert("open_longest_trip", Selection::Action(action));
+                        Action::LookupTrip { .. } => {
+                            options.insert("lookup_trip", Selection::Action(action));
                         }
                         Action::SetSort { .. } => {
                             options.insert(
@@ -167,7 +167,9 @@ impl Selection {
                 };
                 format!("{intent} Use this operation only if every value in the patch was requested: {}", serde_json::to_string(action).expect("serialize operation"))
             }
-            Self::Action(Action::OpenLongestTrip) => "Open the details for the single trip with the longest duration across the active filters. Use when asked to open or inspect that trip.".into(),
+            Self::Action(action @ Action::LookupTrip { .. }) => {
+                format!("Use only when the user wants to inspect a single trip with the specified criteria or the longest duration. Use the exact lookup: {}", serde_json::to_string(action).expect("serialize operation"))
+            }
             Self::Action(action) => format!("Apply this exact supported operation if expressly requested: {}", serde_json::to_string(action).expect("serialize operation")),
             Self::Relative(1) => "Open the next page relative to the view after earlier requested changes.".into(),
             Self::Relative(_) => "Open the previous page relative to the view after earlier requested changes.".into(),

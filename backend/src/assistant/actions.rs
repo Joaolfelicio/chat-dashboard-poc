@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    domain::{DashboardQuery, FilterPatch, Sort, TrendMode},
+    domain::{DashboardQuery, FilterPatch, Sort, StationFilter, StationId, TrendMode},
     error::ApiError,
 };
 
@@ -14,6 +14,22 @@ pub enum ActionKind {
     SetPage,
     SetTrendMode,
     OpenTrip,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TripSelection {
+    Unique,
+    Longest,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TripLookup {
+    pub selection: TripSelection,
+    pub station: Option<StationFilter>,
+    pub destination_station: Option<StationId>,
+    pub duration_minutes: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -32,7 +48,9 @@ pub enum Action {
     SetTrendMode {
         mode: TrendMode,
     },
-    OpenLongestTrip,
+    LookupTrip {
+        lookup: TripLookup,
+    },
     OpenTrip {
         #[serde(rename = "tripId")]
         trip_id: u32,
@@ -69,7 +87,17 @@ pub fn apply_to_query(query: &mut DashboardQuery, action: &Action) -> Result<(),
         Action::OpenTrip { trip_id: 0 } => {
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
-        Action::SetTrendMode { .. } | Action::OpenTrip { .. } | Action::OpenLongestTrip => {}
+        Action::LookupTrip { lookup }
+            if lookup.selection == TripSelection::Unique
+                && lookup.station.is_none()
+                && lookup.destination_station.is_none()
+                && lookup.duration_minutes.is_none() =>
+        {
+            return Err(ApiError::invalid(
+                "Provide a station or duration to find a trip.",
+            ));
+        }
+        Action::SetTrendMode { .. } | Action::OpenTrip { .. } | Action::LookupTrip { .. } => {}
     }
     Ok(())
 }

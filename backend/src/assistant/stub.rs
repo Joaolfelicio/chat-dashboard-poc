@@ -10,7 +10,7 @@ use crate::domain::{
 use super::{
     AssistantProvider, AssistantSource, DashboardContext, InterpretRequest, ProviderFuture,
     ProviderOutput,
-    actions::{Action, Interpretation, apply_to_query},
+    actions::{Action, Interpretation, TripLookup, TripSelection, apply_to_query},
 };
 
 fn pattern(source: &str) -> Regex {
@@ -27,16 +27,45 @@ static TRIP: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?(?:trip\s*)?#\s*(\d+)\b|\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?trip\s+(\d+)\b",
     )
 });
-static OPEN_LONGEST_TRIP: LazyLock<Regex> = LazyLock::new(|| {
+static OPEN_TRIP_LOOKUP: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
         r"(?ix)^(?:(?:can|could|would)\s+you\s+|please\s+)?
-        (?:open|inspect|pull\s+up|(?:can|could|may)\s+I\s+see|show\s+(?:me\s+)?(?:the\s+)?details\s+(?:for|of))
-        \s+(?:the\s+)?
-        (?:longest\s+(?:trip|ride)(?:\s+by\s+duration)?
-           |(?:trip|ride)\s+(?:with\s+(?:the\s+)?longest\s+duration
-              |that\s+took\s+(?:the\s+)?(?:longest|most\s+time)))
-        (?:\s+(?:in|from|among)\s+(?:this\s+view|these\s+results|the\s+current\s+(?:view|results)))?
-        (?:,?\s+please)?$",
+        (?:open|inspect|pull\s+up|(?:can|could|may)\s+I\s+see
+           |show\s+(?:me\s+)?(?:the\s+)?details\s+(?:for|of)
+           |i['’]m\s+looking\s+for)\s+(?P<description>.*\b(?:trip|ride)\b.*)$",
+    )
+});
+static LONGEST_TRIP: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:longest|took\s+(?:the\s+)?most\s+time)\b"));
+static EXACT_TRIP_DURATION: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?: (?P<hours>\d+)[\s-]*(?:hours?|hrs?|h)\b
+             (?:\s*(?:and\s+)?(?P<remainder>\d+)[\s-]*(?:minutes?|mins?|m)\b)?
+           | (?P<minutes>\d+)[\s-]*(?:minutes?|mins?|m)\b )",
+    )
+});
+static NONEXACT_DURATION: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?:about|around|roughly|approximately|between|under|over|less\s+than
+        |more\s+than|at\s+(?:most|least)|up\s+to|or|not|except|without)\b
+        |\b\d+(?:[.,]\d+|\s*[-–—]\s*\d+)\b",
+    )
+});
+static MAX_DURATION: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?:under|less\s+than|at\s+most|up\s+to)\s+\d+\s*(?:minutes?|mins?|hours?|hrs?)\b",
+    )
+});
+static LOOKUP_ROUTE: LazyLock<Regex> = LazyLock::new(|| {
+    let stations = station_pattern();
+    pattern(&format!(
+        r"(?i)\b(?:from\s+(?:the\s+)?)?({stations})\s+to\s+({stations})\b"
+    ))
+});
+static UNBOUND_LOOKUP: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)\b(?:from|depart(?:s|ed|ing)?|left|start(?:s|ed|ing)?\s+(?:at|from)
+        |last|next|yesterday|today|shortest|fastest|distance|e-bike|electric\s+bike|classic|minutes?|mins?|hours?|hrs?|seconds?|secs?)\b",
     )
 });
 static PAGE: LazyLock<Regex> =
@@ -303,6 +332,15 @@ pub(super) fn resolve_locally(
     }
     for clause in clauses(message) {
         let instructions = QUOTED_SEARCH.replace_all(clause, " ");
+        if OPEN_TRIP_LOOKUP.is_match(&instructions) {
+            if let Err(feedback) = parse_clause(clause, dashboard.query.page) {
+                return Some(feedback);
+            }
+        } else if any_filter_criterion(&instructions, |text| MAX_DURATION.is_match(text)) {
+            return Some(clarify(
+                "The dashboard supports a minimum duration. To open a specific trip, provide its exact duration or trip number.",
+            ));
+        }
         if any_filter_criterion(&instructions, |text| NAMED_DAY.is_match(text)) {
             if READ_ONLY_COUNT.is_match(clause) {
                 return Some(unsupported(
@@ -339,6 +377,7 @@ pub(super) fn resolve_locally(
         }
         match parse_clause(clause, dashboard.query.page) {
             Ok(Action::SetFilters { patch }) if patch.destination_station.is_some() => {}
+            Ok(Action::LookupTrip { lookup }) if lookup.destination_station.is_some() => {}
             Err(feedback) => return Some(feedback),
             _ => {
                 return Some(clarify(
@@ -401,9 +440,6 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
     {
         return Ok(Action::ClearFilters);
     }
-    if OPEN_LONGEST_TRIP.is_match(&lower) {
-        return Ok(Action::OpenLongestTrip);
-    }
     if let Some(found) = TRIP.captures(&instructions) {
         let id = found
             .get(1)
@@ -416,6 +452,9 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
             .filter(|id| *id > 0)
             .map(|trip_id| Action::OpenTrip { trip_id })
             .ok_or_else(|| clarify("Which trip number should I open?"));
+    }
+    if let Some(found) = OPEN_TRIP_LOOKUP.captures(&lower) {
+        return trip_lookup(&found["description"]);
     }
     if lower.contains("trip") && (lower.starts_with("open") || lower.contains("details")) {
         return Err(clarify("Which trip number should I open?"));
@@ -517,6 +556,98 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
     Err(unsupported(
         "I can filter bike-share trips, sort by duration, change pages or the trend chart, and open trip details.",
     ))
+}
+
+fn trip_lookup(description: &str) -> Result<Action, Interpretation> {
+    let ambiguous = || {
+        clarify(
+            "Enter the departure or arrival station, an exact duration in minutes, or the trip number.",
+        )
+    };
+    if NONEXACT_DURATION.is_match(description) {
+        return Err(ambiguous());
+    }
+
+    // Give station-pair shorthand the same roles as "from X to Y".
+    let description = LOOKUP_ROUTE.replace(description, "from $1 to $2");
+    let (station, destination_station) = if ARRIVAL_FILTER.is_match(&description) {
+        let (station, destination) = directional_stations(&description)?;
+        (station, Some(destination))
+    } else {
+        let station = DEPARTURE_STATION.captures(&description);
+        if STATION_MENTION.find_iter(&description).count() > usize::from(station.is_some()) {
+            return Err(ambiguous());
+        }
+        (
+            station.and_then(|found| station_value(&found["station"])),
+            None,
+        )
+    };
+
+    let mut durations = EXACT_TRIP_DURATION.captures_iter(&description);
+    let duration = durations.next();
+    if durations.next().is_some() {
+        return Err(ambiguous());
+    }
+    let duration_minutes = duration
+        .as_ref()
+        .map(|found| {
+            let number = |value: Option<regex::Match<'_>>| {
+                value
+                    .map_or(Ok(0), |part| part.as_str().parse::<u32>())
+                    .map_err(|_| ambiguous())
+            };
+            let hours = number(found.name("hours"))?;
+            let minutes = number(found.name("minutes").or_else(|| found.name("remainder")))?;
+            hours
+                .checked_mul(60)
+                .and_then(|hours| hours.checked_add(minutes))
+                .ok_or_else(ambiguous)
+        })
+        .transpose()?;
+
+    // Refuse unhandled date, bike, or duration qualifiers before opening a record.
+    let mut remainder = description.to_string();
+    if let Some(found) = duration.and_then(|hit| hit.get(0)) {
+        remainder.replace_range(found.range(), " ");
+    }
+    let remainder = DEPARTURE_STATION.replace_all(&remainder, " ");
+    let remainder = ARRIVAL_STATION.replace_all(&remainder, " ");
+    if UNBOUND_LOOKUP.is_match(&remainder)
+        || ISO.is_match(&remainder)
+        || MONTH.is_match(&remainder)
+        || NAMED_DAY.is_match(&remainder)
+    {
+        return Err(ambiguous());
+    }
+    let selection = if LONGEST_TRIP.is_match(&description) {
+        TripSelection::Longest
+    } else {
+        TripSelection::Unique
+    };
+    if selection == TripSelection::Unique
+        && duration_minutes.is_none()
+        && ((station.is_none() && destination_station.is_none())
+            || description.split_whitespace().any(|word| word == "took"))
+    {
+        return Err(ambiguous());
+    }
+    Ok(Action::LookupTrip {
+        lookup: TripLookup {
+            selection,
+            station,
+            destination_station,
+            duration_minutes,
+        },
+    })
+}
+
+fn station_value(name: &str) -> Option<StationFilter> {
+    let normalized = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    STATION_FILTERS
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(&normalized))
+        .map(|(_, value)| *value)
 }
 
 fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
@@ -655,19 +786,12 @@ fn directional_stations(
     ] {
         for captures in pattern.captures_iter(criteria) {
             let name = captures.name("station").expect("matched station");
-            let normalized = name
-                .as_str()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            let (_, value) = STATION_FILTERS
-                .iter()
-                .find(|(key, _)| key.eq_ignore_ascii_case(&normalized))
-                .expect("station pattern uses the station catalog");
-            if station.is_some_and(|current| current != *value) {
+            let value =
+                station_value(name.as_str()).expect("station pattern uses the station catalog");
+            if station.is_some_and(|current| current != value) {
                 return Err(ambiguous());
             }
-            *station = Some(*value);
+            *station = Some(value);
             bound.push(name.range());
         }
     }

@@ -91,3 +91,25 @@ test('opens the longest matching trip without moving or sorting the dashboard', 
   await expect(page.getByLabel('Duration sort')).toHaveValue('fixture');
   await expect(page.getByText('Page 3 of 3')).toBeVisible();
 });
+
+test('looks up a trip by route and duration without applying those filters to the view', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show trips from Union');
+  await expect(page.getByText('Updated filters. 156 matching trips.')).toBeVisible();
+  await send(page, 'Go to page 2');
+  await expect(page.getByText('Opened page 2.')).toBeVisible();
+
+  await send(page, 'Open the trip from Market to Union that took 19 minutes.');
+  const detail = page.getByRole('complementary', { name: 'Trip #729' });
+  await expect(detail.getByRole('heading')).toBeFocused();
+  await expect(detail).toContainText('19 min');
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByRole('button', { name: 'Remove From Union filter' })).toBeVisible();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('156');
+  await expect(page.getByText('Page 2 of 20')).toBeVisible();
+
+  await send(page, 'Open the trip from Market to Union that took 7 minutes.');
+  await expect(page.getByText(/Multiple trips match/)).toBeVisible();
+  await expect(page.getByRole('complementary', { name: /Trip #/ })).toHaveCount(0);
+});

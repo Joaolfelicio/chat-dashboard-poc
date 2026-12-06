@@ -76,3 +76,31 @@ and the original filters, sort, and page remained in place. With an empty
 view, the API explains that no trips match. The contract test also verifies
 that ranking uses any filters changed earlier in the same request and
 selects the lowest trip ID when durations tie.
+
+## Trip lookup by attributes
+
+The owner clarified that longest duration was one example of identifying a
+trip. The same lookup now uses explicit departure, arrival, and exact
+duration criteria. An explicit criterion applies only to the lookup. Other
+filters are inherited from the active view. Rust searches the full result
+set and returns the existing open-trip action only for a unique match.
+A tie for longest now asks which trip to open.
+
+Five messages came from the independent tester and were run verbatim. The
+three additional cases verified a unique exact match, a tie, and the
+reversed route.
+
+| Prompt | Observed result |
+| --- | --- |
+| Can you open the Market to Union ride that took 18 minutes? | No exact match. |
+| Pull up the longest ride that ended at Union. | Opened #984, a 70-minute ride. |
+| I’m looking for that short ride from Union to Market, around five minutes. | Asked for an exact duration. Approximate duration lookup is unsupported. |
+| Open that Market trip. | Asked for the departure, arrival, duration, or trip number. |
+| Show me the Market to Union rides under 20 minutes. | Preserved the view and explained the duration filter supports a minimum. A maximum-duration dashboard filter is still a gap. |
+| Open the trip from Market to Union that took 19 minutes. | Opened #729. |
+| Open the trip from Market to Union that took 7 minutes. | Asked which trip to open and included #101 and #239 as examples. |
+| Open the trip from Union to Market that took 18 minutes. | Opened #238. |
+
+The browser regression opens #729 from a dashboard showing Union departures
+on page two. Closing the drawer shows the same 156 Union departures on
+page two. The ambiguous seven-minute lookup leaves the drawer closed.
