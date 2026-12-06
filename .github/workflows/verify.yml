@@ -56,6 +56,10 @@ jobs:
         run: |
           az bicep install --version v0.49.2
           BICEP_BIN="$HOME/.azure/bin/bicep" infra/check-templates.sh
+      - name: Test release gates and routing without Azure
+        run: |
+          for script in infra/*.sh; do bash -n "$script"; done
+          python3 infra/test-release.py
       - name: Build and smoke-test the release image
         run: |
           docker build --iidfile /tmp/chat-dashboard-image .
@@ -71,6 +75,11 @@ jobs:
             --header 'Content-Type: application/json' \
             --data '{"templateId":"bike-share","filters":{"destinationStation":"union"},"sort":"fixture","page":1}' |
             jq -e '.metrics.matchingTrips == 161'
+          docker rm -f "$container" >/dev/null
+          container="$(docker run --detach --env APP_MODE=hold --publish 127.0.0.1:18083:8080 "$image")"
+          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/")" = 404
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request QUERY "$base/api/dashboard")" = 404
       - name: Upload browser test traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v7

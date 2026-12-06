@@ -24,8 +24,10 @@ config = app["configuration"]
 assert config["activeRevisionsMode"] == "Multiple"
 assert config["ingress"]["transport"] == "auto"
 assert not config["ingress"]["allowInsecure"]
-assert not config["ingress"]["traffic"][0].get("latestRevision")
-assert config["ingress"]["traffic"][0]["revisionName"] == "[parameters('primaryRevision')]"
+traffic = config["ingress"]["traffic"]
+assert "equals(parameters('mode'), 'hold')" in traffic
+assert "createObject('revisionName', parameters('primaryRevision'), 'weight', 100)" in traffic
+
 assert [entry["lifecycle"] for entry in config["identitySettings"]] == ["Main", "None"]
 assert app["template"]["scale"] == {"minReplicas": 0, "maxReplicas": 1}
 

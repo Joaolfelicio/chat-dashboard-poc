@@ -3,7 +3,7 @@ use std::{env, sync::Arc};
 use super::{
     AssistantProvider, Stub, decision::Decision, foundry::FoundryClient, structured::Structured,
 };
-use crate::eval::TokenRates;
+use crate::{cosmos::ManagedIdentity, eval::TokenRates};
 
 pub struct ProviderConfig {
     pub name: String,
@@ -13,6 +13,17 @@ pub struct ProviderConfig {
 }
 
 impl ProviderConfig {
+    pub fn hosted_decision(
+        identity: Arc<ManagedIdentity>,
+    ) -> Result<Arc<dyn AssistantProvider>, String> {
+        let client = FoundryClient::hosted(
+            &value("FOUNDRY_ENDPOINT")?,
+            value("FOUNDRY_DEPLOYMENT")?,
+            identity,
+        )?;
+        Ok(Arc::new(Decision(client)))
+    }
+
     pub fn from_environment() -> Result<Self, String> {
         let name = env::var("ASSISTANT_PROVIDER").unwrap_or_else(|_| "stub".into());
         if name == "stub" {

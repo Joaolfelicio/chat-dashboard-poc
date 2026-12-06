@@ -32,6 +32,7 @@ enum Credential {
 }
 
 pub struct ManagedIdentity {
+    client: Client,
     endpoint: Url,
     header: header::HeaderValue,
     client_id: Uuid,
@@ -59,7 +60,13 @@ impl ManagedIdentity {
         let mut header = header::HeaderValue::from_str(header)
             .map_err(|_| "Invalid Container Apps managed identity header")?;
         header.set_sensitive(true);
+        let client = Client::builder()
+            .timeout(Duration::from_secs(3))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| "Could not initialize the managed identity client")?;
         Ok(Self {
+            client,
             endpoint,
             header,
             client_id,
@@ -67,14 +74,11 @@ impl ManagedIdentity {
         })
     }
 
-    pub(crate) async fn access_token(
-        &self,
-        client: &Client,
-        resource: &'static str,
-    ) -> Result<String, ApiError> {
+    pub(crate) async fn access_token(&self, resource: &'static str) -> Result<String, ApiError> {
         let mut cached = self.cached.lock().await;
         if cached.get(resource).is_none_or(|token| !token.usable()) {
-            let token = client
+            let token = self
+                .client
                 .get(self.endpoint.clone())
                 .header("x-identity-header", self.header.clone())
                 .query(&[
@@ -169,11 +173,15 @@ struct Page<T> {
 }
 
 impl CosmosClient {
-    pub fn new(endpoint: Url, identity: ManagedIdentity) -> Result<Self, &'static str> {
+    pub fn new(
+        endpoint: Url,
+        identity: impl Into<Arc<ManagedIdentity>>,
+    ) -> Result<Self, &'static str> {
+        let identity = identity.into();
         // Both endpoints must be local when using the HTTP wire-contract test server.
         let local =
             endpoint.scheme() == "http" && loopback(&endpoint) && loopback(&identity.endpoint);
-        Self::with_credential(endpoint, Credential::Managed(Arc::new(identity)), local)
+        Self::with_credential(endpoint, Credential::Managed(identity), local)
     }
 
     /// Use a short-lived Entra token from the CLI session for one operator command.
@@ -238,7 +246,7 @@ impl CosmosClient {
         }
         let authorization = match &self.credential {
             Credential::Managed(identity) => {
-                authorization(&identity.access_token(&self.client, COSMOS_RESOURCE).await?)?
+                authorization(&identity.access_token(COSMOS_RESOURCE).await?)?
             }
             Credential::Cli(header) => header.clone(),
         };

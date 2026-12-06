@@ -1,0 +1,186 @@
+"""Exercise release routing with a temporary CLI shim and no Azure credentials."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = "pilot"
+CANDIDATE = f"{APP}--r2-1"
+PREVIOUS = f"{APP}--hold-r2-1"
+HOST = f"https://{APP}---r2-1.example.centralus.azurecontainerapps.io"
+IMAGE = f"registry.azurecr.io/chat-dashboard@sha256:{'a' * 64}"
+
+AZ = """#!/usr/bin/env python3
+import json, os, pathlib, sys
+state = pathlib.Path(os.environ['MOCK_AZ_STATE'])
+trace = pathlib.Path(os.environ['MOCK_AZ_TRACE'])
+current = state.read_text()
+name = os.environ['MOCK_AZ_CANDIDATE']
+args = sys.argv[1:]
+if args[:2] == ['rest', '--method']:
+    print(json.dumps({'currentValue': 0, 'limit': int(os.environ.get('MOCK_AZ_QUOTA', '1'))}))
+elif args[:3] == ['containerapp', 'env', 'list'] or args[:2] == ['containerapp', 'list']:
+    print('[]')
+elif args[:2] == ['acr', 'login']:
+    pass
+elif args[:2] == ['account', 'get-access-token']:
+    print('mock-token')
+elif args[:3] == ['deployment', 'group', 'create']:
+    template = args[args.index('--template-file') + 1]
+    if template == 'infra/main.bicep':
+        outputs = {key: {'value': value} for key, value in {
+            'registryName': 'registry', 'registryServer': 'registry.azurecr.io',
+            'environmentId': 'env', 'cosmosEndpoint': 'https://example.documents.azure.com/',
+            'cosmosDatabase': 'dashboard', 'runtimeIdentityId': 'runtime',
+            'runtimeClientId': 'runtime-client', 'pullIdentityId': 'pull',
+        }.items()}
+        print(json.dumps(outputs))
+        event = 'foundation'
+    elif template == 'infra/app.bicep':
+        assert 'image=' + os.environ['MOCK_AZ_IMAGE'] in args
+        if 'mode=hold' in args:
+            state.write_text(os.environ['MOCK_AZ_HOLD'])
+            event = 'hold'
+        else:
+            assert 'primaryRevision=' + current in args
+            assert 'mode=pilot' in args
+            event = 'candidate'
+    else:
+        raise SystemExit('Unexpected ARM template')
+    with trace.open('a') as changes:
+        print(event, file=changes)
+elif args[:4] == ['containerapp', 'revision', 'label', 'add']:
+    assert '--revision' in args and name in args
+    with trace.open('a') as changes:
+        print('candidate-label', file=changes)
+elif args[:2] == ['containerapp', 'show']:
+    print(json.dumps({'properties': {'configuration': {'ingress': {'fqdn': 'pilot.example.centralus.azurecontainerapps.io', 'traffic': [
+        {'revisionName': current, 'weight': 100}, {'revisionName': name, 'label': 'r2-1'}
+    ]}}}}))
+elif args[:3] == ['containerapp', 'revision', 'show']:
+    print(json.dumps({'properties': {'active': True, 'provisioningState': 'Provisioned',
+        'template': {'containers': [{'name': 'dashboard', 'image': os.environ['MOCK_AZ_IMAGE']}]}}}))
+elif args[:4] == ['containerapp', 'ingress', 'traffic', 'set']:
+    updated = args[args.index('--revision-weight') + 1].split('=')[0]
+    state.write_text(updated)
+    with trace.open('a') as changes:
+        print(updated, file=changes)
+else:
+    raise SystemExit('Unexpected Azure call: ' + ' '.join(args))
+"""
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        path = Path(self.temp.name)
+        self.state, self.trace = path / "state", path / "trace"
+        self.state.write_text(PREVIOUS)
+        self.trace.touch()
+        fake = path / "az"
+        fake.write_text(AZ)
+        fake.chmod(0o755)
+        self.manifest = path / "release.json"
+        self.manifest.write_text(json.dumps({
+            "app": APP, "group": "rg", "revision": CANDIDATE, "previous": PREVIOUS,
+            "label": "r2-1", "runId": "2", "candidateUrl": HOST, "image": IMAGE,
+            "seed": {"verified": 996},
+        }))
+        self.timing = path / "timing.json"
+        self.environment = os.environ | {
+            "PATH": f"{path}{os.pathsep}{os.environ['PATH']}",
+            "PILOT_PREFIX": APP, "PILOT_RESOURCE_GROUP": "rg",
+            "MOCK_AZ_STATE": str(self.state), "MOCK_AZ_TRACE": str(self.trace),
+            "MOCK_AZ_IMAGE": IMAGE, "MOCK_AZ_CANDIDATE": CANDIDATE, "MOCK_AZ_HOLD": PREVIOUS,
+            "PILOT_SUBSCRIPTION_ID": "subscription", "PILOT_TENANT_ID": "tenant",
+            "PILOT_OWNER_OBJECT_ID": "owner", "PILOT_SMOKE_OBJECT_ID": "smoke",
+            "PILOT_AUTH_CLIENT_ID": "auth", "PILOT_FOUNDRY_ENDPOINT": "https://example.services.ai.azure.com/",
+            "PILOT_FOUNDRY_DEPLOYMENT": "decision", "PILOT_MONTHLY_USD": "5.18",
+            "PILOT_REPOSITORY_SUBJECT": "owner@1/repo@2",
+            "GITHUB_RUN_ID": "2", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "a" * 40,
+            "PILOT_DATA_BIN": str(path / "pilot-data"),
+            "GITHUB_OUTPUT": str(path / "outputs"),
+        }
+
+        files = {
+            "cargo": "#!/usr/bin/env bash\nexit 0\n",
+            "docker": """#!/usr/bin/env python3
+import json, os, pathlib, sys
+args = sys.argv[1:]
+path = pathlib.Path(args[args.index('--metadata-file') + 1])
+path.write_text(json.dumps({'containerimage.digest': os.environ['MOCK_AZ_IMAGE'].split('@')[1]}))
+""",
+            "pilot-data": """#!/usr/bin/env bash
+set -eu
+[[ "$1" == seed && "$PILOT_COSMOS_TOKEN" == mock-token ]]
+printf 'seed\n' >> "$MOCK_AZ_TRACE"
+printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
+""",
+        }
+        for name, source in files.items():
+            tool = path / name
+            tool.write_text(source)
+            tool.chmod(0o755)
+
+    def report(self, *, url=HOST, timing=1800):
+        measurements = {
+            "sendToCommitMs": timing, "modelMs": 120, "dataFetchMs": 30, "renderingMs": 2,
+        }
+        cases = [{"caseId": case, "timings": measurements}
+                 for case in ("filter", "sort-page", "chart", "trip")]
+        self.timing.write_text(json.dumps({
+            "targetUrl": url, "provider": "decision", "pilotRelease": {"stageRunId": "2", "revision": CANDIDATE},
+            "timingGate": True, "network": "test", "browser": "test", "requestGapMs": 5000,
+            "cold": cases[0], "warmups": cases[:2], "warm": cases * 5,
+            "summary": {"sendToCommitMs": {"p95": timing}},
+        }))
+
+    def run_release(self, *args):
+        return subprocess.run(
+            [str(ROOT / "infra/release.sh"), *map(str, args)],
+            cwd=ROOT, env=self.environment, text=True, capture_output=True, check=False,
+        )
+
+    def test_stage_verifies_seed_before_candidate_and_leaves_hold_primary(self):
+        result = self.run_release("stage", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.trace.read_text().splitlines(), ["foundation", "seed", "hold", "candidate", "candidate-label"])
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+        release = json.loads(self.manifest.read_text())
+        self.assertEqual(release["candidateUrl"], HOST)
+        self.assertEqual(release["image"], IMAGE)
+        self.assertEqual(release["previous"], PREVIOUS)
+        self.assertEqual(release["seed"]["verified"], 996)
+
+    def test_stage_with_zero_quota_never_provisions(self):
+        self.environment["MOCK_AZ_QUOTA"] = "0"
+        self.assertNotEqual(self.run_release("stage", self.manifest).returncode, 0)
+        self.assertEqual(self.trace.read_text(), "")
+
+    def test_promotion_then_rollback_preserves_original_route(self):
+        self.report()
+        result = self.run_release("promote", self.manifest, self.timing)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state.read_text(), CANDIDATE)
+        result = self.run_release("rollback", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+        self.assertEqual(self.trace.read_text().splitlines(), [CANDIDATE, PREVIOUS])
+
+    def test_rejects_foreign_slow_or_superseded_evidence_before_moving_traffic(self):
+        for inputs in ({"url": "https://incorrect.azurecontainerapps.io"}, {"timing": 4001}):
+            self.report(**inputs)
+            self.assertNotEqual(self.run_release("promote", self.manifest, self.timing).returncode, 0)
+        self.report()
+        self.state.write_text(f"{APP}--someone-else")
+        self.assertNotEqual(self.run_release("promote", self.manifest, self.timing).returncode, 0)
+        self.assertNotEqual(self.run_release("rollback", self.manifest).returncode, 0)
+        self.assertEqual(self.trace.read_text(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
