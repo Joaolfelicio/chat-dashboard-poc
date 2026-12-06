@@ -54,3 +54,25 @@ The rerun showed **Microsoft Decision** on 16 replies and **Rust rule** on
 two. Each displayed label matched the response header. The eight expected
 dashboard changes still worked and the remaining ten turns preserved the
 view while giving feedback.
+
+## Longest-trip follow-up
+
+A separate probe began with 21 Monday trips from Market and the table on
+page three. The owner supplied “Open the trip with longest duration”. The
+same independent tester supplied two ways to open the trip and one question
+that asked for an answer in chat. Live Decision recognized all three open
+requests. Rust ranked the active results by duration and returned the
+concrete trip ID.
+
+| Prompt | Result |
+| --- | --- |
+| Open the trip with longest duration | Open trip #70, 53 minutes. |
+| Open the longest ride. | Open trip #70, 53 minutes. |
+| Can I see the trip that took the most time? | Open trip #70, 53 minutes. |
+| How long was the longest ride? | Asked for clarification and did not open a trip. Answering the question in chat remains a gap. |
+
+Chromium and iPhone WebKit verified that the existing details drawer opened
+and the original filters, sort, and page remained in place. With an empty
+view, the API explains that no trips match. The contract test also verifies
+that ranking uses any filters changed earlier in the same request and
+selects the lowest trip ID when durations tie.

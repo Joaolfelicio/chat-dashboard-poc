@@ -32,6 +32,7 @@ pub enum Action {
     SetTrendMode {
         mode: TrendMode,
     },
+    OpenLongestTrip,
     OpenTrip {
         #[serde(rename = "tripId")]
         trip_id: u32,
@@ -68,7 +69,7 @@ pub fn apply_to_query(query: &mut DashboardQuery, action: &Action) -> Result<(),
         Action::OpenTrip { trip_id: 0 } => {
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
-        Action::SetTrendMode { .. } | Action::OpenTrip { .. } => {}
+        Action::SetTrendMode { .. } | Action::OpenTrip { .. } | Action::OpenLongestTrip => {}
     }
     Ok(())
 }

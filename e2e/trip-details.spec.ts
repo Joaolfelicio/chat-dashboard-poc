@@ -74,3 +74,20 @@ test('a chat can reopen its last successful trip after closing the drawer', asyn
   await expect(page.getByText('Which trip should I reopen? Enter a trip number.')).toBeVisible();
   await expect(detail).toHaveCount(0);
 });
+
+test('opens the longest matching trip without moving or sorting the dashboard', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show trips from Market on Mondays');
+  await expect(page.getByText('Updated filters. 21 matching trips.')).toBeVisible();
+  await send(page, 'Go to page 3');
+  await expect(page.getByText('Opened page 3.')).toBeVisible();
+  await send(page, 'Open the trip with longest duration');
+  const detail = page.getByRole('complementary', { name: 'Trip #70' });
+  await expect(detail.getByRole('heading')).toBeFocused();
+  await expect(detail).toContainText('53 min');
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('21');
+  await expect(page.getByLabel('Duration sort')).toHaveValue('fixture');
+  await expect(page.getByText('Page 3 of 3')).toBeVisible();
+});
