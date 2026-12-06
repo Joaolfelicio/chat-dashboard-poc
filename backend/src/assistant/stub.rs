@@ -164,7 +164,7 @@ static NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
 });
 static AMBIGUOUS_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?i)\b(?:last|next|this|every other|not|no|never|except|excluding|without|before|after)\b",
+        r"(?i)\b(?:last|next|this|every other|don['’]t|not|no|never|except|exclude|excluding|skip|without|before|after|rather than|instead of)\b",
     )
 });
 static CLEAR_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {

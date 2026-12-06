@@ -374,6 +374,8 @@ async fn day_of_week_follow_ups_patch_only_the_named_day() {
         ("And how many of those were on Monday?", "unsupported"),
         ("Only Monday or Friday", "clarify"),
         ("Only last Monday", "clarify"),
+        ("Exclude Mondays", "clarify"),
+        ("Don’t include Mondays", "clarify"),
     ] {
         let (status, result) = interpret(body(message, view.clone())).await;
         assert_eq!(status, StatusCode::OK);
