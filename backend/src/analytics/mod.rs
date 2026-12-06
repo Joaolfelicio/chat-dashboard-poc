@@ -1,13 +1,30 @@
+pub mod cosmos;
 pub mod memory;
 pub mod report;
 
 use std::collections::HashSet;
 
+use axum::http::StatusCode;
 use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{assistant::actions::ActionKind, domain::TemplateId, error::ApiError};
+use crate::{
+    assistant::actions::ActionKind, domain::TemplateId, error::ApiError, storage::RepositoryFuture,
+};
+
+pub trait AdoptionRepository: Send + Sync {
+    fn record(&self, event: AdoptionEvent) -> RepositoryFuture<'_, ()>;
+    fn report(&self, window: report::ReportWindow) -> RepositoryFuture<'_, report::AdoptionReport>;
+}
+
+fn event_conflict() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "event_conflict",
+        "The interaction ID is already recorded with different metadata.",
+    )
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]

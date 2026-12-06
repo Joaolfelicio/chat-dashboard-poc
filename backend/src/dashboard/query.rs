@@ -1,9 +1,9 @@
-use chrono::{Datelike, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 
 use crate::{
     domain::{
         DashboardQuery, DashboardResult, DayType, FilterSet, Sort, Station, TablePage, Trip,
-        TripRow,
+        TripDetail, TripRow,
     },
     error::ApiError,
     trips::Dataset,
@@ -37,11 +37,11 @@ fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> b
             || trip.id.to_string().contains(text))
 }
 
-pub(super) fn is_weekend(trip: &Trip) -> bool {
+pub(crate) fn is_weekend(trip: &Trip) -> bool {
     matches!(trip.service_date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-pub fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow {
+fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow {
     TripRow {
         id: trip.id,
         service_date: trip.service_date,
@@ -54,33 +54,16 @@ pub fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow
 
 pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResult, ApiError> {
     query.normalize()?;
-    let text = query
-        .filters
-        .text
-        .as_deref()
-        .unwrap_or_default()
-        .to_lowercase();
-    let text = text
-        .strip_prefix('#')
-        .filter(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()))
-        .unwrap_or(&text);
-
+    let search = query.filters.search_term();
     let mut matching = Vec::new();
     for trip in &dataset.trips {
         let station = dataset
             .station(trip.origin_station_id)
             .ok_or_else(ApiError::unavailable)?;
-        if matches(trip, station, &query.filters, text) {
+        if matches(trip, station, &query.filters, &search) {
             matching.push((trip, station));
         }
     }
-    let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
-    if query.page > page_count {
-        return Err(ApiError::invalid(
-            "That page is outside the current results.",
-        ));
-    }
-    let (metrics, charts) = aggregate(dataset, &matching, &query.filters)?;
     match query.sort {
         Sort::Fixture => {}
         Sort::DurationAsc => {
@@ -89,13 +72,61 @@ pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResu
         Sort::DurationDesc => matching
             .sort_unstable_by_key(|(trip, _)| (std::cmp::Reverse(trip.duration_minutes), trip.id)),
     }
+    render(
+        &dataset.stations,
+        date_bounds(&dataset.trips)?,
+        &matching,
+        query,
+    )
+}
+
+pub(crate) fn date_bounds(trips: &[Trip]) -> Result<(NaiveDate, NaiveDate), ApiError> {
+    let mut dates = trips.iter().map(|trip| trip.service_date);
+    let first = dates.next().ok_or_else(ApiError::unavailable)?;
+    Ok(dates.fold((first, first), |(min, max), date| {
+        (min.min(date), max.max(date))
+    }))
+}
+
+pub(crate) fn trip_detail(trip: &Trip, stations: &[Station]) -> Result<TripDetail, ApiError> {
+    let origin = stations
+        .iter()
+        .find(|station| station.id == trip.origin_station_id)
+        .ok_or_else(ApiError::unavailable)?;
+    let destination = stations
+        .iter()
+        .find(|station| station.id == trip.destination_station_id)
+        .ok_or_else(ApiError::unavailable)?;
+    Ok(TripDetail {
+        trip: trip_row(trip, origin, destination),
+        destination_station: destination.name.clone(),
+        departure_time: trip.departure_time,
+        arrival_time: trip.arrival_time,
+        distance_km: trip.distance_km,
+    })
+}
+
+pub(crate) fn render(
+    stations: &[Station],
+    bounds: (NaiveDate, NaiveDate),
+    matching: &[(&Trip, &Station)],
+    query: DashboardQuery,
+) -> Result<DashboardResult, ApiError> {
+    let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
+    if query.page > page_count {
+        return Err(ApiError::invalid(
+            "That page is outside the current results.",
+        ));
+    }
+    let (metrics, charts) = aggregate(stations, bounds, matching, &query.filters)?;
     let rows = matching
         .iter()
         .skip((query.page - 1) * PAGE_SIZE)
         .take(PAGE_SIZE)
         .map(|(trip, origin)| {
-            let destination = dataset
-                .station(trip.destination_station_id)
+            let destination = stations
+                .iter()
+                .find(|station| station.id == trip.destination_station_id)
                 .ok_or_else(ApiError::unavailable)?;
             Ok(trip_row(trip, origin, destination))
         })

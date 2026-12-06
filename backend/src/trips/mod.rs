@@ -1,8 +1,11 @@
+pub mod cosmos;
 pub mod fixture;
 
+pub const DATASET_ID: &str = "bike-share-v1";
+
 use crate::{
-    domain::{Station, StationId, Trip},
-    error::ApiError,
+    domain::{DashboardQuery, DashboardResult, Station, StationId, Trip, TripDetail},
+    storage::RepositoryFuture,
 };
 
 pub struct Dataset {
@@ -21,5 +24,7 @@ impl Dataset {
 }
 
 pub trait TripRepository: Send + Sync {
-    fn dataset(&self) -> Result<&Dataset, ApiError>;
+    fn dashboard(&self, query: DashboardQuery) -> RepositoryFuture<'_, DashboardResult>;
+    fn trip(&self, id: u32) -> RepositoryFuture<'_, TripDetail>;
+    fn ready(&self) -> RepositoryFuture<'_, ()>;
 }

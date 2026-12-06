@@ -1,9 +1,8 @@
-use chrono::{Datelike, Days};
+use chrono::{Datelike, Days, NaiveDate};
 
 use crate::{
     domain::{BikeType, Bucket, Charts, DayType, FilterSet, Metrics, Station, Trip},
     error::ApiError,
-    trips::Dataset,
 };
 
 use super::query::is_weekend;
@@ -17,22 +16,11 @@ fn bucket(key: impl Into<String>, label: impl Into<String>) -> Bucket {
 }
 
 pub(super) fn aggregate(
-    dataset: &Dataset,
+    catalog: &[Station],
+    (start, end): (NaiveDate, NaiveDate),
     matching: &[(&Trip, &Station)],
     filters: &FilterSet,
 ) -> Result<(Metrics, Charts), ApiError> {
-    let start = dataset
-        .trips
-        .iter()
-        .map(|trip| trip.service_date)
-        .min()
-        .ok_or_else(ApiError::unavailable)?;
-    let end = dataset
-        .trips
-        .iter()
-        .map(|trip| trip.service_date)
-        .max()
-        .ok_or_else(ApiError::unavailable)?;
     let from = filters.date_from.unwrap_or(start).max(start);
     let to = filters.date_to.unwrap_or(end).min(end);
     let week_number = |date| chrono::NaiveDate::signed_duration_since(date, start).num_days() / 7;
@@ -47,8 +35,7 @@ pub(super) fn aggregate(
     } else {
         Vec::new()
     };
-    let mut stations: Vec<_> = dataset
-        .stations
+    let mut stations: Vec<_> = catalog
         .iter()
         .map(|station| bucket(station.name.to_lowercase().replace(' ', "-"), &station.name))
         .collect();
@@ -78,8 +65,7 @@ pub(super) fn aggregate(
             .get_mut(week_index)
             .ok_or_else(ApiError::unavailable)?
             .count += 1;
-        let station_index = dataset
-            .stations
+        let station_index = catalog
             .iter()
             .position(|item| item.id == station.id)
             .ok_or_else(ApiError::unavailable)?;
@@ -98,7 +84,7 @@ pub(super) fn aggregate(
     };
     let mut station: Vec<_> = stations
         .into_iter()
-        .zip(&dataset.stations)
+        .zip(catalog)
         .filter(|(_, item)| {
             filters
                 .station

@@ -126,6 +126,17 @@ pub struct FilterSet {
 }
 
 impl FilterSet {
+    pub(crate) fn search_term(&self) -> String {
+        let text = self.text.as_deref().unwrap_or_default().to_lowercase();
+        if let Some(id) = text
+            .strip_prefix('#')
+            .filter(|term| !term.is_empty() && term.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            return id.to_owned();
+        }
+        text
+    }
+
     pub fn normalize(&mut self) -> Result<(), ApiError> {
         self.text = self.text.take().and_then(|value| {
             let trimmed = value.trim();

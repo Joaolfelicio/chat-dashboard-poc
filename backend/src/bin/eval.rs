@@ -4,7 +4,7 @@ use chat_dashboard::{
         RunOptions, decision_context_fixture, decision_fresh_fixture, decision_holdout_fixture,
         frozen_fixture, run,
     },
-    trips::{TripRepository, fixture::FixtureRepository},
+    trips::fixture::FixtureRepository,
 };
 use std::time::Duration;
 

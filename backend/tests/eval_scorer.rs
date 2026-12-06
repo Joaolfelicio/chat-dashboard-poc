@@ -9,7 +9,7 @@ use chat_dashboard::{
         Outcome, aggregate, decision_fresh_fixture, decision_holdout_fixture, frozen_fixture,
         grade, run_case, timings,
     },
-    trips::{TripRepository, fixture::FixtureRepository},
+    trips::fixture::FixtureRepository,
 };
 
 #[tokio::test]

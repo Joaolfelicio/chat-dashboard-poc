@@ -18,16 +18,16 @@ pub async fn record(
     request: Request,
 ) -> Result<StatusCode, ApiError> {
     let event = json_body::<AdoptionEvent>(request).await?;
-    state.adoption.record(event)?;
+    state.adoption.record(event).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn local_report(
+pub async fn report(
     State(state): State<AppState>,
     query: Result<Query<ReportWindow>, QueryRejection>,
 ) -> Result<Json<AdoptionReport>, ApiError> {
     let Query(window) =
         query.map_err(|_| ApiError::invalid("Use valid report timestamps and session IDs."))?;
     window.validate()?;
-    Ok(Json(state.adoption.report(window)?))
+    Ok(Json(state.adoption.report(window).await?))
 }

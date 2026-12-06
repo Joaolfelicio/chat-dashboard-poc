@@ -9,7 +9,7 @@ use axum::{
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 use crate::{
-    analytics::memory::MemoryAdoption,
+    analytics::{AdoptionRepository, memory::MemoryAdoption},
     assistant::{AssistantProvider, Stub},
     routes::{
         adoption, dashboard::dashboard, health::health, interpret::interpret, trips::get_trip,
@@ -21,7 +21,7 @@ use crate::{
 pub struct AppState {
     pub trips: Arc<dyn TripRepository>,
     pub assistant: Arc<dyn AssistantProvider>,
-    pub adoption: Arc<MemoryAdoption>,
+    pub adoption: Arc<dyn AdoptionRepository>,
 }
 
 pub fn local_app(trips: Arc<dyn TripRepository>) -> Router {
@@ -32,6 +32,14 @@ pub fn app_with_provider(
     trips: Arc<dyn TripRepository>,
     assistant: Arc<dyn AssistantProvider>,
 ) -> Router {
+    app_with_repositories(trips, assistant, Arc::new(MemoryAdoption::default()))
+}
+
+pub fn app_with_repositories(
+    trips: Arc<dyn TripRepository>,
+    assistant: Arc<dyn AssistantProvider>,
+    adoption: Arc<dyn AdoptionRepository>,
+) -> Router {
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/dist");
     Router::new()
         .route("/api/dashboard", any(dashboard))
@@ -39,11 +47,11 @@ pub fn app_with_provider(
         .route("/api/trips/{id}", get(get_trip))
         .route("/api/assistant/interpret", post(interpret))
         .route("/api/analytics/interactions", post(adoption::record))
-        .route("/api/analytics/report", get(adoption::local_report))
+        .route("/api/analytics/report", get(adoption::report))
         .with_state(AppState {
             trips,
             assistant,
-            adoption: Arc::new(MemoryAdoption::default()),
+            adoption,
         })
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(TimeoutLayer::with_status_code(

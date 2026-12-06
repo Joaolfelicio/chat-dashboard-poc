@@ -6,7 +6,6 @@ use axum::{
 };
 
 use crate::{
-    dashboard::query,
     domain::DashboardQuery,
     error::{ApiError, json_body},
     router::AppState,
@@ -18,7 +17,7 @@ pub async fn dashboard(
 ) -> Result<Response, ApiError> {
     let result = if request.method().as_str() == "QUERY" {
         let request = json_body::<DashboardQuery>(request).await?;
-        Json(query::run(state.trips.dataset()?, request)?).into_response()
+        Json(state.trips.dashboard(request).await?).into_response()
     } else {
         (
             [(header::ALLOW, "QUERY")],

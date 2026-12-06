@@ -10,9 +10,9 @@ use crate::{assistant::actions::ActionKind, error::ApiError};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReportWindow {
-    from: Option<DateTime<FixedOffset>>,
-    to: Option<DateTime<FixedOffset>>,
-    session_id: Option<Uuid>,
+    pub(super) from: Option<DateTime<FixedOffset>>,
+    pub(super) to: Option<DateTime<FixedOffset>>,
+    pub(super) session_id: Option<Uuid>,
 }
 
 impl ReportWindow {
