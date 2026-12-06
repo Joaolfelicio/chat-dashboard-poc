@@ -96,6 +96,28 @@ else:
     print('403', end='')
 """
 
+GH = """#!/usr/bin/env python3
+import json, os, pathlib, sys
+args = sys.argv[1:]
+commit = 'a' * 40
+if args[0] == 'api':
+    event = os.environ['MOCK_STAGE_EVENT']
+    owner = int(os.environ.get('MOCK_STAGE_ACTOR', '1'))
+    print(json.dumps({
+        'event': event, 'path': '.github/workflows/deploy-pilot.yml',
+        'head_branch': os.environ.get('MOCK_STAGE_BRANCH', 'main'),
+        'conclusion': 'success', 'actor': {'id': owner}, 'triggering_actor': {'id': owner},
+        'head_sha': commit, 'run_attempt': 1,
+    }))
+elif args[:2] == ['run', 'download']:
+    assert args[args.index('--name') + 1] == 'pilot-stage-1'
+    path = pathlib.Path(args[args.index('--dir') + 1])
+    path.mkdir(parents=True, exist_ok=True)
+    (path / 'release.json').write_text(json.dumps({'runId': '2', 'attempt': '1', 'commit': commit}))
+else:
+    raise SystemExit('Unexpected GitHub call')
+"""
+
 
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
@@ -190,6 +212,26 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         result = smoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(evidence.read_text()), {"url":HOST,"protocols":["2"]})
+
+    def test_promotion_accepts_only_trusted_stage_workflow_artifacts(self):
+        directory = Path(self.temp.name)
+        gh = directory / "gh"
+        gh.write_text(GH)
+        gh.chmod(0o755)
+        environment = self.environment | {
+            "GITHUB_REPOSITORY": "owner/repo", "PILOT_OWNER_GITHUB_ID": "1",
+        }
+
+        def download(**extra):
+            return subprocess.run(
+                [str(ROOT / "infra/download-stage.sh"), "2", str(directory / "download")],
+                cwd=ROOT, env=environment | extra, text=True, capture_output=True, check=False,
+            )
+
+        self.assertEqual(download(MOCK_STAGE_EVENT="push", MOCK_STAGE_ACTOR="2").returncode, 0)
+        self.assertEqual(download(MOCK_STAGE_EVENT="workflow_dispatch").returncode, 0)
+        self.assertNotEqual(download(MOCK_STAGE_EVENT="workflow_dispatch", MOCK_STAGE_ACTOR="2").returncode, 0)
+        self.assertNotEqual(download(MOCK_STAGE_EVENT="push", MOCK_STAGE_BRANCH="topic").returncode, 0)
 
     def test_stage_verifies_seed_before_candidate_and_leaves_hold_primary(self):
         result = self.run_release("stage", self.manifest)

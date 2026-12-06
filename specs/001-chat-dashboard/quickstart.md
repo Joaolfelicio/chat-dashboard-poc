@@ -214,8 +214,13 @@ and containers. The pipeline verifies the versioned trip seed before rollout. Ch
 access as the owner, denial both signed out and as a different signed-in account,
 and authenticated QUERY through the real Azure hostname. Before promotion, repeat the
 browser timing through the candidate revision as the owner with hosted Cosmos DB.
-Confirm the expected fixture result via the browser and record the
-response using both `curl --http1.1` and `curl --http2`. Check the adoption report using
+Confirm the expected fixture result through the owner browser. The hosted
+pilot requires successful literal QUERY over HTTP/2. The release workflow
+checks the negotiated version with curl; its HTTP/1.1 comparison is retained
+in the live evidence. Use the explicit Entra login URL
+`/.auth/login/aad?post_login_redirect_uri=%2F` when opening a fresh owner
+session. [Pilot release runbook](../../infra/README.md) ·
+[Live pilot evidence](evidence/azure-pilot.md) Check the adoption report using
 the owner-only reporting path. Verify that registry pull, Cosmos DB queries and writes,
 and any Azure-hosted model calls succeed through their assigned managed identities.
 Check that the runtime identity cannot write trip data and that the smoke identity
