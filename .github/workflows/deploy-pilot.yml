@@ -1,6 +1,8 @@
 name: Deploy Azure pilot
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       operation:
@@ -31,6 +33,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  PILOT_OPERATION: ${{ github.event_name == 'push' && 'stage' || inputs.operation }}
+  PILOT_STAGE_ON_MERGE: ${{ vars.PILOT_STAGE_ON_MERGE }}
   PILOT_RESOURCE_GROUP: ${{ vars.PILOT_RESOURCE_GROUP }}
   PILOT_PREFIX: ${{ vars.PILOT_PREFIX }}
   PILOT_LOCATION: ${{ vars.PILOT_LOCATION }}
@@ -51,7 +55,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      OPERATION: ${{ inputs.operation }}
       PREFLIGHT: ${{ inputs.preflight }}
       STAGE_RUN: ${{ inputs.stage_run_id }}
       OWNER_TIMING: ${{ inputs.owner_timing }}
@@ -61,14 +64,19 @@ jobs:
       - name: Enforce main, owner, preflight, and promotion inputs
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == refs/heads/main && "$TRIGGERING_ACTOR" == "$GITHUB_ACTOR" ]]
-          [[ -n "$PILOT_OWNER_GITHUB_ID" && "$GITHUB_ACTOR_ID" == "$PILOT_OWNER_GITHUB_ID" ]]
-          [[ "$PREFLIGHT" == true ]]
+          [[ "$GITHUB_REF" == refs/heads/main ]]
           jq -en --arg amount "$PILOT_MONTHLY_USD" '($amount|tonumber) as $usd | $usd > 0 and $usd <= 10' >/dev/null
-          if [[ "$OPERATION" == promote ]]; then
-            [[ "$STAGE_RUN" =~ ^[0-9]+$ && -n "$OWNER_TIMING" ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$PILOT_OPERATION" == stage && "$PILOT_STAGE_ON_MERGE" == true ]]
           else
-            [[ "$OPERATION" == stage && "$EXERCISE_ROLLBACK" == false ]]
+            [[ "$TRIGGERING_ACTOR" == "$GITHUB_ACTOR" ]]
+            [[ -n "$PILOT_OWNER_GITHUB_ID" && "$GITHUB_ACTOR_ID" == "$PILOT_OWNER_GITHUB_ID" ]]
+            [[ "$PREFLIGHT" == true ]]
+            if [[ "$PILOT_OPERATION" == promote ]]; then
+              [[ "$STAGE_RUN" =~ ^[0-9]+$ && -n "$OWNER_TIMING" ]]
+            else
+              [[ "$PILOT_OPERATION" == stage && "$EXERCISE_ROLLBACK" == false ]]
+            fi
           fi
 
   candidate-smoke:
@@ -117,7 +125,8 @@ jobs:
     needs: [authorize, candidate-smoke]
     if: >-
       ${{ always() && needs.authorize.result == 'success' &&
-          (inputs.operation == 'stage' || needs.candidate-smoke.result == 'success') }}
+          (github.event_name == 'push' || inputs.operation == 'stage' ||
+           needs.candidate-smoke.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: pilot-deploy
@@ -147,24 +156,22 @@ jobs:
           tenant-id: ${{ vars.PILOT_TENANT_ID }}
           subscription-id: ${{ vars.PILOT_SUBSCRIPTION_ID }}
       - name: Stage immutable candidate
-        if: inputs.operation == 'stage'
+        if: github.event_name == 'push' || inputs.operation == 'stage'
         run: |
           set -euo pipefail
           az bicep install --version v0.49.2
           infra/release.sh stage release/release.json
       - name: Select the hostname for the read-only smoke test
         id: target
-        env:
-          OPERATION: ${{ inputs.operation }}
         run: |
           key=candidateUrl
-          if [[ "$OPERATION" == promote ]]; then key=publicUrl; fi
+          if [[ "$PILOT_OPERATION" == promote ]]; then key=publicUrl; fi
           target="$(jq -er --arg key "$key" '.[$key]' release/release.json)"
           [[ "$target" =~ ^https://[a-z0-9][a-z0-9.-]*\.azurecontainerapps\.io$ ]]
           printf 'smoke_url=%s\n' "$target" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: pilot-${{ inputs.operation }}-${{ github.run_attempt }}
+          name: pilot-${{ env.PILOT_OPERATION }}-${{ github.run_attempt }}
           path: release/
           if-no-files-found: error
           retention-days: 14
@@ -197,7 +204,7 @@ jobs:
           PILOT_SMOKE_EVIDENCE: release-smoke/protocols.json
         run: infra/smoke.sh "$SMOKE_URL"
       - uses: actions/upload-artifact@v7
-        if: inputs.operation == 'stage'
+        if: github.event_name == 'push' || inputs.operation == 'stage'
         with:
           name: pilot-smoke-${{ github.run_attempt }}
           path: release-smoke/protocols.json

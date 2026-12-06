@@ -121,6 +121,7 @@ IDs identify principals in access rules.
 | `PILOT_DEPLOY_CLIENT_ID`, `PILOT_SMOKE_CLIENT_ID`, `PILOT_SMOKE_OBJECT_ID` | Managed identity outputs from bootstrap |
 | `PILOT_AUTH_CLIENT_ID`, `PILOT_OWNER_OBJECT_ID`, `PILOT_OWNER_GITHUB_ID` | Entra web app client ID, owner Entra object ID, and owner numeric GitHub user ID |
 | `PILOT_MONTHLY_USD`, `PILOT_REPOSITORY_SUBJECT` | Reviewed monthly cost and exact repository component of the OIDC subject |
+| `PILOT_STAGE_ON_MERGE` | `true` enables automatic staging after the first live rollback is verified |
 | `DECISION_ENDPOINT`, `DECISION_DEPLOYMENT` | Existing selected Decision 1.1 endpoint and deployment |
 
 ## Stage, measure, and promote
@@ -184,6 +185,14 @@ operator can download the promotion artifact and run
 `infra/release.sh rollback release.json` with the same pilot resource group and
 prefix. This restores the hold revision on a failed first release and leaves
 Cosmos data in place. Record the live promotion and rollback evidence in T054.
+
+## Automatic staging
+
+With `PILOT_STAGE_ON_MERGE=true`, a merge to protected `main` stages a new
+immutable revision and runs the same HTTP/2 and route-limit checks. The last
+promoted revision still serves the default hostname. Use the resulting stage
+artifact, owner browser timing, and manual promotion when ready to change
+traffic.
 
 ## Adoption report
 
