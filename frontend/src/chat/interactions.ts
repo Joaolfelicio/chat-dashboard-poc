@@ -1,5 +1,5 @@
 import { interpret, loadDashboard, loadTrip } from '../api/client';
-import type { ActionKind, DashboardAction } from '../api/contracts';
+import type { ActionKind, AssistantSource, DashboardAction } from '../api/contracts';
 import { isSameQuery, reduceActions } from '../dashboard/actions';
 import type { ChatSession, DashboardView } from './session';
 
@@ -19,17 +19,19 @@ export interface CommitNotice {
   actionKinds: ActionKind[];
 }
 
-type Outcome =
-  | { kind: 'feedback'; message: string }
-  | { kind: 'unchanged'; message: string }
-  | { kind: 'commit'; view: DashboardView; message: string; notice: CommitNotice };
+type Outcome = { message: string; assistantSource?: AssistantSource } & (
+  | { kind: 'feedback' }
+  | { kind: 'unchanged' }
+  | { kind: 'commit'; view: DashboardView; notice: CommitNotice }
+);
 
 export async function resolveInteraction(task: Interaction, chat: ChatSession): Promise<Outcome> {
   const { submittedRequest } = task;
   const view = chat.dashboard;
   let actions: DashboardAction[];
+  let assistantSource: AssistantSource | undefined;
   if (submittedRequest.source === 'chat') {
-    const proposal = await interpret({
+    const { proposal, source } = await interpret({
       message: submittedRequest.text,
       recentMessages: chat.transcript.slice(-4).map(({ role, text }) => ({ role, text })),
       dashboard: view ? {
@@ -39,12 +41,13 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
         lastOpenedTripId: view.lastOpenedTripId,
       } : null,
     });
-    if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message };
+    assistantSource = source;
+    if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message, assistantSource };
     actions = proposal.actions;
   } else {
     actions = submittedRequest.actions;
   }
-  if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.' };
+  if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.', assistantSource };
   let tentative = view;
   const requestedPages: DashboardView['query'][] = [];
   const requestedTrips = new Set<number>();
@@ -70,14 +73,14 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
     Promise.all([...pages.map(({ result }) => result), ...trips.values()]),
   ]);
   if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
-    return { kind: 'unchanged', message: 'The dashboard already shows that view.' };
+    return { kind: 'unchanged', message: 'The dashboard already shows that view.', assistantSource };
   }
   const updated = {
     ...tentative, snapshot, tripDetail: detail,
     lastOpenedTripId: readTrip ? detail?.trip.id : view.lastOpenedTripId,
   };
   return {
-    kind: 'commit', view: updated, message: confirm(actions, updated),
+    kind: 'commit', view: updated, message: confirm(actions, updated), assistantSource,
     notice: { interaction: task, actionKinds: [...new Set(actions.map(({ kind }) => kind))] },
   };
 }

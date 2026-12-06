@@ -8,7 +8,8 @@ use crate::domain::{
 };
 
 use super::{
-    AssistantProvider, DashboardContext, InterpretRequest, ProviderFuture, ProviderOutput,
+    AssistantProvider, AssistantSource, DashboardContext, InterpretRequest, ProviderFuture,
+    ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
 };
 
@@ -167,6 +168,8 @@ static AMBIGUOUS_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)\b(?:last|next|this|every other|don['’]t|not|no|never|except|exclude|excluding|skip|without|before|after|rather than|instead of)\b",
     )
 });
+static ADD_NAMED_DAY: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:also|too|as well|include|add)\b"));
 static CLEAR_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
     pattern(r"(?i)^(?:clear|remove)\s+(?:the\s+)?day[- ]of[- ]week(?:\s+filter)?$")
 });
@@ -177,6 +180,7 @@ impl AssistantProvider for Stub {
     fn interpret<'a>(&'a self, input: &'a InterpretRequest) -> ProviderFuture<'a> {
         Box::pin(async move {
             Ok(ProviderOutput {
+                source: AssistantSource::RustParser,
                 interpretation: interpret_stub(input),
                 usage: None,
             })
@@ -293,8 +297,19 @@ pub(super) fn resolve_locally(
                     "I can show trips for a day of the week in the dashboard. Ask me to show those trips.",
                 ));
             }
-            if let Err(feedback) = filter_patch(clause) {
-                return Some(feedback);
+            let patch = match filter_patch(clause) {
+                Ok(patch) => patch,
+                Err(feedback) => return Some(feedback),
+            };
+            let active = &dashboard.query.filters;
+            if let Some(Some(requested)) = patch.day_of_week
+                && (active.day_type.is_some() || active.day_of_week.is_some())
+                && active.day_of_week != Some(requested)
+                && any_filter_criterion(&instructions, |text| ADD_NAMED_DAY.is_match(text))
+            {
+                return Some(clarify(
+                    "I can filter to one named day, weekdays, or weekends. To switch, remove the current day filter and choose the day you want.",
+                ));
             }
         }
         if !any_filter_criterion(&instructions, |text| ARRIVAL_FILTER.is_match(text)) {

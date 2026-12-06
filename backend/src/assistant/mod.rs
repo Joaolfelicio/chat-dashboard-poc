@@ -57,7 +57,16 @@ pub struct TokenUsage {
     pub output_tokens: u64,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AssistantSource {
+    RustRule,
+    RustParser,
+    Decision,
+    StructuredModel,
+}
+
 pub struct ProviderOutput {
+    pub source: AssistantSource,
     pub interpretation: Interpretation,
     pub usage: Option<TokenUsage>,
 }
@@ -109,6 +118,7 @@ pub async fn interpret(
     }
     let output = match decision_local_resolution(&input) {
         Some(interpretation) => ProviderOutput {
+            source: AssistantSource::RustRule,
             interpretation,
             usage: None,
         },

@@ -12,6 +12,13 @@ export const stations = [
 export type StationId = typeof stations[number][0];
 export type StationFilter = StationId | 'downtown';
 export type BikeType = 'classic' | 'e-bike';
+const assistantSources = ['rust_rule', 'rust_parser', 'decision', 'structured_model'] as const;
+export type AssistantSource = typeof assistantSources[number];
+
+export function isAssistantSource(value: unknown): value is AssistantSource {
+  return assistantSources.some(source => source === value);
+}
+
 export type DayType = 'weekday' | 'weekend';
 export type DayOfWeek = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export type Sort = 'fixture' | 'duration_asc' | 'duration_desc';

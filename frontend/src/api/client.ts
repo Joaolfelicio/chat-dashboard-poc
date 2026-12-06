@@ -1,5 +1,6 @@
-import type {
-  AdoptionEvent, DashboardQuery, DashboardResult, Interpretation, InterpretRequest, TripDetail,
+import {
+  isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
+  type Interpretation, type InterpretRequest, type TripDetail,
 } from './contracts';
 
 export class ApiError extends Error {
@@ -38,7 +39,10 @@ async function request(path: string, method: string, body?: unknown): Promise<Re
 }
 
 async function readJson<T>(path: string, method: string, body?: unknown): Promise<T> {
-  const response = await request(path, method, body);
+  return decodeJson<T>(await request(path, method, body));
+}
+
+async function decodeJson<T>(response: Response): Promise<T> {
   try {
     return await response.json() as T;
   } catch {
@@ -49,8 +53,14 @@ async function readJson<T>(path: string, method: string, body?: unknown): Promis
 export const loadDashboard = (query: DashboardQuery) =>
   readJson<DashboardResult>('/api/dashboard', 'QUERY', query);
 
-export const interpret = (message: InterpretRequest) =>
-  readJson<Interpretation>('/api/assistant/interpret', 'POST', message);
+export async function interpret(message: InterpretRequest) {
+  const response = await request('/api/assistant/interpret', 'POST', message);
+  const source = response.headers.get('Assistant-Source');
+  return {
+    proposal: await decodeJson<Interpretation>(response),
+    source: isAssistantSource(source) ? source : undefined,
+  };
+}
 
 export const loadTrip = (id: number) => readJson<TripDetail>(`/api/trips/${id}`, 'GET');
 

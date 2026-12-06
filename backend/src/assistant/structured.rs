@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::error::ApiError;
 
 use super::{
-    AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput,
+    AssistantProvider, AssistantSource, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation},
     foundry::{FoundryClient, clarify, invalid_output, unsupported, usage},
 };
@@ -181,6 +181,7 @@ impl AssistantProvider for Structured {
                 .post(PATH, &payload(&self.0.deployment, input))
                 .await?;
             Ok(ProviderOutput {
+                source: AssistantSource::StructuredModel,
                 interpretation: decode(&raw)?,
                 usage: usage(&raw),
             })

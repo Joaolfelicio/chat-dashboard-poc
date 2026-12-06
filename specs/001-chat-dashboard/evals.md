@@ -7,6 +7,7 @@
 | Decision phrasing v1 | Check fresh prompts after adding natural sorting, relative pagination, and quoted searches. | 32, including 14 critical | [Phrasing follow-up](evidence/decision-phrasing.md) |
 | Decision context v1 | Check ordinal paging, duration direction, and trip references grounded in the current chat. | 30, including 14 critical | [Context follow-up](evidence/decision-context.md) |
 | Follow-up filter probe | Check the active view, exact filter patches, and a reference to an earlier turn. | 10 | [Named-day follow-ups](evidence/weekday-follow-ups.md) |
+| Blind first-time-user probe | Run six independently authored chat sequences without adapting the prompts to the implementation. | 18 turns | [Exploratory findings](evidence/blind-follow-ups.md) |
 | Browser timing | Measure Send-to-commit for four dashboard operations in Chromium. Record a first prompt, two warm-ups, and 20 warm samples. | 23 prompts per run | [Browser results](evidence/model-eval.md#browser-timings) |
 
 The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).
