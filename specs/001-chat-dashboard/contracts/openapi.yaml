@@ -40,7 +40,7 @@ paths:
             schema: {$ref: '#/components/schemas/InterpretRequest'}
       responses:
         '200':
-          description: An action proposal, clarification, or unsupported outcome
+          description: An action proposal, read-only answer, clarification, or unsupported outcome
           headers:
             Assistant-Source:
               description: Interpretation path that handled the request
@@ -229,6 +229,7 @@ components:
                 trendMode: {enum: [line, bar]}
                 selectedTripId: {type: [integer, 'null'], minimum: 1}
                 lastOpenedTripId: {type: [integer, 'null'], minimum: 1}
+                rankedTripIds: {type: array, maxItems: 8, items: {type: integer, minimum: 1}}
     ActionKind:
       enum: [set_filters, clear_filters, set_sort, set_page, set_trend_mode, open_trip]
     Action:
@@ -286,6 +287,13 @@ components:
           properties:
             outcome: {enum: [clarify, unsupported]}
             message: {type: string, minLength: 1}
+        - type: object
+          additionalProperties: false
+          required: [outcome, message]
+          properties:
+            outcome: {const: answer}
+            message: {type: string, minLength: 1}
+            rankedTripIds: {type: array, maxItems: 8, items: {type: integer, minimum: 1}}
     AdoptionEvent:
       type: object
       additionalProperties: false

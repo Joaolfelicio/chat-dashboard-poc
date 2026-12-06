@@ -11,6 +11,7 @@ use super::{
     AssistantProvider, AssistantSource, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
     foundry::{FoundryClient, clarify, invalid_output, unsupported, usage},
+    read_only,
     stub::{clauses, parse_clause, relative_page_offset},
 };
 
@@ -32,6 +33,23 @@ struct Question<'a> {
 }
 
 fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
+    if let Some(Ok(request)) = read_only::parse(&input.message) {
+        let mut options = BTreeMap::from([
+            ("clarify", Selection::Clarify),
+            ("unsupported", Selection::Unsupported),
+        ]);
+        if input.dashboard.is_some() {
+            options.insert(
+                "answer_question",
+                Selection::Action(Action::ReadDashboard { request }),
+            );
+        }
+        return vec![Question {
+            id: "step_1".into(),
+            clause: &input.message,
+            options,
+        }];
+    }
     let parts = clauses(input.message.trim());
     if parts.len() > 6 {
         return vec![];
@@ -166,6 +184,9 @@ impl Selection {
                     "The user asks to show trips on the specified day of the week. A follow-up that names a day narrows the current view to that day. Preserve all filters omitted from the patch."
                 };
                 format!("{intent} Use this operation only if every value in the patch was requested: {}", serde_json::to_string(action).expect("serialize operation"))
+            }
+            Self::Action(action @ Action::ReadDashboard { .. }) => {
+                format!("Answer this question in chat without changing the dashboard. Choose when the operation, filters, and scope match the request: {}", serde_json::to_string(action).expect("serialize operation"))
             }
             Self::Action(action @ Action::LookupTrip { .. }) => {
                 format!("Use only when the user wants to inspect a single trip with the specified criteria or the longest duration. Use the exact lookup: {}", serde_json::to_string(action).expect("serialize operation"))

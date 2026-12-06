@@ -53,6 +53,10 @@ async fn resolve_trip_lookups(
     let Interpretation::Actions { mut actions } = interpretation else {
         return Ok(interpretation);
     };
+    if let [Action::ReadDashboard { request }] = actions.as_slice() {
+        let query = query.ok_or_else(|| ApiError::invalid("Attach a dashboard first."))?;
+        return super::answer::answer(trips, query, request).await;
+    }
     if !actions
         .iter()
         .any(|action| matches!(action, Action::LookupTrip { .. }))
