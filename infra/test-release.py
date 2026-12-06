@@ -87,7 +87,12 @@ if method == 'QUERY':
         print('1.1 200', end='')
     else:
         filters = json.loads(args[args.index('--data')+1])['filters']
-        count = 32 if 'station' in filters else 161 if filters else 996
+        count = {
+            (): 996,
+            (('destinationStation', 'union'),): 161,
+            (('destinationStation', 'union'), ('station', 'market')): 32,
+            (('dayOfWeek', 'monday'), ('station', 'market')): 21,
+        }[tuple(sorted(filters.items()))]
         output.write_text(json.dumps({'metrics':{'matchingTrips':count}}))
         status = {'%{http_version} %{http_code}': ('1.1 200' if '--http1.1' in args else '2 200')}
         print(status.get(fmt, '200'), end='')

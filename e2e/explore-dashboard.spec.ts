@@ -210,3 +210,28 @@ test('natural phrasing preserves the quoted term, sort, and relative page', asyn
   await openDashboard(page);
   await expect(page.getByText(/Page 2 of/)).toBeVisible();
 });
+
+test('a named-day follow-up narrows the current station and can be edited directly', async ({ page }) => {
+  await attach(page);
+  const matching = page.getByTestId('metric-matching-trips');
+  await send(page, 'Show me all trips from market');
+  await openDashboard(page);
+  await expect(matching).toHaveText('177');
+
+  const nextQuery = page.waitForRequest(request =>
+    request.method() === 'QUERY' && request.url().endsWith('/api/dashboard'));
+  await send(page, 'And that were on Monday');
+  expect((await nextQuery).postDataJSON().filters).toEqual({ station: 'market', dayOfWeek: 'monday' });
+  await openDashboard(page);
+  await expect(matching).toHaveText('21');
+  await expect(page.getByRole('button', { name: 'Remove From Market filter' })).toBeVisible();
+  await expect(page.getByText('Page 1 of 3')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await expect(page.getByLabel('Day of week', { exact: true })).toHaveValue('monday');
+  await page.getByLabel('Day of week', { exact: true }).selectOption('tuesday');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(matching).toHaveText('24');
+  await page.getByRole('button', { name: 'Remove Tuesday filter' }).click();
+  await expect(matching).toHaveText('177');
+});

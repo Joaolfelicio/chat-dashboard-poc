@@ -13,6 +13,7 @@ export type StationId = typeof stations[number][0];
 export type StationFilter = StationId | 'downtown';
 export type BikeType = 'classic' | 'e-bike';
 export type DayType = 'weekday' | 'weekend';
+export type DayOfWeek = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 export type Sort = 'fixture' | 'duration_asc' | 'duration_desc';
 export type TrendMode = 'line' | 'bar';
 
@@ -23,6 +24,7 @@ export interface FilterSet {
   station?: StationFilter | null;
   destinationStation?: StationId | null;
   dayType?: DayType | null;
+  dayOfWeek?: DayOfWeek | null;
   bikeType?: BikeType | null;
   minDurationMinutes?: number | null;
 }

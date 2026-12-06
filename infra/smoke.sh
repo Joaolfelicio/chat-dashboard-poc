@@ -31,12 +31,16 @@ if [[ "$negotiated" != '2 200' ]] || ! jq -e '.metrics.matchingTrips == 996' "$r
 fi
 printf 'QUERY negotiated HTTP 2 and returned all 996 trips.\n'
 
-for filter in '{}:996' '{"destinationStation":"union"}:161' '{"station":"market","destinationStation":"union"}:32'; do
+for filter in '{}:996' '{"destinationStation":"union"}:161' '{"station":"market","destinationStation":"union"}:32' '{"station":"market","dayOfWeek":"monday"}:21'; do
   filters="${filter%:*}"
   count="${filter##*:}"
   payload="$(jq -nc --argjson filters "$filters" '{templateId:"bike-share",filters:$filters,sort:"fixture",page:1}')"
-  [[ "$(request QUERY /api/dashboard --header 'Content-Type: application/json' --data "$payload")" == 200 ]]
-  jq -e --argjson count "$count" '.metrics.matchingTrips == $count' "$response" >/dev/null
+  status="$(request QUERY /api/dashboard --http2 --header 'Content-Type: application/json' --data "$payload")"
+  if [[ "$status" != 200 ]] || ! jq -e --argjson count "$count" '.metrics.matchingTrips == $count' "$response" >/dev/null 2>&1; then
+    printf 'QUERY for %s expected %s matching trips (HTTP %s).\n' "$filters" "$count" "$status" >&2
+    exit 1
+  fi
+  printf 'QUERY for %s returned %s matching trips.\n' "$filters" "$count"
 done
 
 for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/analytics/interactions' 'POST /api/assistant/interpret' 'POST /api/dashboard'; do
