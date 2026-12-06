@@ -15,6 +15,10 @@ on:
       stage_run_id:
         description: Successful stage run ID for promotion
         type: string
+      exercise_rollback:
+        description: Exercise live rollback after the public smoke check passes
+        type: boolean
+        default: false
       owner_timing:
         description: Owner's candidate browser timing JSON for promotion
         type: string
@@ -52,6 +56,7 @@ jobs:
       STAGE_RUN: ${{ inputs.stage_run_id }}
       OWNER_TIMING: ${{ inputs.owner_timing }}
       TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+      EXERCISE_ROLLBACK: ${{ inputs.exercise_rollback }}
     steps:
       - name: Enforce main, owner, preflight, and promotion inputs
         run: |
@@ -63,12 +68,56 @@ jobs:
           if [[ "$OPERATION" == promote ]]; then
             [[ "$STAGE_RUN" =~ ^[0-9]+$ && -n "$OWNER_TIMING" ]]
           else
-            [[ "$OPERATION" == stage ]]
+            [[ "$OPERATION" == stage && "$EXERCISE_ROLLBACK" == false ]]
           fi
+
+  candidate-smoke:
+    name: Recheck the timed candidate before promotion
+    needs: authorize
+    if: inputs.operation == 'promote'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: pilot-smoke
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Load and verify the successful stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE_RUN: ${{ inputs.stage_run_id }}
+          OWNER_TIMING: ${{ inputs.owner_timing }}
+        run: |
+          set -euo pipefail
+          infra/download-stage.sh "$STAGE_RUN" release
+          printf '%s\n' "$OWNER_TIMING" > release/owner-timing.json
+          python3 infra/verify-owner-timing.py release/release.json release/owner-timing.json
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.PILOT_SMOKE_CLIENT_ID }}
+          tenant-id: ${{ vars.PILOT_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Verify HTTP/2 QUERY and smoke access on the timed candidate
+        env:
+          PILOT_SMOKE_EVIDENCE: release/protocols.json
+        run: infra/smoke.sh "$(jq -er .candidateUrl release/release.json)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pilot-prepromotion-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
 
   release:
     name: Prepare or route the pilot revision
-    needs: authorize
+    needs: [authorize, candidate-smoke]
+    if: >-
+      ${{ always() && needs.authorize.result == 'success' &&
+          (inputs.operation == 'stage' || needs.candidate-smoke.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: pilot-deploy
@@ -83,17 +132,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Load and verify the successful stage
+      - name: Load the timed candidate and current smoke proof
         if: inputs.operation == 'promote'
         env:
           GH_TOKEN: ${{ github.token }}
-          STAGE_RUN: ${{ inputs.stage_run_id }}
-          OWNER_TIMING: ${{ inputs.owner_timing }}
         run: |
           set -euo pipefail
-          infra/download-stage.sh "$STAGE_RUN" release
-          printf '%s\n' "$OWNER_TIMING" > release/owner-timing.json
-          python3 infra/verify-owner-timing.py release/release.json release/owner-timing.json
+          gh run download "$GITHUB_RUN_ID" --name "pilot-prepromotion-$GITHUB_RUN_ATTEMPT" --dir release
+          jq -e --arg candidate "$(jq -er .candidateUrl release/release.json)" \
+            '.url == $candidate and .protocols == ["2"]' release/protocols.json >/dev/null
       - uses: azure/login@v3
         with:
           client-id: ${{ vars.PILOT_DEPLOY_CLIENT_ID }}
@@ -156,6 +203,11 @@ jobs:
           path: release-smoke/protocols.json
           if-no-files-found: error
           retention-days: 14
+      - name: Exercise post-promotion failure
+        if: inputs.operation == 'promote' && inputs.exercise_rollback
+        run: |
+          echo "Controlled post-promotion failure. The rollback job must restore previous traffic."
+          exit 1
 
   rollback:
     name: Restore previously verified traffic

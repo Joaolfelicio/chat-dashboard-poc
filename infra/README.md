@@ -130,8 +130,8 @@ IDs identify principals in access rules.
    publishes the release image, verifies all 996 seed documents, and stages the
    image by registry manifest digest. The default URL keeps the previous revision.
    The first run points it at a readiness-only hold revision.
-2. Wait for the candidate smoke check. It must negotiate HTTP/1.1 and HTTP/2 and
-   receive the 996-trip result with literal QUERY on both. Download the `pilot-stage-<attempt>`
+2. Wait for the candidate smoke check. It must negotiate HTTP/2 and receive the 996-trip
+   result with literal QUERY. Download the `pilot-stage-<attempt>`
    artifact from that successful run. Use the candidate URL and revision
    from its `release.json`. Add both the default and the candidate hostname
    redirect URIs ending in `/.auth/login/aad/callback` to the Entra app's **Web**
@@ -161,7 +161,9 @@ IDs identify principals in access rules.
 4. Verify the report and dispatch `promote` from `main` with the stage run ID
    and timing JSON. The workflow validates the committed samples and recalculates
    warm Send-to-commit p95. Promotion requires at most 4 seconds plus a matching
-   candidate revision, image digest and previous traffic state.
+   candidate revision, image digest and previous traffic state. The smoke
+   identity repeats the HTTP/2 check against that same candidate before routing
+   changes.
 
    ```bash
    python3 infra/verify-owner-timing.py release.json owner-timing.json
@@ -173,6 +175,9 @@ IDs identify principals in access rules.
 
 The post-promotion smoke check repeats the authenticated probes at the default
 URL. On failure the deploy identity restores the previous recorded revision.
+For the owner-only live rollback exercise, pass `-f exercise_rollback=true` with
+the promotion inputs. The workflow records a deliberate failure after the
+public smoke check passes and verifies that previous traffic is restored.
 The rollback checks that the current primary still belongs to this run. If the
 entire workflow is cancelled before the rollback job starts, an authorized
 operator can download the promotion artifact and run

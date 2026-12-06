@@ -37,5 +37,6 @@ identity can call the read-only dashboard route. Credentials and authorization a
 
 Verify `QUERY` by inspecting the actual request method and expected data in browser and
 network tests. The Vite proxy, if used, gets the same method check. At Azure ingress,
-capture the negotiated HTTP protocol and test both HTTP/1.1 and HTTP/2. A 405 or
+capture the negotiated protocol. The owner-only pilot requires a successful
+HTTP/2 QUERY. Record HTTP/1.1 behavior as compatibility evidence. A 405 or
 ingress rejection is never retried as a different method.

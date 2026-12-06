@@ -111,6 +111,12 @@ A user resumes the right dashboard and conversation after switching views or cha
 
 ## Success Criteria
 
+### Hosted ingress compatibility
+
+The owner-only Azure pilot requires HTTP/2 for literal `QUERY`. The
+December 6, 2026 owner approval limits this exception to the pilot. Record
+HTTP/1.1 compatibility separately for a wider release.
+
 ### Measurable Outcomes
 
 - **SC-001** — Starting from a blank chat, selecting **Bike-share trips** produces the default dashboard with 996 sample trips across six stations and 12 weeks. The preset has four summary cards, five charts, and one detail table.
