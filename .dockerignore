@@ -8,3 +8,8 @@
 **/playwright-report
 **/test-results
 *.log
+.agents
+.specify
+.github
+specs
+e2e
