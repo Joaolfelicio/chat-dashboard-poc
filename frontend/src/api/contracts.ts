@@ -21,6 +21,7 @@ export interface FilterSet {
   dateTo?: string | null;
   text?: string | null;
   station?: StationFilter | null;
+  destinationStation?: StationId | null;
   dayType?: DayType | null;
   bikeType?: BikeType | null;
   minDurationMinutes?: number | null;
@@ -43,6 +44,7 @@ export interface TripRow {
   id: number;
   serviceDate: string;
   originStation: string;
+  destinationStation?: string;
   bikeType: BikeType;
   durationMinutes: number;
 }

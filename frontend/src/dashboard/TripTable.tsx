@@ -24,7 +24,7 @@ export function TripTable({ table, sort, apply, selectedTripId }: {
     </div>
     <div className="table-scroll">
       <table aria-labelledby="trip-table-heading">
-        <thead><tr><th scope="col">Trip</th><th scope="col">Date</th><th scope="col">Origin</th>
+        <thead><tr><th scope="col">Trip</th><th scope="col">Date</th><th scope="col">Departure</th><th scope="col">Arrival</th>
           <th scope="col">Bike</th><th scope="col" aria-sort={sort === 'fixture' ? 'none' : sort === 'duration_asc' ? 'ascending' : 'descending'}>Duration</th></tr></thead>
         <tbody>
           {table.rows.map((trip) => <tr key={trip.id}>
@@ -34,9 +34,9 @@ export function TripTable({ table, sort, apply, selectedTripId }: {
                 event.currentTarget.focus({ preventScroll: true });
                 apply({ kind: 'open_trip', tripId: trip.id });
               }}>#{trip.id}</button></td><td>{trip.serviceDate}</td><td>{trip.originStation}</td>
-            <td>{bikeLabel(trip.bikeType)}</td><td>{trip.durationMinutes} min</td>
+            <td>{trip.destinationStation ?? '—'}</td><td>{bikeLabel(trip.bikeType)}</td><td>{trip.durationMinutes} min</td>
           </tr>)}
-          {!table.rows.length && <tr><td colSpan={5}>No trips match these filters.</td></tr>}
+          {!table.rows.length && <tr><td colSpan={6}>No trips match these filters.</td></tr>}
         </tbody>
       </table>
     </div>

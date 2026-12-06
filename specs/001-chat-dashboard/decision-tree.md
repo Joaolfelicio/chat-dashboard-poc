@@ -47,10 +47,12 @@ results from the dashboard API.
 
 Some requests can be resolved locally. “Reopen that trip” uses the last
 successfully opened trip ID from this chat. The app fetches its details again
-when the drawer is closed. “Show trips arriving at Union” receives a local
-decline while arrival filtering is unsupported. Decision could classify Union
-as an arrival station, and the app would still need a supported arrival filter
-and query to fulfill the request.
+when the drawer is closed. For “Show trips arriving at Union,” the app
+offers Decision a filter with `destinationStation: union`. “Show trips from
+Market to Union” offers a single patch with `station: market` for departure
+and `destinationStation: union` for arrival. The dashboard query applies
+both conditions to each trip. If a station is unknown or the destination is
+ambiguous, the app asks for clarification before sending a model request.
 
 The saved trip ID is conversation state. A response cache would save and reuse
 an earlier answer for a later request. The evaluation tracks which paths

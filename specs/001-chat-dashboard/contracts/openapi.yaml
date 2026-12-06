@@ -112,6 +112,7 @@ components:
         dateTo: {type: [string, 'null'], format: date}
         text: {type: [string, 'null'], maxLength: 100}
         station: {enum: [downtown, central, market, union, riverside, west-park, lakeside, null]}
+        destinationStation: {enum: [central, market, union, riverside, west-park, lakeside, null]}
         dayType: {enum: [weekday, weekend, null]}
         bikeType: {enum: [classic, e-bike, null]}
         minDurationMinutes: {type: [integer, 'null'], minimum: 0}
@@ -177,11 +178,12 @@ components:
     TripRow:
       type: object
       additionalProperties: false
-      required: [id, serviceDate, originStation, bikeType, durationMinutes]
+      required: [id, serviceDate, originStation, destinationStation, bikeType, durationMinutes]
       properties:
         id: {type: integer, minimum: 1}
         serviceDate: {type: string, format: date}
         originStation: {type: string}
+        destinationStation: {type: string}
         bikeType: {enum: [classic, e-bike]}
         durationMinutes: {type: integer, minimum: 1}
     TripDetail:

@@ -29,7 +29,7 @@ pub async fn get_trip(
         .station(trip.destination_station_id)
         .ok_or_else(ApiError::unavailable)?;
     Ok(Json(TripDetail {
-        trip: trip_row(trip, origin),
+        trip: trip_row(trip, origin, destination),
         destination_station: destination.name.clone(),
         departure_time: trip.departure_time,
         arrival_time: trip.arrival_time,

@@ -72,6 +72,44 @@ async fn literal_query_returns_the_frozen_fixture_and_stable_sorting() {
 }
 
 #[tokio::test]
+async fn dashboard_matches_departure_and_arrival_against_their_respective_station_ids() {
+    for (filters, count, origin, destination) in [
+        (
+            json!({"destinationStation":"union"}),
+            161,
+            None,
+            Some("Union"),
+        ),
+        (json!({"station":"union"}), 156, Some("Union"), None),
+        (
+            json!({"station":"market","destinationStation":"union"}),
+            32,
+            Some("Market"),
+            Some("Union"),
+        ),
+        (
+            json!({"station":"union","destinationStation":"market"}),
+            28,
+            Some("Union"),
+            Some("Market"),
+        ),
+    ] {
+        let (status, value) = query(fixture(), body(filters, "fixture", 1)).await;
+        assert_eq!(status, StatusCode::OK);
+        let result: DashboardResult = serde_json::from_value(value).unwrap();
+        assert_eq!(result.metrics.matching_trips, count);
+        for row in result.table.rows {
+            if let Some(origin) = origin {
+                assert_eq!(row.origin_station, origin);
+            }
+            if let Some(destination) = destination {
+                assert_eq!(row.destination_station, destination);
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn method_and_error_codes_follow_the_http_contract() {
     let cases = [
         (

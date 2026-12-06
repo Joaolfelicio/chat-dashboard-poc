@@ -12,6 +12,8 @@ The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).
 Each case supplies a prompt, a dashboard snapshot, an exact expected outcome,
 and a critical flag. Some cases also provide chat history. Keep prior fixtures
 and reports so that changes can be compared against the same expectations.
+Some frozen cases expect the app to decline arrival filters because it had yet
+to support them. Interpret those cases against the revision under evaluation.
 
 ## Run the scorers
 
@@ -58,3 +60,23 @@ Report the suite and denominator alongside that fraction.
 
 The [Decision tree](decision-tree.md) shows which steps the app handles locally,
 what Decision chooses, and where the app validates and commits a dashboard change.
+
+## Arrival filter smoke check
+
+A live check against Decision 1.1 initially returned clarification for two of
+four explicit station requests, despite being offered the expected filter.
+The follow-up named the arrival-specific choices and described which station
+role each choice applies. Decision selected the exact expected action on each
+of the four prompts below, and the dashboard `QUERY` returned the fixture count.
+
+| Prompt | Expected filter patch | Matching trips |
+| --- | --- | ---: |
+| Show trips that arrived at Union. | `destinationStation: union` | 161 |
+| Show trips from Market to Union. | `station: market, destinationStation: union` | 32 |
+| Show trips from Union to Market. | `station: union, destinationStation: market` | 28 |
+| Clear the arrival station filter. | `destinationStation: null` | 156 |
+
+The final request started with Union departures and Market arrivals active.
+The other three started with an unfiltered dashboard. This smoke check covers
+these prompts. Playwright separately checks the shared state between chat and
+the direct dashboard controls in Chromium and WebKit.

@@ -28,14 +28,19 @@ pub enum StationFilter {
 
 impl StationFilter {
     pub fn matches(self, station: &Station) -> bool {
+        self.station_id()
+            .map_or(station.downtown, |id| station.id == id)
+    }
+
+    pub fn station_id(self) -> Option<StationId> {
         match self {
-            Self::Downtown => station.downtown,
-            Self::Central => station.id == StationId::Central,
-            Self::Market => station.id == StationId::Market,
-            Self::Union => station.id == StationId::Union,
-            Self::Riverside => station.id == StationId::Riverside,
-            Self::WestPark => station.id == StationId::WestPark,
-            Self::Lakeside => station.id == StationId::Lakeside,
+            Self::Downtown => None,
+            Self::Central => Some(StationId::Central),
+            Self::Market => Some(StationId::Market),
+            Self::Union => Some(StationId::Union),
+            Self::Riverside => Some(StationId::Riverside),
+            Self::WestPark => Some(StationId::WestPark),
+            Self::Lakeside => Some(StationId::Lakeside),
         }
     }
 }
@@ -113,6 +118,8 @@ pub struct FilterSet {
     pub date_to: Option<NaiveDate>,
     pub text: Option<String>,
     pub station: Option<StationFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_station: Option<StationId>,
     pub day_type: Option<DayType>,
     pub bike_type: Option<BikeType>,
     pub min_duration_minutes: Option<u32>,
@@ -182,6 +189,12 @@ pub struct FilterPatch {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
+    pub destination_station: Option<Option<StationId>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub day_type: Option<Option<DayType>>,
     #[serde(
         default,
@@ -204,6 +217,9 @@ impl FilterPatch {
             date_to: self.date_to.unwrap_or(current.date_to),
             text: self.text.clone().unwrap_or_else(|| current.text.clone()),
             station: self.station.unwrap_or(current.station),
+            destination_station: self
+                .destination_station
+                .unwrap_or(current.destination_station),
             day_type: self.day_type.unwrap_or(current.day_type),
             bike_type: self.bike_type.unwrap_or(current.bike_type),
             min_duration_minutes: self
@@ -237,6 +253,7 @@ pub struct TripRow {
     pub id: u32,
     pub service_date: NaiveDate,
     pub origin_station: String,
+    pub destination_station: String,
     pub bike_type: BikeType,
     pub duration_minutes: u32,
 }

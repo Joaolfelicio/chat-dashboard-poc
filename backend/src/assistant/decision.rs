@@ -87,6 +87,14 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
                                 }),
                             );
                         }
+                        Action::SetFilters { ref patch } if patch.destination_station.is_some() => {
+                            let choice = match (patch.station, patch.destination_station) {
+                                (_, Some(None)) => "clear_arrival_station",
+                                (Some(Some(_)), _) => "filter_departure_and_arrival",
+                                _ => "filter_arrival_station",
+                            };
+                            options.insert(choice, Selection::Action(action));
+                        }
                         _ => {
                             options.insert("apply", Selection::Action(action));
                         }
@@ -132,6 +140,14 @@ pub(super) fn offers_actions(input: &InterpretRequest, expected: &[Action]) -> b
 impl Selection {
     fn criterion(&self) -> String {
         match self {
+            Self::Action(action @ Action::SetFilters { patch }) if patch.destination_station.is_some() => {
+                let intent = match (patch.station, patch.destination_station) {
+                    (_, Some(None)) => "The user asks to remove the arrival or destination station filter.",
+                    (Some(Some(_)), _) => "The user asks to show trips from the specified departure station to the specified arrival station.",
+                    _ => "The user asks to show trips arriving, ending, or finishing at the specified destination station.",
+                };
+                format!("{intent} Use the exact operation: {}", serde_json::to_string(action).expect("serialize operation"))
+            }
             Self::Action(action) => format!("Apply this exact supported operation if expressly requested: {}", serde_json::to_string(action).expect("serialize operation")),
             Self::Relative(1) => "Open the next page relative to the view after earlier requested changes.".into(),
             Self::Relative(_) => "Open the previous page relative to the view after earlier requested changes.".into(),
