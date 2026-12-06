@@ -53,3 +53,24 @@ test('unknown trips are transactional, and known trips can be outside current ro
   await expect(page.getByTestId('metric-matching-trips')).toHaveText('0');
   await expect(page.getByRole('complementary', { name: /Trip #/ })).toHaveCount(0);
 });
+
+test('a chat can reopen its last successful trip after closing the drawer', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Open trip #984');
+  const detail = page.getByRole('complementary', { name: 'Trip #984' });
+  await expect(detail).toBeVisible();
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+  await send(page, 'Open trip #99999');
+  await expect(page.getByRole('alert')).toContainText('That trip could not be found');
+  await send(page, 'Reopen that trip.');
+  await expect(detail).toBeVisible();
+  await detail.getByRole('button', { name: 'Close trip details' }).click();
+
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.getByRole('button', { name: 'Dashboards', exact: true }).click();
+  await page.getByRole('button', { name: 'Bike-share trips', exact: true }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+  await send(page, 'Reopen that trip.');
+  await expect(page.getByText('Which trip should I reopen? Enter a trip number.')).toBeVisible();
+  await expect(detail).toHaveCount(0);
+});

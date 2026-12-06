@@ -6,7 +6,7 @@ use regex::Regex;
 use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, TrendMode};
 
 use super::{
-    AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput,
+    AssistantProvider, DashboardContext, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
 };
 
@@ -26,6 +26,25 @@ static TRIP: LazyLock<Regex> = LazyLock::new(|| {
 });
 static PAGE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\bpage\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"));
+const ORDINALS: [&str; 10] = [
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+];
+static ORDINAL_PAGE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(&format!(r"\b({})\s+page\b", ORDINALS.join("|"))));
+static DURATION_RANGE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"\b(?:sort|order|rank)\s+(?:the\s+)?(?:rides|trips)\s+from\s+(longest|shortest)\s+to\s+(longest|shortest)\b",
+    )
+});
+static REOPEN_TRIP: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)^(?:(?:can|could|would)\s+you\s+|please\s+)?
+        (?:reopen\s+(?:(?:the|that|last)\s+)?trip(?:\s+we\s+just\s+looked\s+at)?
+           |open\s+(?:that\s+one|that\s+trip|it)\s+again
+           |open\s+(?:the\s+)?last\s+trip)
+        (?:,?\s+please)?[.!?]?$",
+    )
+});
 static PREVIOUS_PAGE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)\b(?:(?:previous|prev)\s+page|back\s+(?:a|one|1)\s+page)\b"));
 static NEXT_PAGE: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)\bnext\s+page\b"));
@@ -80,7 +99,7 @@ static ARRIVAL_FILTER: LazyLock<Regex> = LazyLock::new(|| {
 });
 static PRESERVE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?ix)\b(?:do\s+not|don['’]t|never)\s+(?:clear|reset|sort|filter|change|update|switch|apply|remove|drop|open)\b
+        r"(?ix)\b(?:do\s+not|don['’]t|never)\s+(?:clear|reset|sort|order|rank|filter|change|update|switch|apply|remove|drop|open)\b
         |\b(?:leave|keep)\s+(?:the\s+)?(?:dashboard|view|filters|sort|chart|everything)
           \s+(?:exactly\s+)?(?:unchanged|as\s+(?:it\s+)?is)\b",
     )
@@ -182,9 +201,9 @@ fn any_filter_criterion(message: &str, matches: impl Fn(&str) -> bool) -> bool {
     })
 }
 
-pub(super) fn guard_filter_request(
+pub(super) fn resolve_locally(
     message: &str,
-    active_day_type: Option<DayType>,
+    dashboard: &DashboardContext,
 ) -> Option<Interpretation> {
     let criteria = QUOTED_SEARCH.replace_all(message, " ");
     if any_filter_criterion(&criteria, |text| ARRIVAL_FILTER.is_match(text)) {
@@ -201,7 +220,7 @@ pub(super) fn guard_filter_request(
         } else {
             DayType::Weekday
         };
-        return Some(if active_day_type == Some(day_type) {
+        return Some(if dashboard.query.filters.day_type == Some(day_type) {
             Interpretation::Actions {
                 actions: vec![Action::SetFilters {
                     patch: FilterPatch {
@@ -218,6 +237,16 @@ pub(super) fn guard_filter_request(
         return Some(clarify(
             "Which day filter did you mean? Choose weekdays, weekends, or all days.",
         ));
+    }
+    if REOPEN_TRIP.is_match(message.trim()) {
+        return Some(
+            match dashboard.last_opened_trip_id.or(dashboard.selected_trip_id) {
+                Some(trip_id) => Interpretation::Actions {
+                    actions: vec![Action::OpenTrip { trip_id }],
+                },
+                None => clarify("Which trip should I reopen? Enter a trip number."),
+            },
+        );
     }
     None
 }
@@ -300,6 +329,26 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
             .filter(|p| *p > 0)
             .map(|page| Action::SetPage { page })
             .ok_or_else(|| clarify("Enter a page number of one or greater."));
+    }
+    if let Some(found) = ORDINAL_PAGE.captures(&lower) {
+        let page = ORDINALS
+            .iter()
+            .position(|ordinal| *ordinal == &found[1])
+            .expect("known page ordinal")
+            + 1;
+        return Ok(Action::SetPage { page });
+    }
+    if let Some(direction) = DURATION_RANGE.captures(&lower) {
+        if direction[1] == direction[2] {
+            return Err(clarify("Should I sort by shortest or longest ride first?"));
+        }
+        return Ok(Action::SetSort {
+            sort: if &direction[1] == "longest" {
+                Sort::DurationDesc
+            } else {
+                Sort::DurationAsc
+            },
+        });
     }
     if let Some(direction) = DURATION_ORDER.captures(&lower) {
         return Ok(Action::SetSort {

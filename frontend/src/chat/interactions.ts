@@ -32,7 +32,12 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
     const proposal = await interpret({
       message: submittedRequest.text,
       recentMessages: chat.transcript.slice(-4).map(({ role, text }) => ({ role, text })),
-      dashboard: view ? { query: view.query, trendMode: view.trendMode, selectedTripId: view.selectedTripId } : null,
+      dashboard: view ? {
+        query: view.query,
+        trendMode: view.trendMode,
+        selectedTripId: view.selectedTripId,
+        lastOpenedTripId: view.lastOpenedTripId,
+      } : null,
     });
     if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message };
     actions = proposal.actions;
@@ -67,7 +72,10 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
   if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
     return { kind: 'unchanged', message: 'The dashboard already shows that view.' };
   }
-  const updated = { ...tentative, snapshot, tripDetail: detail };
+  const updated = {
+    ...tentative, snapshot, tripDetail: detail,
+    lastOpenedTripId: readTrip ? detail?.trip.id : view.lastOpenedTripId,
+  };
   return {
     kind: 'commit', view: updated, message: confirm(actions, updated),
     notice: { interaction: task, actionKinds: [...new Set(actions.map(({ kind }) => kind))] },

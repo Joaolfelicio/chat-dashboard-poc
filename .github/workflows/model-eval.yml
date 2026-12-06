@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Frozen baseline comparison or both Decision follow-up suites
+        description: Frozen baseline comparison or the Decision follow-up suites
         type: choice
         default: comparison
         options:
@@ -70,6 +70,7 @@ jobs:
           if [[ "$EVAL_SUITE" == decision-follow-up ]]; then
             FOUNDRY_MAX_REQUESTS=37 backend/target/debug/eval --decision-holdout > reports/decision-holdout.json
             FOUNDRY_MAX_REQUESTS=35 backend/target/debug/eval --decision-fresh > reports/decision-fresh.json
+            FOUNDRY_MAX_REQUESTS=33 backend/target/debug/eval --decision-context > reports/decision-context.json
           else
             FOUNDRY_MAX_REQUESTS=39 backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
           fi

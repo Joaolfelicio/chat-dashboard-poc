@@ -16,6 +16,7 @@ export interface DashboardView {
   snapshot: DashboardResult;
   trendMode: TrendMode;
   selectedTripId: number | null;
+  lastOpenedTripId?: number;
   tripDetail?: TripDetail;
   layout: Layout;
   narrowPane: 'chat' | 'dashboard';

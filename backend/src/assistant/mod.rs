@@ -37,6 +37,8 @@ pub struct DashboardContext {
     pub trend_mode: TrendMode,
     #[serde(deserialize_with = "Option::deserialize")]
     pub selected_trip_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_opened_trip_id: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -69,6 +71,20 @@ pub trait AssistantProvider: Send + Sync {
 
 pub use stub::Stub;
 
+pub(crate) fn decision_local_resolution(input: &InterpretRequest) -> Option<Interpretation> {
+    input
+        .dashboard
+        .as_ref()
+        .and_then(|dashboard| stub::resolve_locally(&input.message, dashboard))
+}
+
+pub(crate) fn decision_offers_actions(
+    input: &InterpretRequest,
+    expected: &[actions::Action],
+) -> bool {
+    decision::offers_actions(input, expected)
+}
+
 pub async fn interpret(
     provider: &dyn AssistantProvider,
     mut input: InterpretRequest,
@@ -85,16 +101,13 @@ pub async fn interpret(
             "Send a message of 1–2000 characters and up to four recent messages.",
         ));
     }
-    let guarded = if let Some(dashboard) = &mut input.dashboard {
+    if let Some(dashboard) = &mut input.dashboard {
         dashboard.query.normalize()?;
-        if dashboard.selected_trip_id == Some(0) {
+        if dashboard.selected_trip_id == Some(0) || dashboard.last_opened_trip_id == Some(0) {
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
-        stub::guard_filter_request(&input.message, dashboard.query.filters.day_type)
-    } else {
-        None
-    };
-    let output = match guarded {
+    }
+    let output = match decision_local_resolution(&input) {
         Some(interpretation) => ProviderOutput {
             interpretation,
             usage: None,

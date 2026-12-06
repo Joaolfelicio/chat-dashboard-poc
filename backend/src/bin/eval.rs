@@ -1,6 +1,9 @@
 use chat_dashboard::{
     assistant::config::ProviderConfig,
-    eval::{RunOptions, decision_fresh_fixture, decision_holdout_fixture, frozen_fixture, run},
+    eval::{
+        RunOptions, decision_context_fixture, decision_fresh_fixture, decision_holdout_fixture,
+        frozen_fixture, run,
+    },
     trips::{TripRepository, fixture::FixtureRepository},
 };
 use std::time::Duration;
@@ -9,6 +12,7 @@ enum Suite {
     Baseline,
     DecisionHoldout,
     DecisionFresh,
+    DecisionContext,
 }
 
 #[tokio::main]
@@ -22,9 +26,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 suite = Suite::DecisionHoldout
             }
             "--decision-fresh" if matches!(suite, Suite::Baseline) => suite = Suite::DecisionFresh,
+            "--decision-context" if matches!(suite, Suite::Baseline) => {
+                suite = Suite::DecisionContext
+            }
             _ => {
                 return Err(
-                    "Usage: eval [--require-pass] [--decision-holdout | --decision-fresh]".into(),
+                    "Usage: eval [--require-pass] [--decision-holdout | --decision-fresh | --decision-context]".into(),
                 );
             }
         }
@@ -37,6 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Suite::Baseline => frozen_fixture()?,
         Suite::DecisionHoldout => decision_holdout_fixture()?,
         Suite::DecisionFresh => decision_fresh_fixture()?,
+        Suite::DecisionContext => decision_context_fixture()?,
     };
     let repository = FixtureRepository::load()?;
     let request_gap = if config.name == "stub" {
