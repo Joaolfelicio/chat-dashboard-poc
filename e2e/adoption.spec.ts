@@ -21,7 +21,7 @@ async function applyJuneWeekends(page: Page) {
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('Start date').fill('2026-06-01');
   await page.getByLabel('End date').fill('2026-06-30');
-  await page.getByLabel('Station', { exact: true }).selectOption('downtown');
+  await page.getByLabel('Departure station', { exact: true }).selectOption('downtown');
   await page.getByLabel('Day type').selectOption('weekend');
   const recorded = page.waitForResponse(eventsPath);
   await page.getByRole('button', { name: 'Apply filters' }).click();

@@ -6,7 +6,7 @@ test('chat and direct filters, paging, chart and feedback share one state', asyn
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('Start date').fill('2026-06-01');
   await page.getByLabel('End date').fill('2026-06-30');
-  await page.getByLabel('Station', { exact: true }).selectOption('downtown');
+  await page.getByLabel('Departure station', { exact: true }).selectOption('downtown');
   await page.getByLabel('Day type').selectOption('weekend');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   const matching = page.getByTestId('metric-matching-trips');
@@ -76,12 +76,47 @@ test('invalid and transient requests retain the committed view and can be retrie
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('arrival requests preserve the dashboard and discard compound changes', async ({ page }) => {
+test('chat and dashboard controls share independent departure and arrival filters', async ({ page }) => {
+  await attach(page);
+  const matching = page.getByTestId('metric-matching-trips');
+  const firstRow = page.getByRole('table').locator('tbody tr').first();
+  await send(page, 'Show trips that arrived at Union.');
+  await openDashboard(page);
+  await expect(matching).toHaveText('161');
+  await expect(firstRow.getByRole('cell').nth(3)).toHaveText('Union');
+
+  for (const [prompt, count, origin, destination] of [
+    ['Show trips from Market to Union.', '32', 'Market', 'Union'],
+    ['Show trips from Union to Market.', '28', 'Union', 'Market'],
+  ]) {
+    await send(page, prompt);
+    await openDashboard(page);
+    await expect(matching).toHaveText(count);
+    await expect(firstRow.getByRole('cell').nth(2)).toHaveText(origin);
+    await expect(firstRow.getByRole('cell').nth(3)).toHaveText(destination);
+  }
+
+  await page.getByRole('button', { name: 'Remove To Market filter' }).click();
+  await expect(matching).toHaveText('156');
+  await expect(page.getByRole('button', { name: 'Remove From Union filter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await expect(page.getByLabel('Departure station')).toHaveValue('union');
+  await page.getByLabel('Arrival station').selectOption('market');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(matching).toHaveText('28');
+
+  await send(page, 'Clear the arrival station filter.');
+  await openDashboard(page);
+  await expect(matching).toHaveText('156');
+  await expect(page.getByRole('button', { name: 'Remove From Union filter' })).toBeVisible();
+});
+
+test('unresolved arrival requests preserve the dashboard and discard compound changes', async ({ page }) => {
   await attach(page);
   await send(page, 'Show trips departing from Market');
   await expect(page.getByText(/Updated filters/)).toBeVisible();
   await openDashboard(page);
-  const activeFilter = page.getByRole('button', { name: 'Remove Market filter' });
+  const activeFilter = page.getByRole('button', { name: 'Remove From Market filter' });
   await expect(activeFilter).toBeVisible();
   const rows = page.getByRole('table').locator('tbody');
   const originalRows = await rows.innerText();
@@ -93,11 +128,11 @@ test('arrival requests preserve the dashboard and discard compound changes', asy
   });
 
   for (const [index, prompt] of [
-    'Show only trips that arrived at Union.',
-    'Sort by duration descending, then show trips from Market to Union.',
+    'Show trips that arrived at Union or Market.',
+    'Sort by duration descending, then show trips from Market to Unknown.',
   ].entries()) {
     await send(page, prompt);
-    await expect(page.getByText(/Arrival station filters are not supported yet/)).toHaveCount(index + 1);
+    await expect(page.getByText(/Choose one arrival station/)).toHaveCount(index + 1);
     await openDashboard(page);
     await expect(activeFilter).toBeVisible();
     await expect(page.getByLabel('Duration sort')).toHaveValue('fixture');

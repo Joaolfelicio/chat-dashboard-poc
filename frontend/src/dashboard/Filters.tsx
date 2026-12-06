@@ -34,7 +34,8 @@ function chips(filters: FilterSet) {
     entries.push({ keys: ['dateFrom', 'dateTo'], label });
   }
   if (filters.text) entries.push({ keys: ['text'], label: `Search: ${filters.text}` });
-  if (filters.station) entries.push({ keys: ['station'], label: displayChoice(stationOptions, filters.station) });
+  if (filters.station) entries.push({ keys: ['station'], label: `From ${displayChoice(stationOptions, filters.station)}` });
+  if (filters.destinationStation) entries.push({ keys: ['destinationStation'], label: `To ${displayChoice(stations, filters.destinationStation)}` });
   if (filters.dayType) entries.push({ keys: ['dayType'], label: displayChoice(dayOptions, filters.dayType) });
   if (filters.bikeType) entries.push({ keys: ['bikeType'], label: displayChoice(bikeOptions, filters.bikeType) });
   if (filters.minDurationMinutes != null) entries.push({ keys: ['minDurationMinutes'], label: `At least ${filters.minDurationMinutes} min` });
@@ -57,6 +58,7 @@ export function Filters({ filters, apply }: { filters: FilterSet; apply: (action
       dateTo: draft.dateTo || null,
       text: draft.text || null,
       station: draft.station || null,
+      destinationStation: draft.destinationStation || null,
       dayType: draft.dayType || null,
       bikeType: draft.bikeType || null,
       minDurationMinutes: draft.minDurationMinutes ?? null,
@@ -83,7 +85,8 @@ export function Filters({ filters, apply }: { filters: FilterSet; apply: (action
       <label>End date<input type="date" value={draft.dateTo ?? ''} onChange={(event) => field('dateTo', event.target.value)} /></label>
       <label>Text match<input type="search" value={draft.text ?? ''} maxLength={100}
         onChange={(event) => field('text', event.target.value)} placeholder="Station, bike, or trip ID" /></label>
-      <FilterSelect title="Station" choices={stationOptions} value={draft.station} onChange={(value) => field('station', value as FilterSet['station'])} />
+      <FilterSelect title="Departure station" choices={stationOptions} value={draft.station} onChange={(value) => field('station', value as FilterSet['station'])} />
+      <FilterSelect title="Arrival station" choices={stations} value={draft.destinationStation} onChange={(value) => field('destinationStation', value as FilterSet['destinationStation'])} />
       <FilterSelect title="Day type" choices={dayOptions} value={draft.dayType} onChange={(value) => field('dayType', value as FilterSet['dayType'])} />
       <FilterSelect title="Bike type" choices={bikeOptions} value={draft.bikeType} onChange={(value) => field('bikeType', value as FilterSet['bikeType'])} />
       <label>Minimum duration (min)<input type="number" value={draft.minDurationMinutes ?? ''} min={0}

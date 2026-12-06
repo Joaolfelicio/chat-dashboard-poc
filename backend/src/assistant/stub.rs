@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use chrono::{Days, NaiveDate};
 use regex::Regex;
 
-use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, TrendMode};
+use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, StationId, TrendMode};
 
 use super::{
     AssistantProvider, DashboardContext, InterpretRequest, ProviderFuture, ProviderOutput,
@@ -86,17 +86,54 @@ const STATION_FILTERS: [(&str, StationFilter); 7] = [
     ("west park", StationFilter::WestPark),
     ("lakeside", StationFilter::Lakeside),
 ];
-static ARRIVAL_FILTER: LazyLock<Regex> = LazyLock::new(|| {
-    let stations = STATION_FILTERS
+fn station_pattern() -> String {
+    STATION_FILTERS
         .map(|(name, _)| name.replace(' ', r"\s+"))
-        .join("|");
+        .join("|")
+}
+
+static ARRIVAL_FILTER: LazyLock<Regex> = LazyLock::new(|| {
+    let stations = station_pattern();
     pattern(&format!(
         r"(?ix)\b(?:arriv(?:e[ds]?|ing|als?)|destinations?|(?:end|drop[\s-]?off)\s+stations?)\b
         |\b(?:end(?:s|ed|ing)?|finish(?:es|ed|ing)?|drop(?:s|ped|ping)?\s+off)\s+at\b
-        |\b(?:from\s+(?:{stations})(?:\s+station)?|rides?|trips?|heading|headed|going)
-          \s+to\s+(?:{stations})\b"
+        |\bfrom\s+(?:the\s+)?(?:{stations})(?:\s+station)?\s+to\b
+        |\bfrom\s+(?:[a-z][a-z'-]*\s+){{1,4}}to\s+(?:the\s+)?(?:{stations})\b
+        |\b(?:rides?|trips?)\s+to\b
+        |\b(?:heading|headed|going)\s+to\s+(?:the\s+)?(?:{stations})\b"
     ))
 });
+static ARRIVAL_STATION: LazyLock<Regex> = LazyLock::new(|| {
+    let stations = station_pattern();
+    pattern(&format!(
+        r"(?ix)\b(?:arriv(?:e[ds]?|ing|als?)\s+(?:at|in|to)
+            |(?:end(?:s|ed|ing)?|finish(?:es|ed|ing)?|drop(?:s|ped|ping)?\s+off)\s+at
+            |(?:arrival\s+station|destination(?:\s+station)?)(?:\s+is)?
+            |(?:from\s+(?:the\s+)?(?:{stations})(?:\s+station)?|rides?|trips?|heading|headed|going)\s+to)
+          \s+(?:the\s+)?(?P<station>{stations})\b"
+    ))
+});
+const DEPARTURE_ROLE: &str =
+    r"\b(?:left|start(?:s|ed|ing)?\s+(?:at|from)|depart(?:s|ed|ing|ure)?\s+(?:at|from))";
+static DEPARTURE_INTENT: LazyLock<Regex> =
+    LazyLock::new(|| pattern(&format!(r"(?i){DEPARTURE_ROLE}\b")));
+static DEPARTURE_STATION: LazyLock<Regex> = LazyLock::new(|| {
+    let stations = station_pattern();
+    pattern(&format!(
+        r"(?ix)(?:{DEPARTURE_ROLE}|\bfrom)\s+(?:the\s+)?(?P<station>{stations})\b"
+    ))
+});
+static STATION_MENTION: LazyLock<Regex> =
+    LazyLock::new(|| pattern(&format!(r"(?i)\b(?:{})\b", station_pattern())));
+static CLEAR_ARRIVAL: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)^(?:clear|remove)\s+(?:the\s+)?(?:arrival station|destination(?: station)?)\s+filter[.!?]?$",
+    )
+});
+static ARRIVAL_COUNT: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)^\s*(?:how many|count|what(?:'s| is) the count)\b"));
+static DIRECTION_EXCLUSION: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:don['’]t|not|never|except|excluding|without)\b"));
 static PRESERVE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
         r"(?ix)\b(?:do\s+not|don['’]t|never)\s+(?:clear|reset|sort|order|rank|filter|change|update|switch|apply|remove|drop|open)\b
@@ -206,11 +243,6 @@ pub(super) fn resolve_locally(
     dashboard: &DashboardContext,
 ) -> Option<Interpretation> {
     let criteria = QUOTED_SEARCH.replace_all(message, " ");
-    if any_filter_criterion(&criteria, |text| ARRIVAL_FILTER.is_match(text)) {
-        return Some(unsupported(
-            "Arrival station filters are not supported yet. Your dashboard is unchanged.",
-        ));
-    }
     if any_filter_criterion(&criteria, |text| PRESERVE_VIEW.is_match(text)) {
         return Some(unsupported("I’ll leave the dashboard as it is."));
     }
@@ -237,6 +269,31 @@ pub(super) fn resolve_locally(
         return Some(clarify(
             "Which day filter did you mean? Choose weekdays, weekends, or all days.",
         ));
+    }
+    for clause in clauses(message) {
+        let instructions = QUOTED_SEARCH.replace_all(clause, " ");
+        if !any_filter_criterion(&instructions, |text| ARRIVAL_FILTER.is_match(text)) {
+            continue;
+        }
+        if ARRIVAL_COUNT.is_match(clause) {
+            return Some(unsupported(
+                "I can show trips by arrival station in the dashboard. Ask me to show those trips.",
+            ));
+        }
+        if any_filter_criterion(&instructions, |text| DIRECTION_EXCLUSION.is_match(text)) {
+            return Some(clarify(
+                "Which arrival station should I show? Choose a station to include.",
+            ));
+        }
+        match parse_clause(clause, dashboard.query.page) {
+            Ok(Action::SetFilters { patch }) if patch.destination_station.is_some() => {}
+            Err(feedback) => return Some(feedback),
+            _ => {
+                return Some(clarify(
+                    "Which arrival station should I filter by? Send other dashboard changes separately.",
+                ));
+            }
+        }
     }
     if REOPEN_TRIP.is_match(message.trim()) {
         return Some(
@@ -451,22 +508,37 @@ fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
     } else if criteria.contains("weekday") {
         patch.day_type = Some((!clear).then_some(DayType::Weekday));
     }
-    for (name, station) in STATION_FILTERS {
-        if criteria
-            .split(|ch: char| !ch.is_alphanumeric())
-            .any(|word| word == name)
-            || name.contains(' ') && criteria.contains(name)
-        {
-            if patch.station.is_some() && !clear {
-                return Err(clarify(
-                    "Choose one departure station or the downtown group.",
-                ));
-            }
-            patch.station = Some((!clear).then_some(station));
+    if ARRIVAL_FILTER.is_match(criteria) {
+        if CLEAR_ARRIVAL.is_match(original) {
+            patch.destination_station = Some(None);
+            return Ok(patch);
         }
-    }
-    if clear && criteria.contains("station") {
-        patch.station = Some(None);
+        if clear {
+            return Err(clarify(
+                "Which filter should I remove? You can say “clear the arrival station filter.”",
+            ));
+        }
+        let (origin, destination) = directional_stations(criteria)?;
+        patch.station = origin.map(Some);
+        patch.destination_station = Some(Some(destination));
+    } else {
+        for (name, station) in STATION_FILTERS {
+            if criteria
+                .split(|ch: char| !ch.is_alphanumeric())
+                .any(|word| word == name)
+                || name.contains(' ') && criteria.contains(name)
+            {
+                if patch.station.is_some() && !clear {
+                    return Err(clarify(
+                        "Choose one departure station or the downtown group.",
+                    ));
+                }
+                patch.station = Some((!clear).then_some(station));
+            }
+        }
+        if clear && criteria.contains("station") {
+            patch.station = Some(None);
+        }
     }
     if criteria.contains("e-bike") || criteria.contains("electric bike") {
         patch.bike_type = Some((!clear).then_some(BikeType::EBike));
@@ -491,6 +563,51 @@ fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
         patch.date_to = to.map(Some);
     }
     Ok(patch)
+}
+
+fn directional_stations(
+    criteria: &str,
+) -> Result<(Option<StationFilter>, StationId), Interpretation> {
+    let ambiguous = || clarify("Choose one arrival station and, if needed, one departure station.");
+    if criteria.split_whitespace().any(|word| word == "or") {
+        return Err(ambiguous());
+    }
+    let mut bound = Vec::new();
+    let mut origin = None;
+    let mut destination = None;
+    for (pattern, station) in [
+        (&*DEPARTURE_STATION, &mut origin),
+        (&*ARRIVAL_STATION, &mut destination),
+    ] {
+        for captures in pattern.captures_iter(criteria) {
+            let name = captures.name("station").expect("matched station");
+            let normalized = name
+                .as_str()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let (_, value) = STATION_FILTERS
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(&normalized))
+                .expect("station pattern uses the station catalog");
+            if station.is_some_and(|current| current != *value) {
+                return Err(ambiguous());
+            }
+            *station = Some(*value);
+            bound.push(name.range());
+        }
+    }
+    let destination = destination
+        .and_then(StationFilter::station_id)
+        .ok_or_else(ambiguous)?;
+    if (origin.is_none() && DEPARTURE_INTENT.is_match(criteria))
+        || STATION_MENTION
+            .find_iter(criteria)
+            .any(|term| !bound.contains(&term.range()))
+    {
+        return Err(ambiguous());
+    }
+    Ok((origin, destination))
 }
 
 type DateRange = (Option<NaiveDate>, Option<NaiveDate>);

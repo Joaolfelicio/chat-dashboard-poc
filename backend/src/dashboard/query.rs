@@ -22,6 +22,9 @@ fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> b
             .station
             .is_none_or(|selected| selected.matches(station))
         && filters
+            .destination_station
+            .is_none_or(|selected| selected == trip.destination_station_id)
+        && filters
             .day_type
             .is_none_or(|day| is_weekend(trip) == (day == DayType::Weekend))
         && filters.bike_type.is_none_or(|bike| bike == trip.bike_type)
@@ -38,11 +41,12 @@ pub(super) fn is_weekend(trip: &Trip) -> bool {
     matches!(trip.service_date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-pub fn trip_row(trip: &Trip, station: &Station) -> TripRow {
+pub fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow {
     TripRow {
         id: trip.id,
         service_date: trip.service_date,
-        origin_station: station.name.clone(),
+        origin_station: origin.name.clone(),
+        destination_station: destination.name.clone(),
         bike_type: trip.bike_type,
         duration_minutes: trip.duration_minutes,
     }
@@ -89,8 +93,13 @@ pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResu
         .iter()
         .skip((query.page - 1) * PAGE_SIZE)
         .take(PAGE_SIZE)
-        .map(|(trip, station)| trip_row(trip, station))
-        .collect();
+        .map(|(trip, origin)| {
+            let destination = dataset
+                .station(trip.destination_station_id)
+                .ok_or_else(ApiError::unavailable)?;
+            Ok(trip_row(trip, origin, destination))
+        })
+        .collect::<Result<_, ApiError>>()?;
     let table = TablePage {
         page: query.page,
         page_size: PAGE_SIZE,

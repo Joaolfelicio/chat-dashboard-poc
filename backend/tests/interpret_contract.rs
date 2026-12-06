@@ -119,7 +119,7 @@ async fn unsupported_ambiguous_and_invalid_inputs_produce_no_operations() {
 }
 
 #[tokio::test]
-async fn arrival_requests_are_rejected_before_the_provider_can_propose_actions() {
+async fn unresolved_arrival_requests_are_rejected_before_the_provider_can_propose_actions() {
     struct UnexpectedProvider;
     impl AssistantProvider for UnexpectedProvider {
         fn interpret<'a>(&'a self, _: &'a InterpretRequest) -> ProviderFuture<'a> {
@@ -127,32 +127,49 @@ async fn arrival_requests_are_rejected_before_the_provider_can_propose_actions()
         }
     }
 
-    for message in [
-        "Show only trips that arrived at Union.",
-        "Show trips that started at Market and finished at Union.",
-        "Show rides from West Park station to Union.",
-        "Sort by duration descending, then show trips ending at Market.",
-        "Search for “classic” and show arrivals at Union.",
-        "Search for classic and show arrivals at Union.",
+    for (message, expected) in [
+        ("Show trips arriving at Union or Market.", "clarify"),
+        ("Show trips arriving at Union or Unknown.", "clarify"),
+        ("Show rides from Unknown to Union.", "clarify"),
+        (
+            "Sort by duration descending, then show trips ending at Unknown.",
+            "clarify",
+        ),
+        ("Show trips arriving anywhere except Union.", "clarify"),
+        ("How many trips arrived at Union?", "unsupported"),
     ] {
         let request = serde_json::from_value(body(message, dashboard(2))).unwrap();
         let output = interpret_request(&UnexpectedProvider, request)
             .await
             .unwrap();
-        assert_eq!(
-            serde_json::to_value(output.interpretation).unwrap(),
-            json!({"outcome":"unsupported","message":"Arrival station filters are not supported yet. Your dashboard is unchanged."}),
-            "{message}"
-        );
+        let result = serde_json::to_value(output.interpretation).unwrap();
+        assert_eq!(result["outcome"], expected, "{message}");
+        assert!(result.get("actions").is_none(), "{message}");
     }
 }
 
 #[tokio::test]
-async fn departure_filters_and_literal_searches_are_still_supported() {
+async fn station_roles_and_literal_searches_are_distinct() {
     for (message, patch) in [
         (
             "Show trips that departed from Union.",
             json!({"station":"union"}),
+        ),
+        (
+            "Show only trips that arrived at Union.",
+            json!({"destinationStation":"union"}),
+        ),
+        (
+            "Show trips that started at Market and finished at Union.",
+            json!({"station":"market","destinationStation":"union"}),
+        ),
+        (
+            "Show trips from Union to Market.",
+            json!({"station":"union","destinationStation":"market"}),
+        ),
+        (
+            "Clear the arrival station filter.",
+            json!({"destinationStation":null}),
         ),
         ("Set the station to Union.", json!({"station":"union"})),
         (
