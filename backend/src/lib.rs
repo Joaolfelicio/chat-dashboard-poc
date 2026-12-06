@@ -1,5 +1,6 @@
 pub mod analytics;
 pub mod assistant;
+pub mod auth;
 pub mod dashboard;
 pub mod domain;
 pub mod error;
