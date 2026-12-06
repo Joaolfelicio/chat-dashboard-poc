@@ -2,7 +2,7 @@ use std::{collections::HashSet, time::Duration};
 
 use chat_dashboard::{
     assistant::{
-        AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput, Stub,
+        AssistantProvider, AssistantSource, InterpretRequest, ProviderFuture, ProviderOutput, Stub,
         actions::{Action, Interpretation},
     },
     eval::{
@@ -50,6 +50,7 @@ async fn decision_holdout_has_fresh_prompts_and_forwards_their_chat_history() {
                 assert_eq!(input.recent_messages[0].text, "Only Market rides.");
                 assert_eq!(input.dashboard.as_ref().unwrap().query.page, 2);
                 Ok(ProviderOutput {
+                    source: AssistantSource::RustParser,
                     interpretation: Interpretation::Actions {
                         actions: vec![Action::SetPage { page: 3 }],
                     },

@@ -376,10 +376,21 @@ async fn day_of_week_follow_ups_patch_only_the_named_day() {
         ("Only last Monday", "clarify"),
         ("Exclude Mondays", "clarify"),
         ("Don’t include Mondays", "clarify"),
+        ("And Fridays too", "clarify"),
     ] {
         let (status, result) = interpret(body(message, view.clone())).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(result["outcome"], expected, "{message}");
         assert!(result.get("actions").is_none(), "{message}");
     }
+}
+
+#[tokio::test]
+async fn adding_a_named_day_to_weekends_preserves_the_view() {
+    let mut view = dashboard(1);
+    view["query"]["filters"] = json!({"station":"union","dayType":"weekend"});
+    let (status, result) = interpret(body("And Fridays too.", view)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["outcome"], "clarify");
+    assert!(result.get("actions").is_none());
 }

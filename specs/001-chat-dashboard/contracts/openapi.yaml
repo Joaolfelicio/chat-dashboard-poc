@@ -40,6 +40,10 @@ paths:
       responses:
         '200':
           description: An action proposal, clarification, or unsupported outcome
+          headers:
+            Assistant-Source:
+              description: Interpretation path that handled the request
+              schema: {enum: [rust_rule, rust_parser, decision, structured_model]}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Interpretation'}

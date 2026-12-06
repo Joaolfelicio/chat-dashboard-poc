@@ -125,7 +125,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
           return failed(settled, interaction, 'The dashboard changed while this was running. Retry to apply it to the current view.');
         }
         const transcript = chatRequest
-          ? [...settled.transcript, makeMessage('assistant', outcome.message)]
+          ? [...settled.transcript, makeMessage('assistant', outcome.message, outcome.assistantSource)]
           : settled.transcript;
         if (outcome.kind !== 'commit') return { ...settled, transcript };
         commit = outcome.notice;

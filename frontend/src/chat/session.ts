@@ -1,4 +1,4 @@
-import type { DashboardQuery, DashboardResult, TrendMode, TripDetail } from '../api/contracts';
+import type { AssistantSource, DashboardQuery, DashboardResult, TrendMode, TripDetail } from '../api/contracts';
 import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
 
@@ -8,6 +8,7 @@ export interface Message {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  assistantSource?: AssistantSource;
 }
 
 export interface DashboardView {
@@ -52,6 +53,6 @@ export function startingView(snapshot: DashboardResult): DashboardView {
   };
 }
 
-export function makeMessage(role: Message['role'], text: string): Message {
-  return { id: crypto.randomUUID(), role, text };
+export function makeMessage(role: Message['role'], text: string, assistantSource?: AssistantSource): Message {
+  return { id: crypto.randomUUID(), role, text, assistantSource };
 }

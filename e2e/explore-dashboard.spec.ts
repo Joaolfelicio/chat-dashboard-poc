@@ -235,3 +235,25 @@ test('a named-day follow-up narrows the current station and can be edited direct
   await page.getByRole('button', { name: 'Remove Tuesday filter' }).click();
   await expect(matching).toHaveText('177');
 });
+
+test('response details show the actual classification path and survive reload', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show trips from Market');
+  const reply = page.locator('.assistant-message').last();
+  await expect(reply).toContainText('177 matching trips');
+  const details = reply.getByText('Response details', { exact: true });
+  await expect(reply.getByText('Rust parser', { exact: true })).toBeHidden();
+  await details.click();
+  await expect(reply.getByText('Rust parser', { exact: true })).toBeVisible();
+
+  await send(page, 'Only Monday or Friday');
+  await expect(reply).toContainText('Which single day of the week');
+  await reply.getByText('Response details', { exact: true }).click();
+  await expect(reply.getByText('Rust rule', { exact: true })).toBeVisible();
+  await expect(page.locator('.user-message details')).toHaveCount(0);
+
+  await page.reload();
+  await openChat(page);
+  await reply.getByText('Response details', { exact: true }).click();
+  await expect(reply.getByText('Rust rule', { exact: true })).toBeVisible();
+});

@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    AssistantProvider, InterpretRequest, ProviderFuture, ProviderOutput,
+    AssistantProvider, AssistantSource, InterpretRequest, ProviderFuture, ProviderOutput,
     actions::{Action, Interpretation, apply_to_query},
     foundry::{FoundryClient, clarify, invalid_output, unsupported, usage},
     stub::{clauses, parse_clause, relative_page_offset},
@@ -251,6 +251,7 @@ impl AssistantProvider for Decision {
             let questions = plan(input);
             if questions.is_empty() {
                 return Ok(ProviderOutput {
+                    source: AssistantSource::RustRule,
                     interpretation: clarify(),
                     usage: None,
                 });
@@ -260,6 +261,7 @@ impl AssistantProvider for Decision {
                 .post(PATH, &payload(&self.0.deployment, input, &questions))
                 .await?;
             Ok(ProviderOutput {
+                source: AssistantSource::Decision,
                 interpretation: decode(&raw, &questions, input)?,
                 usage: usage(&raw),
             })

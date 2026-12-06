@@ -63,6 +63,8 @@ a { color: inherit; }
 .message p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .35rem; line-height: 1.5; }
 .user-message { margin-left: auto; background: #d9efe9; }
 .assistant-message { background: #f0f4f4; }
+.response-details { margin-top: .55rem; padding-top: .35rem; border-top: 1px solid #c6d7d5; color: var(--muted); font-size: .82rem; }
+.response-details summary { cursor: pointer; }
 .composer { display: flex; align-items: end; gap: .65rem; padding: .65rem; border: 1px solid #bbd0cd; border-radius: 14px; }
 .composer textarea { display: block; width: 100%; min-width: 0; border: 0; padding: .45rem; resize: vertical; }
 .composer textarea::placeholder { color: #536871; }

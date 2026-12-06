@@ -37,6 +37,7 @@ test('browser request and live results match the OpenAPI 3.2 contract', async ({
     dashboard: { query: (await request).postDataJSON(), trendMode: 'line', selectedTripId: null },
   } });
   expect(clarification.status()).toBe(200);
+  expect(clarification.headers()['assistant-source']).toBe('rust_parser');
   matchesSchema('Interpretation', await clarification.json());
   const detail = await page.request.get('/api/trips/984');
   expect(detail.status()).toBe(200);
