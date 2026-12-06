@@ -183,6 +183,8 @@ jobs:
   smoke:
     name: Check the revision through the limited identity
     needs: release
+    # Staging skips candidate-smoke, so check the direct dependency's result.
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: pilot-smoke

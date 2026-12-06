@@ -115,3 +115,12 @@ Analysis reported €0.0303 in posted month-to-date Actual cost across
 the eval and pilot resource groups. Azure had not posted a separate pilot resource-group charge at the time of the query. Posted cost can lag usage.
 The subscription's monthly €10 budget alert remains in place.
 [Successful first promotion](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47678571220)
+
+### First merge-triggered stage
+
+The activation merge staged a new Azure revision. GitHub Actions skipped
+the smoke job because the manual-promotion precheck was skipped earlier in
+the workflow graph. The workflow now checks the successful release job's
+result directly when deciding whether to run smoke. Default traffic stayed
+on the published revision.
+[First merge-triggered staging run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47679265624)
