@@ -58,9 +58,12 @@ The HTTP/1.1 rejection occurs even without the owner session and returns plain
 `Bad Request`. The pilot contract requires literal QUERY on both protocols.
 The app remains on the hold revision at the default hostname. The workflow now
 requires successful smoke evidence for both protocols before promotion.
-Azure documents upstream transport selection. The Envoy 1.40 release notes
-document adding QUERY to its HTTP/1 method parser. We did not verify the
-managed ingress's Envoy version.
+A Microsoft Container Apps maintainer reproduced the same HTTP/1.1 failure
+and HTTP/2 success on an echo app on December 2. Microsoft's issue remains
+under investigation. The Envoy 1.40 release notes document support for QUERY
+in its HTTP/1 method parser. The managed ingress version and its rollout date
+are unverified.
+[Microsoft Container Apps issue #1848](https://github.com/microsoft/azure-container-apps/issues/1848) ·
 [Azure Container Apps networking](https://learn.microsoft.com/azure/container-apps/networking) ·
 [Envoy HTTP/1 QUERY change](https://www.envoyproxy.io/docs/envoy/latest/version_history/v1.40/v1.40.0.html)
 
@@ -73,5 +76,18 @@ two persisted events across two active sessions in the isolated time window,
 with chat interaction share and chat session share both 50%, and one chat event
 attributed to a suggestion.
 
-Live promotion, post-promotion rollback, redeploy persistence, and automatic
-staging remain pending the ingress release gate.
+## Redeploy and enforced ingress gate
+
+The second stage verified all 996 immutable trips and created zero trip
+documents. An adoption report issued while the redeploy was in progress
+returned temporarily unavailable. After the stage, an owner report for the
+same isolated window matched the original two-event report exactly.
+
+The workflow's limited identity received HTTP 400 on literal QUERY over
+HTTP/1.1 and returned 996 trips over negotiated HTTP/2 on the same candidate.
+The dual-protocol check failed before the workflow produced promotion evidence.
+The Azure default hostname kept 100% of its traffic on the hold revision.
+[Second Azure staging and protocol smoke run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47676257578)
+
+Live promotion, post-promotion rollback, and automatic staging remain pending
+the ingress release gate.
