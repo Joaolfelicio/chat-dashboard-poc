@@ -92,7 +92,7 @@ pub(super) fn aggregate(
         })
         .map(|(bucket, _)| bucket)
         .collect();
-    station.sort_by(|first, second| second.count.cmp(&first.count));
+    station.sort_by_key(|bucket| std::cmp::Reverse(bucket.count));
     let day_of_week = day_of_week
         .into_iter()
         .enumerate()
