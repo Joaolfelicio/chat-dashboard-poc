@@ -72,6 +72,30 @@ else:
     raise SystemExit('Unexpected Azure call: ' + ' '.join(args))
 """
 
+CURL = """#!/usr/bin/env python3
+import json, os, pathlib, sys
+args = sys.argv[1:]
+if args[-1].endswith('/healthz'):
+    print('{"status":"ready"}')
+    raise SystemExit(0)
+output = pathlib.Path(args[args.index('--output')+1])
+method = args[args.index('--request')+1]
+fmt = args[len(args)-1-args[::-1].index('--write-out')+1]
+if method == 'QUERY':
+    if '--http1.1' in args and os.environ.get('MOCK_HTTP1_REJECT') == 'true':
+        output.write_text('Bad Request')
+        print('1.1 400', end='')
+    else:
+        filters = json.loads(args[args.index('--data')+1])['filters']
+        count = 32 if 'station' in filters else 161 if filters else 996
+        output.write_text(json.dumps({'metrics':{'matchingTrips':count}}))
+        status = {'%{http_version} %{http_code}': ('1.1 200' if '--http1.1' in args else '2 200')}
+        print(status.get(fmt, '200'), end='')
+else:
+    output.write_text('{"code":"forbidden"}')
+    print('403', end='')
+"""
+
 
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
@@ -144,6 +168,29 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
             [str(ROOT / "infra/release.sh"), *map(str, args)],
             cwd=ROOT, env=self.environment, text=True, capture_output=True, check=False,
         )
+
+    def test_smoke_requires_both_negotiated_http_versions(self):
+        directory = Path(self.temp.name)
+        curl = directory / "curl"
+        curl.write_text(CURL)
+        curl.chmod(0o755)
+        evidence = directory / "protocols.json"
+        environment = self.environment | {
+            "PILOT_AUTH_CLIENT_ID": "app", "PILOT_SMOKE_EVIDENCE": str(evidence),
+        }
+        def smoke(**extra):
+            return subprocess.run(
+                [str(ROOT / "infra/smoke.sh"), HOST], env=environment | extra,
+                cwd=ROOT, text=True, capture_output=True, check=False,
+            )
+        failure = smoke(MOCK_HTTP1_REJECT="true")
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("1.1 400", failure.stderr)
+        self.assertIn("HTTP 2 and returned all 996 trips", failure.stdout)
+        self.assertFalse(evidence.exists())
+        result = smoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(evidence.read_text()), {"url":HOST,"protocols":["1.1","2"]})
 
     def test_stage_verifies_seed_before_candidate_and_leaves_hold_primary(self):
         result = self.run_release("stage", self.manifest)

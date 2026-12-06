@@ -130,7 +130,8 @@ IDs identify principals in access rules.
    publishes the release image, verifies all 996 seed documents, and stages the
    image by registry manifest digest. The default URL keeps the previous revision.
    The first run points it at a readiness-only hold revision.
-2. Wait for the candidate smoke check. Download the `pilot-stage-<attempt>`
+2. Wait for the candidate smoke check. It must negotiate HTTP/1.1 and HTTP/2 and
+   receive the 996-trip result with literal QUERY on both. Download the `pilot-stage-<attempt>`
    artifact from that successful run. Use the candidate URL and revision
    from its `release.json`. Add both the default and the candidate hostname
    redirect URIs ending in `/.auth/login/aad/callback` to the Entra app's **Web**
@@ -143,7 +144,8 @@ IDs identify principals in access rules.
    state_dir="$(mktemp -d)"
    chmod 700 "$state_dir"
    candidate="$(jq -r .candidateUrl release.json)"
-   npm --prefix e2e exec -- playwright codegen --save-storage "$state_dir/owner.json" "$candidate"
+   npm --prefix e2e exec -- playwright codegen --save-storage "$state_dir/owner.json" \
+     "$candidate/.auth/login/aad?post_login_redirect_uri=%2F"
    # Sign in as the owner, verify the dashboard loads, then close the codegen browser.
    EVAL_BROWSER_MODE=pilot EVAL_BROWSER_PROVIDER=decision \
      EVAL_BROWSER_URL="$candidate" EVAL_BROWSER_STORAGE_STATE="$state_dir/owner.json" \

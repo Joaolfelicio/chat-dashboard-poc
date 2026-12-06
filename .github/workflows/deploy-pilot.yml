@@ -147,7 +147,15 @@ jobs:
       - name: Verify fixture results and route limits
         env:
           SMOKE_URL: ${{ needs.release.outputs.smoke_url }}
+          PILOT_SMOKE_EVIDENCE: release-smoke/protocols.json
         run: infra/smoke.sh "$SMOKE_URL"
+      - uses: actions/upload-artifact@v7
+        if: inputs.operation == 'stage'
+        with:
+          name: pilot-smoke-${{ github.run_attempt }}
+          path: release-smoke/protocols.json
+          if-no-files-found: error
+          retention-days: 14
 
   rollback:
     name: Restore previously verified traffic

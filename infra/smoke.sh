@@ -22,6 +22,20 @@ request() {
       --request "$method" "$url$path" "$@"
 }
 
+payload='{"templateId":"bike-share","filters":{},"sort":"fixture","page":1}'
+protocol_failure=0
+for version in 1.1 2; do
+  negotiated="$(request QUERY /api/dashboard "--http$version" \
+    --write-out '%{http_version} %{http_code}' --header 'Content-Type: application/json' --data "$payload")"
+  if [[ "$negotiated" != "$version 200" ]] || ! jq -e '.metrics.matchingTrips == 996' "$response" >/dev/null 2>&1; then
+    printf 'QUERY expected HTTP %s with 996 trips; negotiated protocol and status: %s\n' "$version" "$negotiated" >&2
+    protocol_failure=1
+  else
+    printf 'QUERY negotiated HTTP %s and returned all 996 trips.\n' "$version"
+  fi
+done
+if (( protocol_failure )); then exit 1; fi
+
 for filter in '{}:996' '{"destinationStation":"union"}:161' '{"station":"market","destinationStation":"union"}:32'; do
   filters="${filter%:*}"
   count="${filter##*:}"
@@ -35,4 +49,8 @@ for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/a
   [[ "$(request "$method" "$path")" == 403 ]]
   jq -e '.code == "forbidden"' "$response" >/dev/null
 done
+if [[ -n "${PILOT_SMOKE_EVIDENCE:-}" ]]; then
+  mkdir -p "$(dirname "$PILOT_SMOKE_EVIDENCE")"
+  jq -n --arg url "$url" '{url:$url,protocols:["1.1","2"]}' > "$PILOT_SMOKE_EVIDENCE"
+fi
 printf '%s\n' 'Read-only dashboard smoke checks passed.'
