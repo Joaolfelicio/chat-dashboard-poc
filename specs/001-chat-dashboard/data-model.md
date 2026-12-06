@@ -22,7 +22,9 @@ defines the JSON wire shapes. The browser models and Cosmos documents are intern
   positive numeric `Trip.id` used for ordering and display.
 - Persist all remaining trip fields, plus the string fields `HostedTripDocument.originStationName`
   and `HostedTripDocument.destinationStationName`, the boolean `HostedTripDocument.originDowntown`,
-  and `HostedTripDocument.searchLabels` for normalized station, bike type, and trip ID labels.
+  the string `HostedTripDocument.dayType` for the service date, and
+  `HostedTripDocument.searchLabels` for the normalized departure station, bike type, and
+  trip ID labels. The string document ID is the decimal trip ID.
   Index all application property paths consistently.
 - Push validated filters and stable ordering into parameterized Cosmos DB queries. Add composite
   indexes for duration ascending and descending, each with numeric trip ID ascending for ties.
@@ -64,7 +66,7 @@ defines the JSON wire shapes. The browser models and Cosmos documents are intern
 | Entity | Fields and rules |
 | --- | --- |
 | AdoptionEvent | `AdoptionEvent.sessionId` is a random per-tab UUID. `AdoptionEvent.interactionId` is the original interaction UUID. `AdoptionEvent.occurredAt` is the first successful commit time in UTC. `AdoptionEvent.templateId` is the bike-share template ID. `AdoptionEvent.source` is ui or chat. `AdoptionEvent.actionKinds` is a list of one to six distinct allowed action kinds. `AdoptionEvent.fromSuggestion` is an optional boolean for chat only. |
-| HostedAdoptionDocument | `HostedAdoptionDocument.pilotId` is the string partition key for this pilot. `HostedAdoptionDocument.id` equals the adoption event's interaction UUID. Persist the event fields with these storage keys. |
+| HostedAdoptionDocument | `HostedAdoptionDocument.pilotId` is the string partition key for this pilot. `HostedAdoptionDocument.id` equals the adoption event's interaction UUID. Persist the event fields with these storage keys. Store `occurredAt` as UTC with nine fractional digits so string range queries preserve chronological order. |
 | EvalCase | `EvalCase.id` is a stable case identifier. `EvalCase.prompt` is synthetic input. `EvalCase.dashboard` is the current dashboard context or null. `EvalCase.expected` is the normalized expected outcome. `EvalCase.critical` is a boolean. |
 | EvalRun | `EvalRun.runnerVersion` and `EvalRun.fixtureVersion` identify the runner and fixture. `EvalRun.provider` and `EvalRun.deployment` identify the candidate. `EvalRun.timingContext` captures warm and cold conditions. `EvalRun.caseResults` records per-case pass or fail. `EvalRun.unintendedOperations`, `EvalRun.usageEstimate`, and `EvalRun.aggregateScores` capture unintended outcomes, usage and estimated cost, and summary scores. Only synthetic cases are sent during evals. |
 

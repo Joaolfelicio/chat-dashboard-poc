@@ -4,10 +4,12 @@ use chrono::{NaiveDate, Offset};
 use chrono_tz::America::Chicago;
 use serde::Deserialize;
 
-use super::{Dataset, TripRepository};
+use super::{DATASET_ID, Dataset, TripRepository};
 use crate::{
-    domain::{Station, Trip},
+    dashboard::query,
+    domain::{DashboardQuery, DashboardResult, Station, Trip, TripDetail},
     error::ApiError,
+    storage::RepositoryFuture,
 };
 
 const FIXTURE: &str = include_str!("../../../fixtures/bike-share-v1.json");
@@ -30,7 +32,7 @@ impl FixtureRepository {
         let from = NaiveDate::from_ymd_opt(2026, 4, 6).expect("valid fixture start");
         let to = NaiveDate::from_ymd_opt(2026, 6, 28).expect("valid fixture end");
         let stations: HashSet<_> = fixture.stations.iter().map(|station| station.id).collect();
-        if fixture.dataset_id != "bike-share-v1"
+        if fixture.dataset_id != DATASET_ID
             || fixture.time_zone != "America/Chicago"
             || fixture.trips.len() != 996
             || stations.len() != 6
@@ -66,10 +68,24 @@ impl FixtureRepository {
             trips: fixture.trips,
         }))
     }
+    pub fn dataset(&self) -> Result<&Dataset, ApiError> {
+        Ok(&self.0)
+    }
 }
 
 impl TripRepository for FixtureRepository {
-    fn dataset(&self) -> Result<&Dataset, ApiError> {
-        Ok(&self.0)
+    fn dashboard(&self, request: DashboardQuery) -> RepositoryFuture<'_, DashboardResult> {
+        Box::pin(async move { query::run(&self.0, request) })
+    }
+
+    fn trip(&self, id: u32) -> RepositoryFuture<'_, TripDetail> {
+        Box::pin(async move {
+            let trip = self.0.trip(id).ok_or_else(ApiError::trip_not_found)?;
+            query::trip_detail(trip, &self.0.stations)
+        })
+    }
+
+    fn ready(&self) -> RepositoryFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
     }
 }

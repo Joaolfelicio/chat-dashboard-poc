@@ -8,7 +8,7 @@ use chat_dashboard::{
     domain::{FilterPatch, FilterSet},
     error::ApiError,
     router,
-    trips::{Dataset, TripRepository, fixture::FixtureRepository},
+    trips::{TripRepository, fixture::FixtureRepository},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -31,8 +31,21 @@ fn fixture_loads_and_filter_patch_distinguishes_missing_from_null() {
 struct Unavailable;
 
 impl TripRepository for Unavailable {
-    fn dataset(&self) -> Result<&Dataset, ApiError> {
-        Err(ApiError::unavailable())
+    fn dashboard(
+        &self,
+        _: chat_dashboard::domain::DashboardQuery,
+    ) -> chat_dashboard::storage::RepositoryFuture<'_, chat_dashboard::domain::DashboardResult>
+    {
+        Box::pin(async { Err(ApiError::unavailable()) })
+    }
+    fn trip(
+        &self,
+        _: u32,
+    ) -> chat_dashboard::storage::RepositoryFuture<'_, chat_dashboard::domain::TripDetail> {
+        Box::pin(async { Err(ApiError::unavailable()) })
+    }
+    fn ready(&self) -> chat_dashboard::storage::RepositoryFuture<'_, ()> {
+        Box::pin(async { Err(ApiError::unavailable()) })
     }
 }
 

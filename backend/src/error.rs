@@ -36,6 +36,14 @@ impl ApiError {
         Self::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_input", message)
     }
 
+    pub fn trip_not_found() -> Self {
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "trip_not_found",
+            "That trip could not be found.",
+        )
+    }
+
     pub fn unavailable() -> Self {
         Self::new(
             StatusCode::SERVICE_UNAVAILABLE,

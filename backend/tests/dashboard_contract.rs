@@ -8,7 +8,7 @@ use chat_dashboard::{
     domain::DashboardResult,
     error::ApiError,
     router,
-    trips::{Dataset, TripRepository, fixture::FixtureRepository},
+    trips::{TripRepository, fixture::FixtureRepository},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -164,8 +164,21 @@ async fn method_and_error_codes_follow_the_http_contract() {
     }
     struct Unavailable;
     impl TripRepository for Unavailable {
-        fn dataset(&self) -> Result<&Dataset, ApiError> {
-            Err(ApiError::unavailable())
+        fn dashboard(
+            &self,
+            _: chat_dashboard::domain::DashboardQuery,
+        ) -> chat_dashboard::storage::RepositoryFuture<'_, DashboardResult> {
+            Box::pin(async { Err(ApiError::unavailable()) })
+        }
+        fn trip(
+            &self,
+            _: u32,
+        ) -> chat_dashboard::storage::RepositoryFuture<'_, chat_dashboard::domain::TripDetail>
+        {
+            Box::pin(async { Err(ApiError::unavailable()) })
+        }
+        fn ready(&self) -> chat_dashboard::storage::RepositoryFuture<'_, ()> {
+            Box::pin(async { Err(ApiError::unavailable()) })
         }
     }
     let (status, json) = query(

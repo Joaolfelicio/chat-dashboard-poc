@@ -1,7 +1,4 @@
-use crate::{
-    domain::DashboardQuery,
-    trips::{TripRepository, fixture::FixtureRepository},
-};
+use crate::{domain::DashboardQuery, trips::fixture::FixtureRepository};
 use serde_json::json;
 
 use super::query::run;
