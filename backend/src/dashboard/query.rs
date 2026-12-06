@@ -1,9 +1,9 @@
-use chrono::{Datelike, NaiveDate, Weekday};
+use chrono::{Datelike, NaiveDate};
 
 use crate::{
     domain::{
-        DashboardQuery, DashboardResult, DayType, FilterSet, Sort, Station, TablePage, Trip,
-        TripDetail, TripRow,
+        DashboardQuery, DashboardResult, FilterSet, Sort, Station, TablePage, Trip, TripDetail,
+        TripRow,
     },
     error::ApiError,
     trips::Dataset,
@@ -24,9 +24,7 @@ fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> b
         && filters
             .destination_station
             .is_none_or(|selected| selected == trip.destination_station_id)
-        && filters
-            .day_type
-            .is_none_or(|day| is_weekend(trip) == (day == DayType::Weekend))
+        && filters.matches_weekday(trip.service_date.weekday())
         && filters.bike_type.is_none_or(|bike| bike == trip.bike_type)
         && filters
             .min_duration_minutes
@@ -35,10 +33,6 @@ fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> b
             || station.name.to_lowercase().contains(text)
             || trip.bike_type.label().to_lowercase().contains(text)
             || trip.id.to_string().contains(text))
-}
-
-pub(crate) fn is_weekend(trip: &Trip) -> bool {
-    matches!(trip.service_date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
 fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow {

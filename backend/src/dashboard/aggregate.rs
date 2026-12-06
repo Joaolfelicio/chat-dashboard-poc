@@ -1,11 +1,9 @@
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate, Weekday};
 
 use crate::{
     domain::{BikeType, Bucket, Charts, DayType, FilterSet, Metrics, Station, Trip},
     error::ApiError,
 };
-
-use super::query::is_weekend;
 
 fn bucket(key: impl Into<String>, label: impl Into<String>) -> Bucket {
     Bucket {
@@ -58,7 +56,7 @@ pub(super) fn aggregate(
     let mut weekends = 0;
     for (trip, station) in matching {
         minutes += u64::from(trip.duration_minutes);
-        weekends += usize::from(is_weekend(trip));
+        weekends += usize::from(DayType::Weekend.matches(trip.service_date.weekday()));
         let week_index = usize::try_from(week_number(trip.service_date) - week_number(from))
             .map_err(|_| ApiError::unavailable())?;
         weekly
@@ -95,13 +93,11 @@ pub(super) fn aggregate(
     station.sort_by_key(|bucket| std::cmp::Reverse(bucket.count));
     let day_of_week = day_of_week
         .into_iter()
-        .enumerate()
-        .filter(|(i, _)| {
-            filters
-                .day_type
-                .is_none_or(|day| (*i >= 5) == (day == DayType::Weekend))
-        })
-        .map(|(_, bucket)| bucket)
+        .zip(std::iter::successors(Some(Weekday::Mon), |day| {
+            Some(day.succ())
+        }))
+        .filter(|(_, day)| filters.matches_weekday(*day))
+        .map(|(bucket, _)| bucket)
         .collect();
 
     Ok((

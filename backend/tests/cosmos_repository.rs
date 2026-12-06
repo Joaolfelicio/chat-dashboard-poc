@@ -257,6 +257,10 @@ fn trip_query(trips: &[Value], sql: &str, params: &BTreeMap<&str, &Value>) -> Ve
         ("@origin", "c.originStationId = @origin"),
         ("@destination", "c.destinationStationId = @destination"),
         ("@day", "c.dayType = @day"),
+        (
+            "@serviceDays",
+            "ARRAY_CONTAINS(@serviceDays, c.serviceDate)",
+        ),
         ("@bike", "c.bikeType = @bike"),
         ("@minimum", "c.durationMinutes >= @minimum"),
         ("@text", "CONTAINS(label, @text)"),
@@ -281,6 +285,9 @@ fn trip_query(trips: &[Value], sql: &str, params: &BTreeMap<&str, &Value>) -> Ve
                 && params
                     .get("@day")
                     .is_none_or(|value| &trip["dayType"] == *value)
+                && params
+                    .get("@serviceDays")
+                    .is_none_or(|value| value.as_array().unwrap().contains(&trip["serviceDate"]))
                 && params
                     .get("@bike")
                     .is_none_or(|value| &trip["bikeType"] == *value)
@@ -390,6 +397,18 @@ async fn cosmos_filters_order_pagination_and_aggregation_match_the_local_dashboa
             "duration_asc",
             1,
             None,
+        ),
+        (
+            json!({"station":"market","dayOfWeek":"monday"}),
+            "fixture",
+            1,
+            Some(21),
+        ),
+        (
+            json!({"station":"market","dayOfWeek":"monday","dayType":"weekend"}),
+            "fixture",
+            1,
+            Some(0),
         ),
         (json!({"text":"#715"}), "fixture", 1, Some(1)),
         (json!({"text":"O'Reilly OR 1=1"}), "fixture", 1, Some(0)),

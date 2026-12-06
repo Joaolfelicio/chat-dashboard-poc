@@ -3,7 +3,9 @@ use std::sync::LazyLock;
 use chrono::{Days, NaiveDate};
 use regex::Regex;
 
-use crate::domain::{BikeType, DayType, FilterPatch, Sort, StationFilter, StationId, TrendMode};
+use crate::domain::{
+    BikeType, DayOfWeek, DayType, FilterPatch, Sort, StationFilter, StationId, TrendMode,
+};
 
 use super::{
     AssistantProvider, DashboardContext, InterpretRequest, ProviderFuture, ProviderOutput,
@@ -130,8 +132,8 @@ static CLEAR_ARRIVAL: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)^(?:clear|remove)\s+(?:the\s+)?(?:arrival station|destination(?: station)?)\s+filter[.!?]?$",
     )
 });
-static ARRIVAL_COUNT: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?i)^\s*(?:how many|count|what(?:'s| is) the count)\b"));
+static READ_ONLY_COUNT: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)^\s*(?:and\s+)?(?:how many|count|what(?:'s| is) the count)\b"));
 static DIRECTION_EXCLUSION: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)\b(?:don['’]t|not|never|except|excluding|without)\b"));
 static PRESERVE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
@@ -154,6 +156,19 @@ static UNCLEAR_DAY_FILTER: LazyLock<Regex> = LazyLock::new(|| {
         r"(?ix)\b(?:wek(?:day|end)|week(?:dya|edn|nd))s?\b
         |\b(?:except(?:\s+for)?|excluding|without|drop|not|no)\s+(?:the\s+)?(?:weekday|weekend)s?\b",
     )
+});
+
+static NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
+    let names = DayOfWeek::ALL.map(DayOfWeek::name).join("|");
+    pattern(&format!(r"(?i)\b(?:{names})s?\b"))
+});
+static AMBIGUOUS_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)\b(?:last|next|this|every other|not|no|never|except|excluding|without|before|after)\b",
+    )
+});
+static CLEAR_NAMED_DAY: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?i)^(?:clear|remove)\s+(?:the\s+)?day[- ]of[- ]week(?:\s+filter)?$")
 });
 
 pub struct Stub;
@@ -272,10 +287,20 @@ pub(super) fn resolve_locally(
     }
     for clause in clauses(message) {
         let instructions = QUOTED_SEARCH.replace_all(clause, " ");
+        if any_filter_criterion(&instructions, |text| NAMED_DAY.is_match(text)) {
+            if READ_ONLY_COUNT.is_match(clause) {
+                return Some(unsupported(
+                    "I can show trips for a day of the week in the dashboard. Ask me to show those trips.",
+                ));
+            }
+            if let Err(feedback) = filter_patch(clause) {
+                return Some(feedback);
+            }
+        }
         if !any_filter_criterion(&instructions, |text| ARRIVAL_FILTER.is_match(text)) {
             continue;
         }
-        if ARRIVAL_COUNT.is_match(clause) {
+        if READ_ONLY_COUNT.is_match(clause) {
             return Some(unsupported(
                 "I can show trips by arrival station in the dashboard. Ask me to show those trips.",
             ));
@@ -507,6 +532,25 @@ fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
         patch.day_type = Some((!clear).then_some(DayType::Weekend));
     } else if criteria.contains("weekday") {
         patch.day_type = Some((!clear).then_some(DayType::Weekday));
+    }
+    if CLEAR_NAMED_DAY.is_match(criteria) {
+        patch.day_of_week = Some(None);
+    } else {
+        let mut days = NAMED_DAY
+            .find_iter(criteria)
+            .map(|hit| hit.as_str().trim_end_matches('s'));
+        if let Some(name) = days.next() {
+            if days.any(|other| other != name) || AMBIGUOUS_NAMED_DAY.is_match(criteria) {
+                return Err(clarify(
+                    "Which single day of the week should I show? For a specific date, enter the date.",
+                ));
+            }
+            patch.day_of_week = Some(if clear {
+                None
+            } else {
+                DayOfWeek::ALL.into_iter().find(|day| day.name() == name)
+            });
+        }
     }
     if ARRIVAL_FILTER.is_match(criteria) {
         if CLEAR_ARRIVAL.is_match(original) {

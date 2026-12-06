@@ -346,3 +346,38 @@ async fn reopening_requires_structured_trip_context() {
     assert_eq!(response["outcome"], "clarify");
     assert!(response.get("actions").is_none());
 }
+
+#[tokio::test]
+async fn day_of_week_follow_ups_patch_only_the_named_day() {
+    let mut view = dashboard(2);
+    view["query"]["filters"] = json!({"station":"market","dayOfWeek":"monday"});
+    for (message, expected) in [
+        (
+            "And only on Fridays",
+            json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":{"dayOfWeek":"friday"}}]}),
+        ),
+        (
+            "Clear the day-of-week filter",
+            json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":{"dayOfWeek":null}}]}),
+        ),
+        (
+            "Search for “Monday”",
+            json!({"outcome":"actions","actions":[{"kind":"set_filters","patch":{"text":"Monday"}}]}),
+        ),
+    ] {
+        let (status, result) = interpret(body(message, view.clone())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result, expected, "{message}");
+    }
+
+    for (message, expected) in [
+        ("And how many of those were on Monday?", "unsupported"),
+        ("Only Monday or Friday", "clarify"),
+        ("Only last Monday", "clarify"),
+    ] {
+        let (status, result) = interpret(body(message, view.clone())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["outcome"], expected, "{message}");
+        assert!(result.get("actions").is_none(), "{message}");
+    }
+}

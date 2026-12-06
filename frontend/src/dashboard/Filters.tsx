@@ -5,6 +5,10 @@ type FilterKey = keyof FilterSet;
 
 const stationOptions = [['downtown', 'Downtown stations'], ...stations] as const;
 const dayOptions = [['weekday', 'Weekdays'], ['weekend', 'Weekends']] as const;
+const weekDayOptions = [
+  ['monday', 'Monday'], ['tuesday', 'Tuesday'], ['wednesday', 'Wednesday'], ['thursday', 'Thursday'],
+  ['friday', 'Friday'], ['saturday', 'Saturday'], ['sunday', 'Sunday'],
+] as const;
 const bikeOptions = [['classic', 'Classic'], ['e-bike', 'E-bike']] as const;
 type Option = readonly [value: string, label: string];
 
@@ -37,6 +41,7 @@ function chips(filters: FilterSet) {
   if (filters.station) entries.push({ keys: ['station'], label: `From ${displayChoice(stationOptions, filters.station)}` });
   if (filters.destinationStation) entries.push({ keys: ['destinationStation'], label: `To ${displayChoice(stations, filters.destinationStation)}` });
   if (filters.dayType) entries.push({ keys: ['dayType'], label: displayChoice(dayOptions, filters.dayType) });
+  if (filters.dayOfWeek) entries.push({ keys: ['dayOfWeek'], label: displayChoice(weekDayOptions, filters.dayOfWeek) });
   if (filters.bikeType) entries.push({ keys: ['bikeType'], label: displayChoice(bikeOptions, filters.bikeType) });
   if (filters.minDurationMinutes != null) entries.push({ keys: ['minDurationMinutes'], label: `At least ${filters.minDurationMinutes} min` });
   return entries;
@@ -60,6 +65,7 @@ export function Filters({ filters, apply }: { filters: FilterSet; apply: (action
       station: draft.station || null,
       destinationStation: draft.destinationStation || null,
       dayType: draft.dayType || null,
+      dayOfWeek: draft.dayOfWeek || null,
       bikeType: draft.bikeType || null,
       minDurationMinutes: draft.minDurationMinutes ?? null,
     };
@@ -88,6 +94,7 @@ export function Filters({ filters, apply }: { filters: FilterSet; apply: (action
       <FilterSelect title="Departure station" choices={stationOptions} value={draft.station} onChange={(value) => field('station', value as FilterSet['station'])} />
       <FilterSelect title="Arrival station" choices={stations} value={draft.destinationStation} onChange={(value) => field('destinationStation', value as FilterSet['destinationStation'])} />
       <FilterSelect title="Day type" choices={dayOptions} value={draft.dayType} onChange={(value) => field('dayType', value as FilterSet['dayType'])} />
+      <FilterSelect title="Day of week" choices={weekDayOptions} value={draft.dayOfWeek} onChange={(value) => field('dayOfWeek', value as FilterSet['dayOfWeek'])} />
       <FilterSelect title="Bike type" choices={bikeOptions} value={draft.bikeType} onChange={(value) => field('bikeType', value as FilterSet['bikeType'])} />
       <label>Minimum duration (min)<input type="number" value={draft.minDurationMinutes ?? ''} min={0}
         onChange={(event) => field('minDurationMinutes', event.target.value === '' ? null : event.target.valueAsNumber)} /></label>

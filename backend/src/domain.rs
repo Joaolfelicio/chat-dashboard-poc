@@ -1,4 +1,4 @@
-use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
@@ -68,6 +68,59 @@ pub enum DayType {
     Weekend,
 }
 
+impl DayType {
+    pub(crate) fn matches(self, day: Weekday) -> bool {
+        self == Self::for_weekday(day)
+    }
+
+    pub(crate) fn for_weekday(day: Weekday) -> Self {
+        match day {
+            Weekday::Sat | Weekday::Sun => Self::Weekend,
+            _ => Self::Weekday,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DayOfWeek {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+impl DayOfWeek {
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Monday,
+        Self::Tuesday,
+        Self::Wednesday,
+        Self::Thursday,
+        Self::Friday,
+        Self::Saturday,
+        Self::Sunday,
+    ];
+
+    pub(crate) fn matches(self, day: Weekday) -> bool {
+        Self::ALL[day.num_days_from_monday() as usize] == self
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Monday => "monday",
+            Self::Tuesday => "tuesday",
+            Self::Wednesday => "wednesday",
+            Self::Thursday => "thursday",
+            Self::Friday => "friday",
+            Self::Saturday => "saturday",
+            Self::Sunday => "sunday",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sort {
@@ -121,11 +174,20 @@ pub struct FilterSet {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub destination_station: Option<StationId>,
     pub day_type: Option<DayType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day_of_week: Option<DayOfWeek>,
     pub bike_type: Option<BikeType>,
     pub min_duration_minutes: Option<u32>,
 }
 
 impl FilterSet {
+    pub(crate) fn matches_weekday(&self, day: Weekday) -> bool {
+        self.day_type.is_none_or(|kind| kind.matches(day))
+            && self
+                .day_of_week
+                .is_none_or(|selected| selected.matches(day))
+    }
+
     pub(crate) fn search_term(&self) -> String {
         let text = self.text.as_deref().unwrap_or_default().to_lowercase();
         if let Some(id) = text
@@ -212,6 +274,12 @@ pub struct FilterPatch {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
+    pub day_of_week: Option<Option<DayOfWeek>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub bike_type: Option<Option<BikeType>>,
     #[serde(
         default,
@@ -232,6 +300,7 @@ impl FilterPatch {
                 .destination_station
                 .unwrap_or(current.destination_station),
             day_type: self.day_type.unwrap_or(current.day_type),
+            day_of_week: self.day_of_week.unwrap_or(current.day_of_week),
             bike_type: self.bike_type.unwrap_or(current.bike_type),
             min_duration_minutes: self
                 .min_duration_minutes

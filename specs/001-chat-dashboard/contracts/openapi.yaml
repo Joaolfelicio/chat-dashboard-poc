@@ -114,6 +114,7 @@ components:
         station: {enum: [downtown, central, market, union, riverside, west-park, lakeside, null]}
         destinationStation: {enum: [central, market, union, riverside, west-park, lakeside, null]}
         dayType: {enum: [weekday, weekend, null]}
+        dayOfWeek: {enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday, null]}
         bikeType: {enum: [classic, e-bike, null]}
         minDurationMinutes: {type: [integer, 'null'], minimum: 0}
     Sort:

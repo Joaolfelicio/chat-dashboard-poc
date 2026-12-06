@@ -95,6 +95,14 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
                             };
                             options.insert(choice, Selection::Action(action));
                         }
+                        Action::SetFilters { ref patch } if patch.day_of_week.is_some() => {
+                            let choice = if patch.day_of_week == Some(None) {
+                                "clear_day_of_week"
+                            } else {
+                                "filter_day_of_week"
+                            };
+                            options.insert(choice, Selection::Action(action));
+                        }
                         _ => {
                             options.insert("apply", Selection::Action(action));
                         }
@@ -147,6 +155,14 @@ impl Selection {
                     _ => "The user asks to show trips arriving, ending, or finishing at the specified destination station.",
                 };
                 format!("{intent} Use the exact operation: {}", serde_json::to_string(action).expect("serialize operation"))
+            }
+            Self::Action(action @ Action::SetFilters { patch }) if patch.day_of_week.is_some() => {
+                let intent = if patch.day_of_week == Some(None) {
+                    "The user asks to remove the exact day-of-week filter."
+                } else {
+                    "The user asks to show trips on the specified day of the week. A follow-up that names a day narrows the current view to that day. Preserve all filters omitted from the patch."
+                };
+                format!("{intent} Use this operation only if every value in the patch was requested: {}", serde_json::to_string(action).expect("serialize operation"))
             }
             Self::Action(action) => format!("Apply this exact supported operation if expressly requested: {}", serde_json::to_string(action).expect("serialize operation")),
             Self::Relative(1) => "Open the next page relative to the view after earlier requested changes.".into(),

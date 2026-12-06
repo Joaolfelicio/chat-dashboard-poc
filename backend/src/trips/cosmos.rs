@@ -1,10 +1,10 @@
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
 use super::{DATASET_ID, Dataset, TripRepository, fixture::FixtureRepository};
 use crate::{
     cosmos::{CosmosClient, SqlQuery},
-    dashboard::query::{date_bounds, is_weekend, render, trip_detail},
+    dashboard::query::{date_bounds, render, trip_detail},
     domain::{DashboardQuery, DashboardResult, DayType, Sort, Station, Trip, TripDetail},
     error::ApiError,
     storage::RepositoryFuture,
@@ -93,12 +93,12 @@ pub fn hosted_trip_document(dataset: &Dataset, trip: &Trip) -> Result<Value, Api
         "originStationName": origin.name,
         "destinationStationName": destination.name,
         "originDowntown": origin.downtown,
-        "dayType": if is_weekend(trip) { DayType::Weekend } else { DayType::Weekday },
+        "dayType": DayType::for_weekday(trip.service_date.weekday()),
         "searchLabels": [origin.name.to_lowercase(), trip.bike_type.label().to_lowercase(), trip.id.to_string()],
     }))
 }
 
-fn select(query: &DashboardQuery) -> SqlQuery {
+fn select(query: &DashboardQuery, (first, last): (NaiveDate, NaiveDate)) -> SqlQuery {
     let filters = &query.filters;
     let mut sql = SqlQuery::new(concat!(
         r#"SELECT VALUE {"id":c.tripId,"serviceDate":c.serviceDate,"originStationId":c.originStationId,"#,
@@ -129,6 +129,19 @@ fn select(query: &DashboardQuery) -> SqlQuery {
     if let Some(day) = filters.day_type {
         sql.filter("c.dayType = @day", "@day", day);
     }
+    if let Some(day) = filters.day_of_week {
+        // Use the stored service dates so existing immutable documents need no migration.
+        let dates: Vec<_> = first
+            .iter_days()
+            .take_while(|date| *date <= last)
+            .filter(|date| day.matches(date.weekday()))
+            .collect();
+        sql.filter(
+            "ARRAY_CONTAINS(@serviceDays, c.serviceDate)",
+            "@serviceDays",
+            dates,
+        );
+    }
     if let Some(bike) = filters.bike_type {
         sql.filter("c.bikeType = @bike", "@bike", bike);
     }
@@ -157,7 +170,12 @@ impl TripRepository for CosmosTrips {
             query.normalize()?;
             let trips = self
                 .client
-                .query::<Trip>(&self.database, CONTAINER, DATASET_ID, &select(&query))
+                .query::<Trip>(
+                    &self.database,
+                    CONTAINER,
+                    DATASET_ID,
+                    &select(&query, self.bounds),
+                )
                 .await?;
             let matching = trips
                 .iter()
