@@ -9,7 +9,7 @@ use axum::{
 use crate::{
     assistant::{
         self, AssistantSource,
-        actions::{Action, Interpretation, apply_to_query},
+        actions::{Action, Interpretation, TripSelection, apply_to_query},
     },
     domain::{DashboardQuery, Sort},
     error::{ApiError, json_body},
@@ -35,7 +35,7 @@ pub async fn interpret(
         AssistantSource::StructuredModel => "structured_model",
     };
     let interpretation =
-        resolve_ranked_trip(state.trips.as_ref(), query, result.interpretation).await?;
+        resolve_trip_lookups(state.trips.as_ref(), query, result.interpretation).await?;
     Ok((
         [
             ("server-timing", timing),
@@ -45,7 +45,7 @@ pub async fn interpret(
     ))
 }
 
-async fn resolve_ranked_trip(
+async fn resolve_trip_lookups(
     trips: &dyn TripRepository,
     query: Option<DashboardQuery>,
     interpretation: Interpretation,
@@ -53,28 +53,54 @@ async fn resolve_ranked_trip(
     let Interpretation::Actions { mut actions } = interpretation else {
         return Ok(interpretation);
     };
-    if !actions.contains(&Action::OpenLongestTrip) {
+    if !actions
+        .iter()
+        .any(|action| matches!(action, Action::LookupTrip { .. }))
+    {
         return Ok(Interpretation::Actions { actions });
     }
     let mut query = query.ok_or_else(|| ApiError::invalid("Attach a dashboard first."))?;
     for action in &mut actions {
-        if *action != Action::OpenLongestTrip {
+        let Action::LookupTrip { lookup } = action else {
             apply_to_query(&mut query, action)?;
             continue;
-        }
-        let ranked = trips
-            .dashboard(DashboardQuery {
-                sort: Sort::DurationDesc,
-                page: 1,
-                ..query.clone()
-            })
-            .await?;
-        let Some(trip) = ranked.table.rows.first() else {
+        };
+        let mut lookup_query = query.clone();
+        lookup_query.page = 1;
+        lookup_query.sort = match (lookup.duration_minutes, lookup.selection) {
+            (Some(_), _) => Sort::DurationAsc,
+            (None, TripSelection::Longest) => Sort::DurationDesc,
+            (None, TripSelection::Unique) => Sort::Fixture,
+        };
+        let filters = &mut lookup_query.filters;
+        filters.station = lookup.station.or(filters.station);
+        filters.destination_station = lookup.destination_station.or(filters.destination_station);
+        filters.min_duration_minutes = lookup.duration_minutes.or(filters.min_duration_minutes);
+
+        // In duration order, exact matches are at the head of the lower-bounded query.
+        let result = trips.dashboard(lookup_query).await?;
+        let mut matches = result.table.rows.iter().filter(|trip| {
+            lookup
+                .duration_minutes
+                .is_none_or(|minutes| trip.duration_minutes == minutes)
+        });
+        let Some(first) = matches.next() else {
             return Ok(Interpretation::Clarify {
-                message: "No trips match these filters. Try changing a filter before opening the longest trip.".into(),
+                message: "No trips matched that description. Try a different route or duration, or enter a trip number.".into(),
             });
         };
-        *action = Action::OpenTrip { trip_id: trip.id };
+        if let Some(other) = matches.next().filter(|other| {
+            lookup.selection == TripSelection::Unique
+                || first.duration_minutes == other.duration_minutes
+        }) {
+            return Ok(Interpretation::Clarify {
+                message: format!(
+                    "Multiple trips match, including #{} and #{}. Which trip number should I open?",
+                    first.id, other.id
+                ),
+            });
+        }
+        *action = Action::OpenTrip { trip_id: first.id };
     }
     Ok(Interpretation::Actions { actions })
 }

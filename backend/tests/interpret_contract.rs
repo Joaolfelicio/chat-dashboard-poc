@@ -417,10 +417,10 @@ async fn longest_trip_action_resolves_across_the_entire_filtered_view() {
     assert!(result.get("actions").is_none());
 
     let (_, result) = interpret(body("Clear all filters, then open the longest trip.", view)).await;
-    assert_eq!(
-        result,
-        json!({"outcome":"actions","actions":[{"kind":"clear_filters"},{"kind":"open_trip","tripId":402}]})
-    );
+    assert_eq!(result["outcome"], "clarify");
+    assert!(result["message"].as_str().unwrap().contains("#402"));
+    assert!(result["message"].as_str().unwrap().contains("#670"));
+    assert!(result.get("actions").is_none());
 
     let mut empty = dashboard(1);
     empty["query"]["filters"] = json!({"text":"nothing-matches-this"});
@@ -428,4 +428,68 @@ async fn longest_trip_action_resolves_across_the_entire_filtered_view() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(result["outcome"], "clarify");
     assert!(result.get("actions").is_none());
+}
+
+#[tokio::test]
+async fn lookup_combines_route_and_exact_duration_without_patching_the_dashboard() {
+    for (message, trip_id) in [
+        (
+            "Open the trip from Market to Union that took 19 minutes.",
+            729,
+        ),
+        (
+            "Can you open the Market to Union ride that took 19 minutes?",
+            729,
+        ),
+        (
+            "Open the trip from Market to Union that took 1 hour and 10 minutes.",
+            984,
+        ),
+        ("Open the 19-minute trip from Market to Union.", 729),
+        ("Pull up the longest ride that ended at Union.", 984),
+        (
+            "Open the trip from Union to Market that took 18 minutes.",
+            238,
+        ),
+    ] {
+        let (status, result) = interpret(body(message, dashboard(3))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            result,
+            json!({"outcome":"actions","actions":[{"kind":"open_trip","tripId":trip_id}]}),
+            "{message}"
+        );
+    }
+
+    for (message, feedback) in [
+        (
+            "Can you open the Market to Union ride that took 18 minutes?",
+            "No trips matched",
+        ),
+        (
+            "Open the trip from Market to Union that took 7 minutes",
+            "Multiple trips match",
+        ),
+        (
+            "Open that Market trip.",
+            "Enter the departure or arrival station",
+        ),
+        (
+            "I’m looking for that short ride from Union to Market, around five minutes.",
+            "exact duration",
+        ),
+        (
+            "Show me the Market to Union rides under 20 minutes.",
+            "minimum duration",
+        ),
+    ] {
+        let (status, result) = interpret(body(message, dashboard(3))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["outcome"], "clarify", "{message}");
+        assert!(
+            result["message"].as_str().unwrap().contains(feedback),
+            "{message}: {result}"
+        );
+        assert!(result.get("actions").is_none(), "{message}");
+    }
 }
