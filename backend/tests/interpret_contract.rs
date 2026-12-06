@@ -394,3 +394,38 @@ async fn adding_a_named_day_to_weekends_preserves_the_view() {
     assert_eq!(result["outcome"], "clarify");
     assert!(result.get("actions").is_none());
 }
+
+#[tokio::test]
+async fn longest_trip_action_resolves_across_the_entire_filtered_view() {
+    let mut view = dashboard(3);
+    view["query"]["filters"] = json!({"station":"market","dayOfWeek":"monday"});
+    for message in [
+        "Open the trip with longest duration",
+        "Open the longest ride.",
+        "Can I see the trip that took the most time?",
+    ] {
+        let (status, result) = interpret(body(message, view.clone())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            result,
+            json!({"outcome":"actions","actions":[{"kind":"open_trip","tripId":70}]}),
+            "{message}",
+        );
+    }
+    let (_, result) = interpret(body("How long was the longest ride?", view.clone())).await;
+    assert_ne!(result["outcome"], "actions");
+    assert!(result.get("actions").is_none());
+
+    let (_, result) = interpret(body("Clear all filters, then open the longest trip.", view)).await;
+    assert_eq!(
+        result,
+        json!({"outcome":"actions","actions":[{"kind":"clear_filters"},{"kind":"open_trip","tripId":402}]})
+    );
+
+    let mut empty = dashboard(1);
+    empty["query"]["filters"] = json!({"text":"nothing-matches-this"});
+    let (status, result) = interpret(body("Open the longest trip", empty)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["outcome"], "clarify");
+    assert!(result.get("actions").is_none());
+}

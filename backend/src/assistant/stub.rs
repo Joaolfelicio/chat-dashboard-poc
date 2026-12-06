@@ -27,6 +27,18 @@ static TRIP: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?(?:trip\s*)?#\s*(\d+)\b|\b(?:open|inspect|show(?: me)?|look up|details for)\s+(?:the\s+)?trip\s+(\d+)\b",
     )
 });
+static OPEN_LONGEST_TRIP: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?ix)^(?:(?:can|could|would)\s+you\s+|please\s+)?
+        (?:open|inspect|pull\s+up|(?:can|could|may)\s+I\s+see|show\s+(?:me\s+)?(?:the\s+)?details\s+(?:for|of))
+        \s+(?:the\s+)?
+        (?:longest\s+(?:trip|ride)(?:\s+by\s+duration)?
+           |(?:trip|ride)\s+(?:with\s+(?:the\s+)?longest\s+duration
+              |that\s+took\s+(?:the\s+)?(?:longest|most\s+time)))
+        (?:\s+(?:in|from|among)\s+(?:this\s+view|these\s+results|the\s+current\s+(?:view|results)))?
+        (?:,?\s+please)?$",
+    )
+});
 static PAGE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"\bpage\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"));
 const ORDINALS: [&str; 10] = [
@@ -388,6 +400,9 @@ pub(super) fn parse_clause(clause: &str, page: usize) -> Result<Action, Interpre
         || lower == "show all trips"
     {
         return Ok(Action::ClearFilters);
+    }
+    if OPEN_LONGEST_TRIP.is_match(&lower) {
+        return Ok(Action::OpenLongestTrip);
     }
     if let Some(found) = TRIP.captures(&instructions) {
         let id = found

@@ -32,6 +32,7 @@ paths:
     post:
       operationId: interpretAssistantMessage
       summary: Interpret a message without applying dashboard state
+      description: A request to open the longest trip is resolved to a concrete open_trip action using the active filters.
       requestBody:
         required: true
         content:
