@@ -94,5 +94,24 @@ The Azure default hostname kept 100% of its traffic on the hold revision.
 On December 6, the owner approved HTTP/2 as the supported protocol for
 literal QUERY in this pilot. Promotion requires a fresh smoke check on the
 same candidate and digest used for owner timing. HTTP/1.1 remains a known
-compatibility gap. Live promotion, rollback, and automatic staging are
-tracked below as the deployments run.
+compatibility gap. The live rollback and promotion results follow.
+
+### Live rollback exercise
+
+The workflow rechecked the first owner-timed candidate over HTTP/2, routed
+the default hostname to that revision, and passed the public read-only smoke
+checks. A deliberate failure then exercised the workflow's rollback job.
+Azure control-plane traffic showed 100% restored to the original hold
+revision and 0% on the candidate. The rollback did not modify Cosmos data.
+[Live rollback exercise](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47678129579)
+
+### First promotion
+
+A second promotion freshly rechecked the timed candidate, routed 100% of
+default traffic to its immutable revision, and passed the public HTTP/2
+fixture and route-limit checks. The default readiness endpoint returned HTTP
+200 and the explicit Entra sign-in endpoint returned HTTP 302. Azure Cost
+Analysis reported €0.0303 in posted month-to-date Actual cost across
+the eval and pilot resource groups. Azure had not posted a separate pilot resource-group charge at the time of the query. Posted cost can lag usage.
+The subscription's monthly €10 budget alert remains in place.
+[Successful first promotion](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47678571220)
