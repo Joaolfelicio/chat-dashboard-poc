@@ -55,9 +55,9 @@ owner workstation's connection.
 | Signed-out dashboard QUERY from curl | HTTP/2 | 401 |
 
 The HTTP/1.1 rejection occurs even without the owner session and returns plain
-`Bad Request`. The pilot contract requires literal QUERY on both protocols.
-The app remains on the hold revision at the default hostname. The workflow now
-requires successful smoke evidence for both protocols before promotion.
+`Bad Request`. The original pilot contract required literal QUERY on both protocols.
+The app remains on the hold revision at the default hostname. The first protocol gate required successful smoke evidence for both protocols
+before promotion.
 A Microsoft Container Apps maintainer reproduced the same HTTP/1.1 failure
 and HTTP/2 success on an echo app on December 2. Microsoft's issue remains
 under investigation. The Envoy 1.40 release notes document support for QUERY
@@ -89,5 +89,10 @@ The dual-protocol check failed before the workflow produced promotion evidence.
 The Azure default hostname kept 100% of its traffic on the hold revision.
 [Second Azure staging and protocol smoke run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47676257578)
 
-Live promotion, post-promotion rollback, and automatic staging remain pending
-the ingress release gate.
+## Owner-only HTTP/2 approval
+
+On December 6, the owner approved HTTP/2 as the supported protocol for
+literal QUERY in this pilot. Promotion requires a fresh smoke check on the
+same candidate and digest used for owner timing. HTTP/1.1 remains a known
+compatibility gap. Live promotion, rollback, and automatic staging are
+tracked below as the deployments run.

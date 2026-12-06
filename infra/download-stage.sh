@@ -14,6 +14,3 @@ attempt="$(jq -er .run_attempt <<< "$details")"
 gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "pilot-stage-$attempt" --dir "$output"
 jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$(jq -er .head_sha <<< "$details")" \
   '.runId == $run and .attempt == $attempt and .commit == $sha' "$output/release.json" >/dev/null
-gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "pilot-smoke-$attempt" --dir "$output"
-jq -e --arg candidate "$(jq -er .candidateUrl "$output/release.json")" \
-  '.url == $candidate and .protocols == ["1.1","2"]' "$output/protocols.json" >/dev/null

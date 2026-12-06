@@ -82,9 +82,9 @@ output = pathlib.Path(args[args.index('--output')+1])
 method = args[args.index('--request')+1]
 fmt = args[len(args)-1-args[::-1].index('--write-out')+1]
 if method == 'QUERY':
-    if '--http1.1' in args and os.environ.get('MOCK_HTTP1_REJECT') == 'true':
-        output.write_text('Bad Request')
-        print('1.1 400', end='')
+    if '--http2' in args and os.environ.get('MOCK_HTTP1_FALLBACK') == 'true':
+        output.write_text('{"metrics":{"matchingTrips":996}}')
+        print('1.1 200', end='')
     else:
         filters = json.loads(args[args.index('--data')+1])['filters']
         count = 32 if 'station' in filters else 161 if filters else 996
@@ -169,7 +169,7 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
             cwd=ROOT, env=self.environment, text=True, capture_output=True, check=False,
         )
 
-    def test_smoke_requires_both_negotiated_http_versions(self):
+    def test_smoke_requires_negotiated_http2_even_if_http1_returns_data(self):
         directory = Path(self.temp.name)
         curl = directory / "curl"
         curl.write_text(CURL)
@@ -183,14 +183,13 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
                 [str(ROOT / "infra/smoke.sh"), HOST], env=environment | extra,
                 cwd=ROOT, text=True, capture_output=True, check=False,
             )
-        failure = smoke(MOCK_HTTP1_REJECT="true")
+        failure = smoke(MOCK_HTTP1_FALLBACK="true")
         self.assertNotEqual(failure.returncode, 0)
-        self.assertIn("1.1 400", failure.stderr)
-        self.assertIn("HTTP 2 and returned all 996 trips", failure.stdout)
+        self.assertIn("1.1 200", failure.stderr)
         self.assertFalse(evidence.exists())
         result = smoke()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(evidence.read_text()), {"url":HOST,"protocols":["1.1","2"]})
+        self.assertEqual(json.loads(evidence.read_text()), {"url":HOST,"protocols":["2"]})
 
     def test_stage_verifies_seed_before_candidate_and_leaves_hold_primary(self):
         result = self.run_release("stage", self.manifest)
