@@ -16,6 +16,19 @@ pub struct ReportWindow {
 }
 
 impl ReportWindow {
+    pub fn between(
+        from: DateTime<FixedOffset>,
+        to: DateTime<FixedOffset>,
+    ) -> Result<Self, ApiError> {
+        let window = Self {
+            from: Some(from),
+            to: Some(to),
+            session_id: None,
+        };
+        window.validate()?;
+        Ok(window)
+    }
+
     pub fn validate(&self) -> Result<(), ApiError> {
         if matches!((self.from, self.to), (Some(from), Some(to)) if from > to) {
             return Err(ApiError::invalid(

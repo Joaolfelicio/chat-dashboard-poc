@@ -1,6 +1,10 @@
 //! Cosmos DB NoSQL data-plane requests authenticated with Container Apps managed identity.
 
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use chrono::Utc;
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url, header};
@@ -18,14 +22,20 @@ const API_VERSION: &str = "2018-12-31";
 pub struct CosmosClient {
     client: Client,
     endpoint: Url,
-    identity: Arc<ManagedIdentity>,
+    credential: Credential,
+}
+
+#[derive(Clone)]
+enum Credential {
+    Managed(Arc<ManagedIdentity>),
+    Cli(header::HeaderValue),
 }
 
 pub struct ManagedIdentity {
     endpoint: Url,
     header: header::HeaderValue,
     client_id: Uuid,
-    cached: Mutex<Option<AccessToken>>,
+    cached: Mutex<HashMap<&'static str, AccessToken>>,
 }
 
 #[derive(Deserialize)]
@@ -53,19 +63,23 @@ impl ManagedIdentity {
             endpoint,
             header,
             client_id,
-            cached: Mutex::new(None),
+            cached: Mutex::new(HashMap::new()),
         })
     }
 
-    async fn cosmos_authorization(&self, client: &Client) -> Result<header::HeaderValue, ApiError> {
+    pub(crate) async fn access_token(
+        &self,
+        client: &Client,
+        resource: &'static str,
+    ) -> Result<String, ApiError> {
         let mut cached = self.cached.lock().await;
-        if cached.as_ref().is_none_or(|token| !token.usable()) {
+        if cached.get(resource).is_none_or(|token| !token.usable()) {
             let token = client
                 .get(self.endpoint.clone())
                 .header("x-identity-header", self.header.clone())
                 .query(&[
                     ("api-version", "2019-08-01"),
-                    ("resource", COSMOS_RESOURCE),
+                    ("resource", resource),
                     ("client_id", &self.client_id.to_string()),
                 ])
                 .send()
@@ -78,16 +92,22 @@ impl ManagedIdentity {
             if !token.usable() {
                 return Err(ApiError::unavailable());
             }
-            *cached = Some(token);
+            cached.insert(resource, token);
         }
-        let token = cached.as_ref().ok_or_else(ApiError::unavailable)?;
-        let value = format!("type=aad&ver=1.0&sig={}", token.access_token);
-        let encoded: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
-        let mut header =
-            header::HeaderValue::from_str(&encoded).map_err(|_| ApiError::unavailable())?;
-        header.set_sensitive(true);
-        Ok(header)
+        cached
+            .get(resource)
+            .map(|token| token.access_token.clone())
+            .ok_or_else(ApiError::unavailable)
     }
+}
+
+fn authorization(token: &str) -> Result<header::HeaderValue, ApiError> {
+    let value = format!("type=aad&ver=1.0&sig={token}");
+    let encoded: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+    let mut header =
+        header::HeaderValue::from_str(&encoded).map_err(|_| ApiError::unavailable())?;
+    header.set_sensitive(true);
+    Ok(header)
 }
 
 impl AccessToken {
@@ -150,16 +170,32 @@ struct Page<T> {
 
 impl CosmosClient {
     pub fn new(endpoint: Url, identity: ManagedIdentity) -> Result<Self, &'static str> {
+        // Both endpoints must be local when using the HTTP wire-contract test server.
+        let local =
+            endpoint.scheme() == "http" && loopback(&endpoint) && loopback(&identity.endpoint);
+        Self::with_credential(endpoint, Credential::Managed(Arc::new(identity)), local)
+    }
+
+    /// Use a short-lived Entra token from the CLI session for one operator command.
+    pub fn for_operator(endpoint: Url, token: &str) -> Result<Self, &'static str> {
+        if token.trim().is_empty() {
+            return Err("An Azure CLI Entra token is required");
+        }
+        let credential = authorization(token).map_err(|_| "Invalid Azure CLI Entra token")?;
+        Self::with_credential(endpoint, Credential::Cli(credential), false)
+    }
+
+    fn with_credential(
+        endpoint: Url,
+        credential: Credential,
+        local: bool,
+    ) -> Result<Self, &'static str> {
         let azure = endpoint.scheme() == "https"
             && endpoint.port().is_none()
             && endpoint.domain().is_some_and(|host| {
                 host.strip_suffix(".documents.azure.com")
                     .is_some_and(|name| !name.is_empty())
             });
-        // Accept a loopback transport for the wire contract tests. Both endpoints must
-        // be local so a production identity endpoint cannot send a token to a local mock.
-        let local =
-            endpoint.scheme() == "http" && loopback(&endpoint) && loopback(&identity.endpoint);
         if !(azure || local)
             || endpoint.path() != "/"
             || endpoint.query().is_some()
@@ -177,7 +213,7 @@ impl CosmosClient {
         Ok(Self {
             client,
             endpoint,
-            identity: Arc::new(identity),
+            credential,
         })
     }
 
@@ -200,7 +236,12 @@ impl CosmosClient {
                 path.push(id);
             }
         }
-        let authorization = self.identity.cosmos_authorization(&self.client).await?;
+        let authorization = match &self.credential {
+            Credential::Managed(identity) => {
+                authorization(&identity.access_token(&self.client, COSMOS_RESOURCE).await?)?
+            }
+            Credential::Cli(header) => header.clone(),
+        };
         Ok(self
             .client
             .request(method, target)
@@ -237,10 +278,9 @@ impl CosmosClient {
             if let Some(token) = continuation {
                 request = request.header("x-ms-continuation", token);
             }
-            let response = request
-                .send()
-                .await
-                .and_then(Response::error_for_status)
+            let response = send(request)
+                .await?
+                .error_for_status()
                 .map_err(|_| ApiError::unavailable())?;
             continuation = response
                 .headers()
@@ -268,12 +308,10 @@ impl CosmosClient {
         partition: &str,
         document: &str,
     ) -> Result<Option<T>, ApiError> {
-        let response = self
+        let request = self
             .request(Method::GET, database, container, partition, Some(document))
-            .await?
-            .send()
-            .await
-            .map_err(|_| ApiError::unavailable())?;
+            .await?;
+        let response = send(request).await?;
         if response.status() == StatusCode::NOT_FOUND {
             return Ok(None);
         }
@@ -293,19 +331,36 @@ impl CosmosClient {
         partition: &str,
         document: &Value,
     ) -> Result<bool, ApiError> {
-        let response = self
+        let request = self
             .request(Method::POST, database, container, partition, None)
             .await?
-            .json(document)
-            .send()
-            .await
-            .map_err(|_| ApiError::unavailable())?;
+            .json(document);
+        let response = send(request).await?;
         match response.status() {
             StatusCode::CREATED => Ok(true),
             StatusCode::CONFLICT => Ok(false),
             _ => Err(ApiError::unavailable()),
         }
     }
+}
+
+// Replay only requests Azure explicitly rejected for exceeding the provisioned RU/s.
+async fn send(request: RequestBuilder) -> Result<Response, ApiError> {
+    for attempt in 0..=5 {
+        let current = request.try_clone().ok_or_else(ApiError::unavailable)?;
+        let response = current.send().await.map_err(|_| ApiError::unavailable())?;
+        if response.status() != StatusCode::TOO_MANY_REQUESTS || attempt == 5 {
+            return Ok(response);
+        }
+        let delay = response
+            .headers()
+            .get("x-ms-retry-after-ms")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(100 * (1 << attempt));
+        tokio::time::sleep(Duration::from_millis(delay.clamp(25, 2000))).await;
+    }
+    Err(ApiError::unavailable())
 }
 
 fn loopback(endpoint: &Url) -> bool {
