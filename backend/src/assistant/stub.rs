@@ -11,6 +11,7 @@ use super::{
     AssistantProvider, AssistantSource, DashboardContext, InterpretRequest, ProviderFuture,
     ProviderOutput,
     actions::{Action, Interpretation, TripLookup, TripSelection, apply_to_query},
+    read_only,
 };
 
 fn pattern(source: &str) -> Regex {
@@ -19,7 +20,7 @@ fn pattern(source: &str) -> Regex {
 
 static CLAUSES: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"(?i)(?:\s*,?\s+then\s+|;\s*|\s+and\s+((?:please\s+)?(?:sort|go to|next page|previous page|back one page|switch|change|open|inspect|clear|remove)\b))",
+        r"(?i)(?:\s*,?\s+then\s+|;\s*|\s+and\s+((?:please\s+)?(?:sort|go to|next page|previous page|back one page|switch|change|open|inspect|clear|remove|how many|what are|what was|count)\b))",
     )
 });
 static TRIP: LazyLock<Regex> = LazyLock::new(|| {
@@ -130,7 +131,7 @@ const STATION_FILTERS: [(&str, StationFilter); 7] = [
     ("west park", StationFilter::WestPark),
     ("lakeside", StationFilter::Lakeside),
 ];
-fn station_pattern() -> String {
+pub(super) fn station_pattern() -> String {
     STATION_FILTERS
         .map(|(name, _)| name.replace(' ', r"\s+"))
         .join("|")
@@ -235,6 +236,14 @@ fn interpret_stub(input: &InterpretRequest) -> Interpretation {
             "Open Dashboards and choose Bike-share trips to ask about the dashboard.",
         );
     };
+    if let Some(question) = read_only::parse(&input.message) {
+        return match question {
+            Ok(request) => Interpretation::Actions {
+                actions: vec![Action::ReadDashboard { request }],
+            },
+            Err(feedback) => feedback,
+        };
+    }
     let mut tentative = dashboard.query.clone();
     let mut actions = Vec::new();
     for clause in clauses(input.message.trim()) {
@@ -302,6 +311,32 @@ pub(super) fn resolve_locally(
     message: &str,
     dashboard: &DashboardContext,
 ) -> Option<Interpretation> {
+    if let Some(question) = read_only::parse(message) {
+        return question.err();
+    }
+    if let Some(reference) = read_only::ranked_reference(message) {
+        let trip_id = match reference {
+            Some(index) => dashboard.ranked_trip_ids.get(index).copied(),
+            None => match dashboard.ranked_trip_ids.as_slice() {
+                [trip_id] => Some(*trip_id),
+                _ => None,
+            },
+        };
+        return Some(match trip_id {
+            Some(trip_id) => Interpretation::Actions {
+                actions: vec![Action::OpenTrip { trip_id }],
+            },
+            None => clarify(
+                "Which trip should I open? Give its position in the last ranking or enter a trip number.",
+            ),
+        });
+    }
+    let parts = clauses(message);
+    if parts.len() > 1 && parts.iter().any(|part| read_only::parse(part).is_some()) {
+        return Some(clarify(
+            "Ask the question separately from dashboard changes.",
+        ));
+    }
     let criteria = QUOTED_SEARCH.replace_all(message, " ");
     if any_filter_criterion(&criteria, |text| PRESERVE_VIEW.is_match(text)) {
         return Some(unsupported("I’ll leave the dashboard as it is."));
@@ -642,7 +677,7 @@ fn trip_lookup(description: &str) -> Result<Action, Interpretation> {
     })
 }
 
-fn station_value(name: &str) -> Option<StationFilter> {
+pub(super) fn station_value(name: &str) -> Option<StationFilter> {
     let normalized = name.split_whitespace().collect::<Vec<_>>().join(" ");
     STATION_FILTERS
         .iter()
@@ -650,7 +685,7 @@ fn station_value(name: &str) -> Option<StationFilter> {
         .map(|(_, value)| *value)
 }
 
-fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
+pub(super) fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation> {
     let mut patch = FilterPatch::default();
     let original = original.trim_matches(|ch: char| {
         ch.is_whitespace() || (ch.is_ascii_punctuation() && ch != '"' && ch != '\'')

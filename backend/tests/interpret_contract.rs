@@ -136,7 +136,6 @@ async fn unresolved_arrival_requests_are_rejected_before_the_provider_can_propos
             "clarify",
         ),
         ("Show trips arriving anywhere except Union.", "clarify"),
-        ("How many trips arrived at Union?", "unsupported"),
     ] {
         let request = serde_json::from_value(body(message, dashboard(2))).unwrap();
         let output = interpret_request(&UnexpectedProvider, request)
@@ -371,7 +370,6 @@ async fn day_of_week_follow_ups_patch_only_the_named_day() {
     }
 
     for (message, expected) in [
-        ("And how many of those were on Monday?", "unsupported"),
         ("Only Monday or Friday", "clarify"),
         ("Only last Monday", "clarify"),
         ("Exclude Mondays", "clarify"),
@@ -491,5 +489,157 @@ async fn lookup_combines_route_and_exact_duration_without_patching_the_dashboard
             "{message}: {result}"
         );
         assert!(result.get("actions").is_none(), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn answers_use_current_filters_or_read_a_separate_scope() {
+    let mut view = dashboard(3);
+    view["query"]["filters"] = json!({"station":"market","dayOfWeek":"monday"});
+    for (prompt, count, scope) in [
+        (
+            "How many rides are in this view?",
+            "21 trips matched.",
+            "current filters",
+        ),
+        (
+            "And how many of those were on Monday?",
+            "21 trips matched.",
+            "current filters",
+        ),
+        (
+            "How many trips are there across all trips?",
+            "996 trips matched.",
+            "Across all trips",
+        ),
+        (
+            "How many trips went from Market to Union in June?",
+            "14 trips matched.",
+            "2026-06-01 through 2026-06-30",
+        ),
+    ] {
+        let request_view = if prompt.contains("June") || prompt.contains("all trips") {
+            let mut different_view = dashboard(2);
+            different_view["query"]["filters"] =
+                json!({"station":"union","dateFrom":"2026-04-06","dateTo":"2026-04-30"});
+            different_view
+        } else {
+            view.clone()
+        };
+        let (status, reply) = interpret(body(prompt, request_view)).await;
+        assert_eq!(status, StatusCode::OK, "{prompt}: {reply}");
+        assert_eq!(reply["outcome"], "answer", "{prompt}: {reply}");
+        let message = reply["message"].as_str().unwrap();
+        assert!(
+            message.contains(count) && message.contains(scope),
+            "{prompt}: {reply}"
+        );
+        assert!(reply.get("actions").is_none());
+    }
+}
+
+#[tokio::test]
+async fn read_only_rankings_and_comparisons_are_bounded() {
+    let mut view = dashboard(3);
+    view["query"]["filters"] = json!({"station":"market","dayOfWeek":"monday"});
+    let (_, ranked) = interpret(body(
+        "What are the three longest trips in this view?",
+        view.clone(),
+    ))
+    .await;
+    assert_eq!(ranked["rankedTripIds"], json!([70, 69, 522]), "{ranked}");
+    assert!(
+        ranked["message"]
+            .as_str()
+            .unwrap()
+            .contains("Trip #69 · 51 min")
+    );
+    let (_, conflict) = interpret(body(
+        "How many trips from Union in this view?",
+        view.clone(),
+    ))
+    .await;
+    assert_eq!(conflict["outcome"], "clarify");
+    assert!(
+        conflict["message"]
+            .as_str()
+            .unwrap()
+            .contains("conflict with this view")
+    );
+    let mut empty = dashboard(1);
+    empty["query"]["filters"] = json!({"text":"no matching trip"});
+    let (_, empty_rank) = interpret(body(
+        "What was the longest trip in this view?",
+        empty.clone(),
+    ))
+    .await;
+    assert!(
+        empty_rank["message"]
+            .as_str()
+            .unwrap()
+            .contains("No trips matched.")
+    );
+    assert!(empty_rank.get("rankedTripIds").is_none());
+    let (_, tied) = interpret(body(
+        "Were there more trips on weekdays or weekends?",
+        empty,
+    ))
+    .await;
+    assert!(
+        tied["message"]
+            .as_str()
+            .unwrap()
+            .contains("tied at 0 trips each")
+    );
+    view["rankedTripIds"] = ranked["rankedTripIds"].clone();
+    let (_, opened) = interpret(body("Open the second one.", view)).await;
+    assert_eq!(
+        opened,
+        json!({"outcome":"actions","actions":[{"kind":"open_trip","tripId":69}]})
+    );
+
+    let mut june = dashboard(2);
+    june["query"]["filters"] = json!({"dateFrom":"2026-06-01","dateTo":"2026-06-30"});
+    for (prompt, expected) in [
+        (
+            "For these dates, how many rides ended at Union on weekends?",
+            "21 trips matched.",
+        ),
+        (
+            "Did more rides start at Market or Union on Saturdays? By how many?",
+            "Market had 9 trips. Union had 12 trips. Union had 3 more.",
+        ),
+        (
+            "Were there more trips on weekdays or weekends?",
+            "Weekdays had 256 trips. Weekends had 132 trips. Weekdays had 124 more.",
+        ),
+    ] {
+        let (_, reply) = interpret(body(prompt, june.clone())).await;
+        assert_eq!(reply["outcome"], "answer", "{prompt}: {reply}");
+        assert!(
+            reply["message"].as_str().unwrap().contains(expected),
+            "{reply}"
+        );
+        assert!(
+            reply["message"]
+                .as_str()
+                .unwrap()
+                .contains("2026-06-01 through 2026-06-30"),
+            "{reply}"
+        );
+    }
+    for prompt in [
+        "What are the top 20 longest trips?",
+        "Was Market busier than Union?",
+        "Which station had the most delays?",
+        "Sort by duration descending, then count the rides in this view.",
+        "Filter to Market and how many trips were on Monday?",
+        "How many trips involved Union or Market?",
+    ] {
+        let (_, reply) = interpret(body(prompt, june.clone())).await;
+        assert!(
+            matches!(reply["outcome"].as_str(), Some("clarify" | "unsupported")),
+            "{prompt}: {reply}"
+        );
     }
 }

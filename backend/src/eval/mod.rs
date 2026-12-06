@@ -60,6 +60,7 @@ pub enum Outcome {
     Actions { actions: Vec<Action> },
     Clarify,
     Unsupported,
+    Answer,
     Rejected { actions: Vec<Action> },
     Invalid,
     Error,
@@ -112,6 +113,7 @@ pub fn observe(
     let actions = match result {
         Interpretation::Clarify { .. } => return Outcome::Clarify,
         Interpretation::Unsupported { .. } => return Outcome::Unsupported,
+        Interpretation::Answer { .. } => return Outcome::Answer,
         Interpretation::Actions { actions } => actions,
     };
     let Some(context) = dashboard else {

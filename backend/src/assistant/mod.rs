@@ -2,6 +2,7 @@ pub mod actions;
 pub mod config;
 mod decision;
 mod foundry;
+pub mod read_only;
 mod structured;
 mod stub;
 
@@ -39,6 +40,8 @@ pub struct DashboardContext {
     pub selected_trip_id: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_opened_trip_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranked_trip_ids: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -116,6 +119,14 @@ pub async fn interpret(
             return Err(ApiError::invalid("Trip ID must be positive."));
         }
     }
+    if input.dashboard.as_ref().is_some_and(|view| {
+        view.ranked_trip_ids.len() > read_only::MAX_RANKED_TRIPS
+            || view.ranked_trip_ids.contains(&0)
+    }) {
+        return Err(ApiError::invalid(
+            "Ranked trips must contain up to eight positive trip IDs.",
+        ));
+    }
     let output = match decision_local_resolution(&input) {
         Some(interpretation) => ProviderOutput {
             source: AssistantSource::RustRule,
@@ -124,6 +135,17 @@ pub async fn interpret(
         },
         None => provider.interpret(&input).await?,
     };
+    if read_only::parse(&input.message).is_some()
+        && matches!(&output.interpretation, Interpretation::Actions { actions }
+            if !matches!(actions.as_slice(), [actions::Action::ReadDashboard { .. }]))
+    {
+        return Ok(ProviderOutput {
+            interpretation: Interpretation::Unsupported {
+                message: "I couldn’t turn that question into a read-only trip query.".into(),
+            },
+            ..output
+        });
+    }
     validate(
         &output.interpretation,
         input.dashboard.as_ref().map(|dashboard| &dashboard.query),

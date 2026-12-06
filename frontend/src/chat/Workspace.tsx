@@ -127,14 +127,15 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         const transcript = chatRequest
           ? [...settled.transcript, makeMessage('assistant', outcome.message, outcome.assistantSource)]
           : settled.transcript;
-        if (outcome.kind !== 'commit') return { ...settled, transcript };
+        const rankedTripIds = outcome.kind === 'answer' ? outcome.rankedTripIds : undefined;
+        if (outcome.kind !== 'commit') return { ...settled, transcript, rankedTripIds };
         commit = outcome.notice;
         if (outcome.view.selectedTripId !== item.dashboard?.selectedTripId) {
           if (opener) detailOpeners.current.set(chatId, opener);
           else detailOpeners.current.delete(chatId);
         }
         return {
-          ...settled, transcript, dashboardRevision: item.dashboardRevision + 1,
+          ...settled, transcript, rankedTripIds, dashboardRevision: item.dashboardRevision + 1,
           dashboard: {
             ...outcome.view,
             layout: item.dashboard?.layout ?? outcome.view.layout,

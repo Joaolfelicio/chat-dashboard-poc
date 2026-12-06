@@ -5,6 +5,8 @@ use crate::{
     error::ApiError,
 };
 
+use super::read_only::ReadRequest;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionKind {
@@ -51,6 +53,9 @@ pub enum Action {
     LookupTrip {
         lookup: TripLookup,
     },
+    ReadDashboard {
+        request: ReadRequest,
+    },
     OpenTrip {
         #[serde(rename = "tripId")]
         trip_id: u32,
@@ -60,9 +65,24 @@ pub enum Action {
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Interpretation {
-    Actions { actions: Vec<Action> },
-    Clarify { message: String },
-    Unsupported { message: String },
+    Actions {
+        actions: Vec<Action>,
+    },
+    Answer {
+        message: String,
+        #[serde(
+            rename = "rankedTripIds",
+            default,
+            skip_serializing_if = "Vec::is_empty"
+        )]
+        ranked_trip_ids: Vec<u32>,
+    },
+    Clarify {
+        message: String,
+    },
+    Unsupported {
+        message: String,
+    },
 }
 
 pub fn apply_to_query(query: &mut DashboardQuery, action: &Action) -> Result<(), ApiError> {
@@ -97,6 +117,9 @@ pub fn apply_to_query(query: &mut DashboardQuery, action: &Action) -> Result<(),
                 "Provide a station or duration to find a trip.",
             ));
         }
+        Action::ReadDashboard { request } => {
+            request.filters(&query.filters)?;
+        }
         Action::SetTrendMode { .. } | Action::OpenTrip { .. } | Action::LookupTrip { .. } => {}
     }
     Ok(())
@@ -113,6 +136,15 @@ pub fn validate(
         if !(1..=6).contains(&actions.len()) {
             return Err(ApiError::invalid(
                 "Send between one and six dashboard changes at a time.",
+            ));
+        }
+        if actions.len() != 1
+            && actions
+                .iter()
+                .any(|action| matches!(action, Action::ReadDashboard { .. }))
+        {
+            return Err(ApiError::invalid(
+                "Send a dashboard question separately from dashboard changes.",
             ));
         }
         for action in actions {

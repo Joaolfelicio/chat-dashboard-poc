@@ -33,6 +33,7 @@ export interface ChatSession {
   pendingInteraction?: Interaction;
   failure?: { interaction: Interaction; message: string };
   dashboardRevision: number;
+  rankedTripIds?: number[];
   dashboard?: DashboardView;
 }
 

@@ -21,6 +21,7 @@ export interface CommitNotice {
 
 type Outcome = { message: string; assistantSource?: AssistantSource } & (
   | { kind: 'feedback' }
+  | { kind: 'answer'; rankedTripIds?: number[] }
   | { kind: 'unchanged' }
   | { kind: 'commit'; view: DashboardView; notice: CommitNotice }
 );
@@ -39,9 +40,11 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
         trendMode: view.trendMode,
         selectedTripId: view.selectedTripId,
         lastOpenedTripId: view.lastOpenedTripId,
+        rankedTripIds: chat.rankedTripIds,
       } : null,
     });
     assistantSource = source;
+    if (proposal.outcome === 'answer') return { kind: 'answer', message: proposal.message, assistantSource, rankedTripIds: proposal.rankedTripIds };
     if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message, assistantSource };
     actions = proposal.actions;
   } else {
