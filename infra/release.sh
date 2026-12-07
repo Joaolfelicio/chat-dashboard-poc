@@ -88,7 +88,7 @@ stage() {
   retry az acr login --name "$registry" --only-show-errors -o none
 
   local suffix="r$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-  local tag="$registry_server/chat-dashboard:$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
+  local tag="$registry_server/chat-dashboard:$runtime-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
   metadata="$(mktemp)"
   docker buildx build --file "$dockerfile" --platform linux/amd64 --push --tag "$tag" --metadata-file "$metadata" .
   local digest

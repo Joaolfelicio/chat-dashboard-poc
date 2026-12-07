@@ -168,7 +168,7 @@ class ReleaseTest(unittest.TestCase):
             "PATH": f"{path}{os.pathsep}{os.environ['PATH']}",
             "PILOT_PREFIX": APP, "PILOT_RESOURCE_GROUP": "rg",
             "MOCK_AZ_STATE": str(self.state), "MOCK_AZ_TRACE": str(self.trace),
-            "MOCK_DOCKERFILE": str(path / "dockerfile"),
+            "MOCK_DOCKER_SELECTION": str(path / "docker-selection.json"),
             "MOCK_AZ_IMAGE": IMAGE, "MOCK_AZ_CANDIDATE": CANDIDATE, "MOCK_AZ_HOLD": PREVIOUS,
             "PILOT_SUBSCRIPTION_ID": "subscription", "PILOT_TENANT_ID": "tenant",
             "PILOT_OWNER_OBJECT_ID": "owner", "PILOT_SMOKE_OBJECT_ID": "smoke",
@@ -187,7 +187,8 @@ import json, os, pathlib, sys
 args = sys.argv[1:]
 path = pathlib.Path(args[args.index('--metadata-file') + 1])
 path.write_text(json.dumps({'containerimage.digest': os.environ['MOCK_AZ_IMAGE'].split('@')[1]}))
-pathlib.Path(os.environ['MOCK_DOCKERFILE']).write_text(args[args.index('--file') + 1])
+selection = {name: args[args.index('--' + name) + 1] for name in ('file', 'tag')}
+pathlib.Path(os.environ['MOCK_DOCKER_SELECTION']).write_text(json.dumps(selection))
 """,
             "pilot-data": """#!/usr/bin/env bash
 set -eu
@@ -287,7 +288,9 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertEqual(release["previous"], PREVIOUS)
         self.assertEqual(release["seed"]["verified"], 996)
         self.assertEqual(release["runtime"], "rust")
-        self.assertEqual(Path(self.environment["MOCK_DOCKERFILE"]).read_text(), "Dockerfile")
+        selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
+        self.assertEqual(selection["file"], "Dockerfile")
+        self.assertIn("/chat-dashboard:rust-", selection["tag"])
 
     def test_stages_dotnet_image_without_moving_primary(self):
         self.environment["PILOT_STAGE_RUNTIME"] = "dotnet"
@@ -295,7 +298,9 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.state.read_text(), PREVIOUS)
         self.assertEqual(json.loads(self.manifest.read_text())["runtime"], "dotnet")
-        self.assertEqual(Path(self.environment["MOCK_DOCKERFILE"]).read_text(), "Dockerfile.dotnet")
+        selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
+        self.assertEqual(selection["file"], "Dockerfile.dotnet")
+        self.assertIn("/chat-dashboard:dotnet-", selection["tag"])
 
     def test_unrecognized_runtime_never_provisions(self):
         self.environment["PILOT_STAGE_RUNTIME"] = "unknown"
