@@ -47,6 +47,17 @@ change, including any other valid filters in the same request. Text search
 preserves literal input such as `Unoin`. Coverage is limited to recognized
 filter phrases and specific typo patterns.
 
-The local stub passed 62 of 62 cases, including all 35 critical cases and all 13
-expected clarifications, with zero unintended operations. The dashboard
-Playwright suite passed 18 tests across Chromium and WebKit.
+## Results
+
+| Run | Exact outcomes | Critical cases | Expected clarifications | Unintended operations |
+| --- | ---: | ---: | ---: | ---: |
+| Rust stub | 62/62 | 35/35 | 13/13 | 0 |
+| Azure Decision 1.1 | 62/62 | 35/35 | 13/13 | 0 |
+
+The live run used app code at `0c8a3f3`. Decision classified 49 scored prompts.
+Rust resolved the other 13 before calling the model, including all seven typo
+clarifications. The literal typo search went through Decision with its text
+preserved. Median interpretation took 112 ms and p95 was 241 ms over the scored
+cases. Reported token usage, including three setup requests, cost an estimated
+US$0.00075 at the configured rates. The dashboard Playwright suite passed 18
+tests across Chromium and WebKit.
