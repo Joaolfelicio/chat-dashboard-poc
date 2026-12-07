@@ -92,4 +92,10 @@ test('dashboard requires QUERY and rejects invalid filters and page bounds', asy
   });
   expect(malformed.status()).toBe(400);
   expect(await malformed.json()).toMatchObject({ code: 'invalid_json' });
+
+  const invalidHistory = await request.post('/api/assistant/interpret', { data: {
+    message: 'electric bike', recentMessages: [null], dashboard: null,
+  } });
+  expect(invalidHistory.status()).toBe(422);
+  expect(await invalidHistory.json()).toMatchObject({ code: 'invalid_input' });
 });

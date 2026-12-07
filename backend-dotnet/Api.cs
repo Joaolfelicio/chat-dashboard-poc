@@ -45,6 +45,9 @@ internal static class Api
     internal static Task<IResult> Interpret(HttpContext context, Dashboard dashboard) =>
         Read<InterpretRequest>(context.Request, input =>
         {
+            if (input.RecentMessages.Any(message => message is null))
+                return Invalid("The request has invalid or unsupported fields.");
+
             if (!ValidMessage(input.Message) || input.RecentMessages.Length > 4 ||
                 input.RecentMessages.Any(m => m.Role is not ("user" or "assistant") || !ValidMessage(m.Text)))
                 return Invalid("Send a message of 1–2000 characters and up to four recent messages.");
