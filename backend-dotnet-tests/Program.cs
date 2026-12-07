@@ -85,7 +85,8 @@ internal sealed class ScriptedTransport(string reply, HttpStatusCode status) : H
         if (request.Method != HttpMethod.Post ||
             request.RequestUri?.AbsoluteUri != "https://dashboard.services.ai.azure.com/providers/microsoft/v1/systemone" ||
             request.Headers.Authorization?.Scheme != "Bearer" ||
-            request.Headers.Authorization?.Parameter != "test-token")
+            request.Headers.Authorization?.Parameter != "test-token" ||
+            request.Content?.Headers.ContentLength is not > 0)
             throw new InvalidOperationException("Unexpected Foundry request");
         using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
         var root = payload.RootElement;
