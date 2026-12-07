@@ -37,7 +37,7 @@ trip rows returned to the app. Numbered jumps remain available.
 ## Product regression eval
 
 The 32-case suite holds exact expected assistant actions and outcomes across
-numbered and relative paging, redirects in conversational scope, chart
+numbered and relative paging, changes in conversational scope, chart
 changes, named-day and station filters, route and duration lookup, reopening
 details, read-only counts and comparisons, and opening a ranked trip. It
 also covers guardrails for negation, ambiguous requests, unsupported
@@ -47,3 +47,7 @@ In the deterministic PR run, all 32 cases passed, including all 20 critical
 cases. The 36 earlier baseline cases still run in the same gate. The product
 suite checks typed interpretation and validation. Browser and API tests
 separately check actual data results and committed UI state.
+
+The live Decision 1.1 run also passed all 32 cases, including all 20
+critical cases, with zero unintended operations. 22 cases reported model
+token usage. The remaining cases exercised local rules.
