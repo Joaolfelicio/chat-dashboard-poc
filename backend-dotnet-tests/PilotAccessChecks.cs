@@ -45,33 +45,63 @@ internal static class PilotAccessChecks
 
         Console.WriteLine("Passed 24 pilot access cases.");
 
-        void Check(int expected, string method, string path, string? principal = null, string target = host,
-            bool duplicateHeader = false)
+        void Check(
+            int expected,
+            string method,
+            string path,
+            string? principal = null,
+            string target = host,
+            bool duplicateHeader = false
+        )
         {
             var request = new DefaultHttpContext().Request;
             request.Method = method;
             request.Path = path;
             request.Host = new HostString(target);
             if (principal is not null)
-                request.Headers["x-ms-client-principal"] = duplicateHeader ? new string[] { principal, principal } : principal;
+            {
+                request.Headers["x-ms-client-principal"] = duplicateHeader
+                    ? new string[] { principal, principal }
+                    : principal;
+            }
             if (access.Status(request) != expected)
+            {
                 throw new InvalidOperationException($"Expected {expected} for {method} {path}.");
+            }
         }
     }
 
-    private static string Principal(Guid tenant, Guid actor, string? role = null, bool duplicateId = false)
+    private static string Principal(
+        Guid tenant,
+        Guid actor,
+        string? role = null,
+        bool duplicateId = false
+    )
     {
         var claims = new List<object>
         {
-            new { typ = "http://schemas.microsoft.com/identity/claims/tenantid", val = tenant.ToString() },
-            new { typ = "http://schemas.microsoft.com/identity/claims/objectidentifier", val = actor.ToString() },
+            new
+            {
+                typ = "http://schemas.microsoft.com/identity/claims/tenantid",
+                val = tenant.ToString(),
+            },
+            new
+            {
+                typ = "http://schemas.microsoft.com/identity/claims/objectidentifier",
+                val = actor.ToString(),
+            },
         };
         if (role is not null)
+        {
             claims.Add(new { typ = "roles", val = role });
+        }
         if (duplicateId)
+        {
             claims.Add(new { typ = "oid", val = actor.ToString() });
+        }
         return Encode(new { auth_typ = "aad", claims });
     }
 
-    private static string Encode(object principal) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(principal));
+    private static string Encode(object principal) =>
+        Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(principal));
 }

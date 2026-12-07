@@ -12,17 +12,24 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
 var mode = builder.Configuration["APP_MODE"] ?? "local";
 if (mode is not ("local" or "pilot" or "hold"))
+{
     throw new InvalidOperationException("Use local, pilot, or hold for APP_MODE.");
-
+}
 var pilot = mode == "pilot";
 var access = pilot ? PilotAccess.FromConfig(builder.Configuration) : null;
 if (mode != "hold")
 {
-    builder.Services.AddSingleton(BikeShareFixture.Load(Path.Combine(AppContext.BaseDirectory, "bike-share-v1.json")));
+    builder.Services.AddSingleton(
+        BikeShareFixture.Load(Path.Combine(AppContext.BaseDirectory, "bike-share-v1.json"))
+    );
     builder.Services.AddSingleton<DashboardView>();
     builder.Services.AddSingleton(_ => ContainerAppIdentity.FromConfig(builder.Configuration));
     builder.Services.AddSingleton(services =>
-        CosmosDocuments.FromConfig(builder.Configuration, services.GetRequiredService<ContainerAppIdentity>()));
+        CosmosDocuments.FromConfig(
+            builder.Configuration,
+            services.GetRequiredService<ContainerAppIdentity>()
+        )
+    );
     builder.Services.AddSingleton<CosmosTrips>();
 
     var adoptionStore = pilot ? "cosmos" : builder.Configuration["ADOPTION_STORE"] ?? "memory";
@@ -33,7 +40,11 @@ if (mode != "hold")
             break;
         case "cosmos":
             builder.Services.AddSingleton<IAdoptionStore>(services =>
-                CosmosAdoption.FromConfig(builder.Configuration, services.GetRequiredService<CosmosDocuments>()));
+                CosmosAdoption.FromConfig(
+                    builder.Configuration,
+                    services.GetRequiredService<CosmosDocuments>()
+                )
+            );
             break;
         default:
             throw new InvalidOperationException("Use memory or cosmos for ADOPTION_STORE.");
@@ -42,32 +53,39 @@ if (mode != "hold")
 
 var app = builder.Build();
 if (access is not null)
+{
     app.Use(access.InvokeAsync);
-
+}
 var cosmos = pilot ? app.Services.GetRequiredService<CosmosTrips>() : null;
 app.MapGet("/healthz", async (CancellationToken cancellation) =>
 {
     if (cosmos is not null && await cosmos.GetAsync(1, cancellation) is null)
+    {
         return TripsUnavailable();
+    }
     return Results.Ok(new { status = "ready" });
 });
 
 if (mode != "hold")
 {
-    app.Use(async (context, next) =>
-    {
-        try
+    app.Use(
+        async (context, next) =>
         {
-            await next(context);
+            try
+            {
+                await next(context);
+            }
+            catch (TripStorageException) when (!context.Response.HasStarted)
+            {
+                await TripsUnavailable().ExecuteAsync(context);
+            }
         }
-        catch (TripStorageException) when (!context.Response.HasStarted)
-        {
-            await TripsUnavailable().ExecuteAsync(context);
-        }
-    });
+    );
 
-    var assets = Path.GetFullPath(builder.Configuration["APP_ASSETS_DIR"] ??
-        Path.Combine(builder.Environment.ContentRootPath, "../frontend/dist"));
+    var assets = Path.GetFullPath(
+        builder.Configuration["APP_ASSETS_DIR"]
+            ?? Path.Combine(builder.Environment.ContentRootPath, "../frontend/dist")
+    );
     if (Directory.Exists(assets))
     {
         var files = new PhysicalFileProvider(assets);
@@ -77,7 +95,8 @@ if (mode != "hold")
     }
 }
 
-using var decision = mode == "hold" ? null : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
+using var decision =
+    mode == "hold" ? null : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
 if (mode != "hold")
 {
     QueryDashboardEndpoint.Map(app, cosmos);

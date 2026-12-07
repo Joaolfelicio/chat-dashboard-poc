@@ -58,6 +58,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+      - name: Check C# formatting with CSharpier
+        run: |
+          dotnet tool restore
+          dotnet csharpier check backend-dotnet backend-dotnet-tests
       - name: Verify C# Decision, Cosmos, managed identity, and pilot access without Azure
         run: dotnet run --project backend-dotnet-tests
       - name: Compare .NET and Rust and verify the .NET browser workflow

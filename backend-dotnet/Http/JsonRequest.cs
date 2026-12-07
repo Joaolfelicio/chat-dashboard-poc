@@ -13,19 +13,23 @@ internal static class JsonRequest
         RespectNullableAnnotations = true,
     };
 
-    internal static Task<IResult> Read<T>(HttpRequest request, Func<T, IResult> handler) where T : class =>
-        Read<T>(request, value => Task.FromResult(handler(value)));
+    internal static Task<IResult> Read<T>(HttpRequest request, Func<T, IResult> handler)
+        where T : class => Read<T>(request, value => Task.FromResult(handler(value)));
 
     internal static async Task<IResult> Read<T>(HttpRequest request, Func<T, Task<IResult>> handler)
         where T : class
     {
         if (!request.HasJsonContentType())
+        {
             return Error(415, "unsupported_media_type", "Send a JSON request body.");
-
+        }
         JsonDocument body;
         try
         {
-            body = await JsonDocument.ParseAsync(request.Body, cancellationToken: request.HttpContext.RequestAborted);
+            body = await JsonDocument.ParseAsync(
+                request.Body,
+                cancellationToken: request.HttpContext.RequestAborted
+            );
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == 413)
         {
@@ -41,7 +45,9 @@ internal static class JsonRequest
             try
             {
                 if (body.Deserialize<T>(Json) is { } parsed)
+                {
                     return await handler(parsed);
+                }
             }
             catch (JsonException)
             {
