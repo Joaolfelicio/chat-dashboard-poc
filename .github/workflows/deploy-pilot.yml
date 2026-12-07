@@ -10,6 +10,11 @@ on:
         type: choice
         options: [stage, promote]
         default: stage
+      stage_runtime:
+        description: Backend image for a staged candidate
+        type: choice
+        options: [rust, dotnet]
+        default: rust
       preflight:
         description: Reviewed Azure eligibility, quota, spend, and billing for the US$10 gate
         type: boolean
@@ -31,6 +36,7 @@ concurrency:
 
 env:
   PILOT_OPERATION: ${{ github.event_name == 'push' && 'stage' || inputs.operation }}
+  PILOT_STAGE_RUNTIME: ${{ github.event_name == 'push' && 'rust' || inputs.stage_runtime }}
   PILOT_STAGE_ON_MERGE: ${{ vars.PILOT_STAGE_ON_MERGE }}
   PILOT_RESOURCE_GROUP: ${{ vars.PILOT_RESOURCE_GROUP }}
   PILOT_PREFIX: ${{ vars.PILOT_PREFIX }}
@@ -61,6 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$PILOT_STAGE_RUNTIME" == rust || "$PILOT_STAGE_RUNTIME" == dotnet ]]
           jq -en --arg amount "$PILOT_MONTHLY_USD" '($amount|tonumber) as $usd | $usd > 0 and $usd <= 10' >/dev/null
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$PILOT_OPERATION" == stage && "$PILOT_STAGE_ON_MERGE" == true ]]

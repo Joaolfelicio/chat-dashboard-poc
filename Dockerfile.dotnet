@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+
+FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS backend
+WORKDIR /src
+COPY backend-dotnet/DashboardPort.csproj backend-dotnet/
+RUN dotnet restore backend-dotnet/DashboardPort.csproj
+COPY backend-dotnet/ backend-dotnet/
+COPY fixtures/bike-share-v1.json fixtures/
+RUN dotnet publish backend-dotnet/DashboardPort.csproj --no-restore --configuration Release --output /release
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
+WORKDIR /app
+COPY --from=backend /release/ ./
+COPY --from=frontend /src/frontend/dist/ /app/frontend/
+ENV ASPNETCORE_HTTP_PORTS=8080 APP_ASSETS_DIR=/app/frontend
+EXPOSE 8080
+USER $APP_UID
+ENTRYPOINT ["dotnet", "DashboardPort.dll"]
