@@ -1,6 +1,6 @@
 import {
   isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
-  type Interpretation, type InterpretRequest, type TripDetail,
+  type Interpretation, type InterpretRequest, type TripDetail, type TripRow,
 } from './contracts';
 
 export class ApiError extends Error {
@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, method: string, body?: unknown): Promise<Response> {
+async function request(path: string, method: string, body?: unknown, headers?: Record<string, string>): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -21,7 +21,7 @@ async function request(path: string, method: string, body?: unknown): Promise<Re
       cache: 'no-store',
       signal: AbortSignal.timeout(15_000),
       ...(body === undefined ? {} : {
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
       }),
     });
   } catch {
@@ -52,6 +52,10 @@ async function decodeJson<T>(response: Response): Promise<T> {
 
 export const loadDashboard = (query: DashboardQuery) =>
   readJson<DashboardResult>('/api/dashboard', 'QUERY', query);
+
+export async function loadDashboardRows(query: DashboardQuery) {
+  return decodeJson<TripRow[]>(await request('/api/dashboard', 'QUERY', query, { 'Dashboard-Projection': 'table' }));
+}
 
 export async function interpret(message: InterpretRequest) {
   const response = await request('/api/assistant/interpret', 'POST', message);

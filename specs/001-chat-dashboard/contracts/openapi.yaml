@@ -10,6 +10,12 @@ paths:
     query:
       operationId: queryDashboard
       summary: Read dashboard aggregates and a page of matching rows
+      parameters:
+        - name: Dashboard-Projection
+          in: header
+          required: false
+          description: Return only the requested ordered trip rows. Omit for aggregates and table metadata.
+          schema: {type: string, const: table}
       requestBody:
         required: true
         content:
@@ -17,13 +23,16 @@ paths:
             schema: {$ref: '#/components/schemas/DashboardQuery'}
       responses:
         '200':
-          description: Aggregates and rows for the same filter scope
+          description: Aggregates and rows by default, or the row array for the table projection
           headers:
             Cache-Control:
               schema: {type: string, const: no-store}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/DashboardResult'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/DashboardResult'}
+                  - {$ref: '#/components/schemas/DashboardRows'}
         '400': {$ref: '#/components/responses/Error'}
         '415': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
@@ -181,6 +190,10 @@ components:
               type: array
               maxItems: 8
               items: {$ref: '#/components/schemas/TripRow'}
+    DashboardRows:
+      type: array
+      maxItems: 8
+      items: {$ref: '#/components/schemas/TripRow'}
     TripRow:
       type: object
       additionalProperties: false

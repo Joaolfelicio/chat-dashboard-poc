@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{DATASET_ID, Dataset, TripRepository};
 use crate::{
     dashboard::query,
-    domain::{DashboardQuery, DashboardResult, Station, Trip, TripDetail},
+    domain::{DashboardQuery, DashboardResult, Station, Trip, TripDetail, TripRow},
     error::ApiError,
     storage::RepositoryFuture,
 };
@@ -76,6 +76,10 @@ impl FixtureRepository {
 impl TripRepository for FixtureRepository {
     fn dashboard(&self, request: DashboardQuery) -> RepositoryFuture<'_, DashboardResult> {
         Box::pin(async move { query::run(&self.0, request) })
+    }
+
+    fn table_rows(&self, request: DashboardQuery) -> RepositoryFuture<'_, Vec<TripRow>> {
+        Box::pin(async move { query::table_rows(&self.0, request) })
     }
 
     fn trip(&self, id: u32) -> RepositoryFuture<'_, TripDetail> {

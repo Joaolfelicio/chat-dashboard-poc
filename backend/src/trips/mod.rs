@@ -4,7 +4,7 @@ pub mod fixture;
 pub const DATASET_ID: &str = "bike-share-v1";
 
 use crate::{
-    domain::{DashboardQuery, DashboardResult, Station, StationId, Trip, TripDetail},
+    domain::{DashboardQuery, DashboardResult, Station, StationId, Trip, TripDetail, TripRow},
     storage::RepositoryFuture,
 };
 
@@ -25,6 +25,9 @@ impl Dataset {
 
 pub trait TripRepository: Send + Sync {
     fn dashboard(&self, query: DashboardQuery) -> RepositoryFuture<'_, DashboardResult>;
+    fn table_rows(&self, query: DashboardQuery) -> RepositoryFuture<'_, Vec<TripRow>> {
+        Box::pin(async move { Ok(self.dashboard(query).await?.table.rows) })
+    }
     fn trip(&self, id: u32) -> RepositoryFuture<'_, TripDetail>;
     fn ready(&self) -> RepositoryFuture<'_, ()>;
 }
