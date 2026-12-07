@@ -11,7 +11,7 @@
 | Read-only answers | Score current and separate scope, counts, ranked trip references, and unchanged dashboard state. | 10 prompts | [Read-only answers probe](evidence/read-only-answers.md) |
 | Product regression v1 | Check current behavior across dashboard actions, read-only answers, trip details, and no-change safeguards. | 32, including 20 critical | [Pagination and product regression](evidence/pagination-regression.md) |
 | Filter wording v1 | Check exact changes across all eight filters, including aliases, follow-ups, clears, and invalid values. PR CI runs the local stub. | 62, including 35 critical | [Filter wording and typos](evidence/filter-wording.md) |
-| C# Decision v1 | Check typed interpretation, response source, and local safeguards through the fixture-backed HTTP API. | 14, including 12 critical | [C# Decision runbook](../006-dotnet-decision/quickstart.md) |
+| C# Decision v1 | Check typed interpretation, response source, and local safeguards through the fixture-backed HTTP API. | 14, including 12 critical | [C# Decision evidence](../006-dotnet-decision/evidence.md) |
 | Browser timing | Measure Send-to-commit for four dashboard operations in Chromium. Record a first prompt, two warm-ups, and 20 warm samples. | 23 prompts per run | [Browser results](evidence/model-eval.md#browser-timings) |
 
 The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).
