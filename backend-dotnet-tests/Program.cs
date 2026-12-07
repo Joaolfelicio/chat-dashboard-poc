@@ -70,6 +70,8 @@ foreach (var invalid in new[] { "http://dashboard.services.ai.azure.com/", "http
 }
 Console.WriteLine($"Passed {cases.Length} Decision response cases and five destination checks.");
 await AdoptionChecks.RunAsync(input, proposed);
+await CosmosTripChecks.RunAsync();
+PilotAccessChecks.Run();
 
 static void Require(bool value, string description)
 {

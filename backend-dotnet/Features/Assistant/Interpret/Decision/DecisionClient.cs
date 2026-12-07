@@ -59,9 +59,9 @@ internal sealed class DecisionClient : IDisposable
         remainingRequests = maxRequests ?? 0;
     }
 
-    internal static DecisionClient? FromConfig(IConfiguration config, IServiceProvider services)
+    internal static DecisionClient? FromConfig(IConfiguration config, IServiceProvider services, bool pilot = false)
     {
-        var provider = config["ASSISTANT_PROVIDER"] ?? "stub";
+        var provider = pilot ? "decision-managed" : config["ASSISTANT_PROVIDER"] ?? "stub";
         if (provider == "stub")
             return null;
         if (provider is not ("decision" or "decision-managed"))

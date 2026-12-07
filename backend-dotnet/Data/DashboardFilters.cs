@@ -16,11 +16,17 @@ internal sealed record DashboardFilters
 
     internal IEnumerable<Trip> MatchingTrips(BikeShareFixture fixture)
     {
+        var search = SearchTerm();
+        return fixture.Trips.Where(trip => Matches(trip, fixture.StationsById[trip.OriginStationId], search));
+    }
+
+    internal string SearchTerm()
+    {
         var search = Text?.Trim() ?? "";
         if (search.StartsWith('#') && search.Length > 1 && search[1..].All(char.IsAsciiDigit))
             search = search[1..];
 
-        return fixture.Trips.Where(trip => Matches(trip, fixture.StationsById[trip.OriginStationId], search));
+        return search;
     }
 
     private bool Matches(Trip trip, Station origin, string text)
