@@ -11,6 +11,7 @@ var identities = [
   'pull'
   'deploy'
   'smoke'
+  'benchmark'
 ]
 
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = [for purpose in identities: {
@@ -38,6 +39,16 @@ resource smokeFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/feder
   }
 }
 
+resource benchmarkFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: identity[4]
+  name: 'github-pilot-benchmark'
+  properties: {
+    audiences: ['api://AzureADTokenExchange']
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${repositorySubject}:environment:pilot-benchmark'
+  }
+}
+
 output runtime resourceOutputType = {
   id: identity[0].id
   principalId: identity[0].properties.principalId
@@ -57,6 +68,11 @@ output smoke resourceOutputType = {
   id: identity[3].id
   principalId: identity[3].properties.principalId
   clientId: identity[3].properties.clientId
+}
+output benchmark resourceOutputType = {
+  id: identity[4].id
+  principalId: identity[4].properties.principalId
+  clientId: identity[4].properties.clientId
 }
 
 type resourceOutputType = {

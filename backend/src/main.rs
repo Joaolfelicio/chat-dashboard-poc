@@ -63,6 +63,8 @@ fn pilot_app() -> Result<Router, String> {
         uuid_setting("PILOT_TENANT_ID")?,
         uuid_setting("PILOT_OWNER_OBJECT_ID")?,
         uuid_setting("PILOT_SMOKE_OBJECT_ID")?,
+        uuid_setting("PILOT_BENCHMARK_OBJECT_ID")?,
+        setting("PILOT_BENCHMARK_HOST")?,
     )?;
     let identity = Arc::new(ManagedIdentity::new(
         setting("IDENTITY_ENDPOINT")?

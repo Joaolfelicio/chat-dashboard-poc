@@ -17,23 +17,48 @@ use crate::error::ApiError;
 
 const PRINCIPAL_HEADER: &str = "x-ms-client-principal";
 const SMOKE_ROLE: &str = "Dashboard.Smoke.Read";
+const BENCHMARK_ROLE: &str = "Dashboard.Benchmark.Run";
 
 #[derive(Clone)]
 pub struct OwnerAccess {
     tenant_id: Uuid,
     owner_id: Uuid,
     smoke_id: Uuid,
+    benchmark_id: Uuid,
+    benchmark_host: String,
 }
 
 impl OwnerAccess {
-    pub fn new(tenant_id: Uuid, owner_id: Uuid, smoke_id: Uuid) -> Result<Self, &'static str> {
-        if tenant_id.is_nil() || owner_id.is_nil() || smoke_id.is_nil() || owner_id == smoke_id {
-            return Err("Configure a tenant and distinct owner and smoke object IDs");
+    pub fn new(
+        tenant_id: Uuid,
+        owner_id: Uuid,
+        smoke_id: Uuid,
+        benchmark_id: Uuid,
+        benchmark_host: String,
+    ) -> Result<Self, &'static str> {
+        if [tenant_id, owner_id, smoke_id, benchmark_id]
+            .iter()
+            .any(Uuid::is_nil)
+            || owner_id == smoke_id
+            || owner_id == benchmark_id
+            || smoke_id == benchmark_id
+        {
+            return Err("Configure a tenant and distinct owner, smoke, and benchmark object IDs");
+        }
+        if !benchmark_host.ends_with(".azurecontainerapps.io")
+            || !benchmark_host.contains("---")
+            || !benchmark_host.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".-".contains(&byte)
+            })
+        {
+            return Err("Configure the benchmark's labelled Azure Container Apps hostname");
         }
         Ok(Self {
             tenant_id,
             owner_id,
             smoke_id,
+            benchmark_id,
+            benchmark_host,
         })
     }
 
@@ -78,13 +103,27 @@ impl Principal {
         Uuid::parse_str(&claim.val).ok()
     }
 
-    fn has_smoke_role(&self) -> bool {
+    fn has_role(&self, role: &str) -> bool {
         self.claims.iter().any(|claim| {
             matches!(
                 claim.typ.as_str(),
                 "roles" | "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
-            ) && claim.val == SMOKE_ROLE
+            ) && claim.val == role
         })
+    }
+}
+
+fn benchmark_route(method: &Method, path: &str) -> bool {
+    match (method.as_str(), path) {
+        ("GET", "/") | ("QUERY", "/api/dashboard") | ("POST", "/api/assistant/interpret") => true,
+        ("GET", _) => {
+            path.strip_prefix("/assets/").is_some_and(|asset| {
+                !asset.contains('/') && (asset.ends_with(".js") || asset.ends_with(".css"))
+            }) || path
+                .strip_prefix("/api/trips/")
+                .is_some_and(|id| id.parse::<u32>().is_ok())
+        }
+        _ => false,
     }
 }
 
@@ -116,11 +155,20 @@ async fn authorize(
     ]);
     let owner = object == Some(access.owner_id);
     let smoke = object == Some(access.smoke_id)
-        && principal.has_smoke_role()
+        && principal.has_role(SMOKE_ROLE)
         && method.as_str() == "QUERY"
         && path == "/api/dashboard";
+    let benchmark = object == Some(access.benchmark_id)
+        && principal.has_role(BENCHMARK_ROLE)
+        && request
+            .uri()
+            .authority()
+            .map(|authority| authority.as_str())
+            .or_else(|| request.headers().get("host")?.to_str().ok())
+            == Some(access.benchmark_host.as_str())
+        && benchmark_route(method, path);
 
-    if tenant == Some(access.tenant_id) && (owner || smoke) {
+    if tenant == Some(access.tenant_id) && (owner || smoke || benchmark) {
         Ok(next.run(request).await)
     } else {
         Err(ApiError::new(

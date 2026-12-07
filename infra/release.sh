@@ -39,7 +39,7 @@ foundation_value() {
 }
 
 apply_revision() {
-  local mode="$1" suffix="$2" previous="$3"
+  local mode="$1" suffix="$2" previous="$3" benchmark_host="${4:-}"
   az deployment group create --name "dashboard-$suffix" --resource-group "$group" \
     --template-file infra/app.bicep --only-show-errors -o none --parameters \
     "name=$app" "location=$location" "mode=$mode" "revisionSuffix=$suffix" \
@@ -49,7 +49,8 @@ apply_revision() {
     "runtimeClientId=$(foundation_value runtimeClientId)" \
     "pullIdentityId=$(foundation_value pullIdentityId)" \
     "tenantId=$PILOT_TENANT_ID" "ownerObjectId=$PILOT_OWNER_OBJECT_ID" \
-    "smokeObjectId=$PILOT_SMOKE_OBJECT_ID" "authClientId=$PILOT_AUTH_CLIENT_ID" \
+    "smokeObjectId=$PILOT_SMOKE_OBJECT_ID" "benchmarkObjectId=$PILOT_BENCHMARK_OBJECT_ID" \
+    "benchmarkHost=$benchmark_host" "authClientId=$PILOT_AUTH_CLIENT_ID" \
     "cosmosEndpoint=$COSMOS_ENDPOINT" "cosmosDatabase=$COSMOS_DATABASE" "pilotId=$app" \
     "foundryEndpoint=$PILOT_FOUNDRY_ENDPOINT" "foundryDeployment=$PILOT_FOUNDRY_DEPLOYMENT"
 }
@@ -58,6 +59,7 @@ stage() {
   local output="$1"
   : "${PILOT_SUBSCRIPTION_ID:?}" "${PILOT_TENANT_ID:?}" "${PILOT_OWNER_OBJECT_ID:?}"
   : "${PILOT_SMOKE_OBJECT_ID:?}" "${PILOT_AUTH_CLIENT_ID:?}" "${PILOT_FOUNDRY_ENDPOINT:?}"
+  : "${PILOT_BENCHMARK_OBJECT_ID:?}"
   : "${PILOT_FOUNDRY_DEPLOYMENT:?}" "${PILOT_MONTHLY_USD:?}" "${PILOT_REPOSITORY_SUBJECT:?}"
   : "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "${GITHUB_SHA:?}"
   jq -en --arg amount "$PILOT_MONTHLY_USD" '($amount|tonumber) as $usd | $usd > 0 and $usd <= 10' >/dev/null
@@ -104,13 +106,13 @@ stage() {
   fqdn="$(jq -er '.properties.configuration.ingress.fqdn' <<< "$state")"
   revision="$app--$suffix"
   [[ "$previous" != "$revision" ]] || return 1
-  apply_revision pilot "$suffix" "$previous"
+  label="$suffix"
+  candidate="https://$app---$label.${fqdn#*.}"
+  apply_revision pilot "$suffix" "$previous" "${candidate#https://}"
   [[ "$(primary "$(app_state)")" == "$previous" ]] || return 1
 
-  label="$suffix"
   az containerapp revision label add --resource-group "$group" --name "$app" \
     --revision "$revision" --label "$label" --only-show-errors -o none
-  candidate="https://$app---$label.${fqdn#*.}"
   mkdir -p "$(dirname "$output")"
   jq -n --arg app "$app" --arg group "$group" --arg candidateUrl "$candidate" --arg publicUrl "https://$fqdn" \
     --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" \
@@ -118,7 +120,7 @@ stage() {
     --argjson seed "$seed_report" \
     '{app:$app,group:$group,candidateUrl:$candidateUrl,publicUrl:$publicUrl,revision:$revision,
       previous:$previous,label:$label,image:$image,commit:$commit,runId:$runId,attempt:$attempt,seed:$seed}' > "$output"
-  printf 'Candidate for owner verification: %s\n' "$candidate"
+  printf 'Candidate for automated verification: %s\n' "$candidate"
 }
 
 read_release() {
@@ -135,7 +137,7 @@ read_release() {
 promote() {
   local release="$1" timing="$2" revision previous state actual_image status
   read_release "$release" || return 1
-  python3 infra/verify-owner-timing.py "$release" "$timing" || return 1
+  python3 infra/verify-browser-timing.py "$release" "$timing" || return 1
   state="$(app_state)"
   [[ "$(primary "$state")" == "$previous" ]] || return 1
   status="$(az containerapp revision show --name "$app" --resource-group "$group" \
