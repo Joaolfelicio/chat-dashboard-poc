@@ -11,7 +11,7 @@ use crate::{
 
 use super::aggregate::aggregate;
 
-const PAGE_SIZE: usize = 8;
+pub(crate) const PAGE_SIZE: usize = 8;
 
 fn matches(trip: &Trip, station: &Station, filters: &FilterSet, text: &str) -> bool {
     filters
@@ -48,6 +48,32 @@ fn trip_row(trip: &Trip, origin: &Station, destination: &Station) -> TripRow {
 
 pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResult, ApiError> {
     query.normalize()?;
+    let matching = matching_trips(dataset, &query)?;
+    render(
+        &dataset.stations,
+        date_bounds(&dataset.trips)?,
+        &matching,
+        query,
+    )
+}
+
+pub(crate) fn table_rows(
+    dataset: &Dataset,
+    mut query: DashboardQuery,
+) -> Result<Vec<TripRow>, ApiError> {
+    query.normalize()?;
+    let matching = matching_trips(dataset, &query)?;
+    let rows = matching
+        .iter()
+        .skip(page_offset(query.page)?)
+        .take(PAGE_SIZE);
+    render_rows(&dataset.stations, rows.copied(), query.page)
+}
+
+fn matching_trips<'a>(
+    dataset: &'a Dataset,
+    query: &DashboardQuery,
+) -> Result<Vec<(&'a Trip, &'a Station)>, ApiError> {
     let search = query.filters.search_term();
     let mut matching = Vec::new();
     for trip in &dataset.trips {
@@ -66,12 +92,7 @@ pub fn run(dataset: &Dataset, mut query: DashboardQuery) -> Result<DashboardResu
         Sort::DurationDesc => matching
             .sort_unstable_by_key(|(trip, _)| (std::cmp::Reverse(trip.duration_minutes), trip.id)),
     }
-    render(
-        &dataset.stations,
-        date_bounds(&dataset.trips)?,
-        &matching,
-        query,
-    )
+    Ok(matching)
 }
 
 pub(crate) fn date_bounds(trips: &[Trip]) -> Result<(NaiveDate, NaiveDate), ApiError> {
@@ -108,23 +129,14 @@ pub(crate) fn render(
 ) -> Result<DashboardResult, ApiError> {
     let page_count = matching.len().div_ceil(PAGE_SIZE).max(1);
     if query.page > page_count {
-        return Err(ApiError::invalid(
-            "That page is outside the current results.",
-        ));
+        return Err(outside_page());
     }
     let (metrics, charts) = aggregate(stations, bounds, matching, &query.filters)?;
-    let rows = matching
+    let window = matching
         .iter()
-        .skip((query.page - 1) * PAGE_SIZE)
-        .take(PAGE_SIZE)
-        .map(|(trip, origin)| {
-            let destination = stations
-                .iter()
-                .find(|station| station.id == trip.destination_station_id)
-                .ok_or_else(ApiError::unavailable)?;
-            Ok(trip_row(trip, origin, destination))
-        })
-        .collect::<Result<_, ApiError>>()?;
+        .skip(page_offset(query.page)?)
+        .take(PAGE_SIZE);
+    let rows = render_rows(stations, window.copied(), query.page)?;
     let table = TablePage {
         page: query.page,
         page_size: PAGE_SIZE,
@@ -136,4 +148,34 @@ pub(crate) fn render(
         charts,
         table,
     })
+}
+
+pub(crate) fn page_offset(page: usize) -> Result<usize, ApiError> {
+    page.checked_sub(1)
+        .and_then(|index| index.checked_mul(PAGE_SIZE))
+        .ok_or_else(outside_page)
+}
+
+fn outside_page() -> ApiError {
+    ApiError::invalid("That page is outside the current results.")
+}
+
+pub(crate) fn render_rows<'a>(
+    stations: &[Station],
+    matching: impl Iterator<Item = (&'a Trip, &'a Station)>,
+    page: usize,
+) -> Result<Vec<TripRow>, ApiError> {
+    let rows: Vec<_> = matching
+        .map(|(trip, origin)| {
+            let destination = stations
+                .iter()
+                .find(|station| station.id == trip.destination_station_id)
+                .ok_or_else(ApiError::unavailable)?;
+            Ok(trip_row(trip, origin, destination))
+        })
+        .collect::<Result<_, ApiError>>()?;
+    if page > 1 && rows.is_empty() {
+        return Err(outside_page());
+    }
+    Ok(rows)
 }

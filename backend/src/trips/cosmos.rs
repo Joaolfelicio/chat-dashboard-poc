@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use super::{DATASET_ID, Dataset, TripRepository, fixture::FixtureRepository};
 use crate::{
     cosmos::{CosmosClient, SqlQuery},
-    dashboard::query::{date_bounds, render, trip_detail},
-    domain::{DashboardQuery, DashboardResult, DayType, Sort, Station, Trip, TripDetail},
+    dashboard::query::{PAGE_SIZE, date_bounds, page_offset, render, render_rows, trip_detail},
+    domain::{DashboardQuery, DashboardResult, DayType, Sort, Station, Trip, TripDetail, TripRow},
     error::ApiError,
     storage::RepositoryFuture,
 };
@@ -17,6 +17,7 @@ pub struct CosmosTrips {
     database: String,
     stations: Vec<Station>,
     bounds: (NaiveDate, NaiveDate),
+    trip_count: usize,
 }
 
 impl CosmosTrips {
@@ -30,7 +31,25 @@ impl CosmosTrips {
             database,
             stations: dataset.stations.clone(),
             bounds: date_bounds(&dataset.trips)?,
+            trip_count: dataset.trips.len(),
         })
+    }
+
+    fn matching_with_origins<'a>(
+        &'a self,
+        trips: &'a [Trip],
+    ) -> Result<Vec<(&'a Trip, &'a Station)>, ApiError> {
+        trips
+            .iter()
+            .map(|trip| {
+                let origin = self
+                    .stations
+                    .iter()
+                    .find(|station| station.id == trip.origin_station_id)
+                    .ok_or_else(ApiError::unavailable)?;
+                Ok((trip, origin))
+            })
+            .collect()
     }
 
     async fn read_trip(&self, id: u32) -> Result<Option<Trip>, ApiError> {
@@ -177,18 +196,32 @@ impl TripRepository for CosmosTrips {
                     &select(&query, self.bounds),
                 )
                 .await?;
-            let matching = trips
-                .iter()
-                .map(|trip| {
-                    let origin = self
-                        .stations
-                        .iter()
-                        .find(|station| station.id == trip.origin_station_id)
-                        .ok_or_else(ApiError::unavailable)?;
-                    Ok((trip, origin))
-                })
-                .collect::<Result<Vec<_>, ApiError>>()?;
+            let matching = self.matching_with_origins(&trips)?;
             render(&self.stations, self.bounds, &matching, query)
+        })
+    }
+
+    fn table_rows(&self, mut query: DashboardQuery) -> RepositoryFuture<'_, Vec<TripRow>> {
+        Box::pin(async move {
+            query.normalize()?;
+            let offset = page_offset(query.page)?;
+            if offset >= self.trip_count {
+                return Err(ApiError::invalid(
+                    "That page is outside the current results.",
+                ));
+            }
+            let mut sql = select(&query, self.bounds);
+            sql.suffix(" OFFSET @offset LIMIT @limit");
+            let sql = sql.bind("@offset", offset).bind("@limit", PAGE_SIZE);
+            let trips = self
+                .client
+                .query::<Trip>(&self.database, CONTAINER, DATASET_ID, &sql)
+                .await?;
+            if trips.len() > PAGE_SIZE {
+                return Err(ApiError::unavailable());
+            }
+            let matching = self.matching_with_origins(&trips)?;
+            render_rows(&self.stations, matching.into_iter(), query.page)
         })
     }
 

@@ -7,12 +7,16 @@ export function normalizeFilters(filters: FilterSet): FilterSet {
     value !== undefined && value !== null && value !== ''));
 }
 
-export function isSameQuery(first: DashboardQuery, second: DashboardQuery) {
+export function hasSameDashboardFilters(first: DashboardQuery, second: DashboardQuery) {
   const left = normalizeFilters(first.filters);
   const right = normalizeFilters(second.filters);
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof FilterSet>;
-  return first.templateId === second.templateId && first.sort === second.sort && first.page === second.page
+  return first.templateId === second.templateId
     && [...keys].every((key) => left[key] === right[key]);
+}
+
+export function isSameQuery(first: DashboardQuery, second: DashboardQuery) {
+  return first.sort === second.sort && first.page === second.page && hasSameDashboardFilters(first, second);
 }
 
 export function reduceActions(view: DashboardView, actions: DashboardAction[]): DashboardView {

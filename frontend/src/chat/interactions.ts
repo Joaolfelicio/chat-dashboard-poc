@@ -1,6 +1,6 @@
-import { interpret, loadDashboard, loadTrip } from '../api/client';
+import { interpret, loadDashboard, loadDashboardRows, loadTrip } from '../api/client';
 import type { ActionKind, AssistantSource, DashboardAction } from '../api/contracts';
-import { isSameQuery, reduceActions } from '../dashboard/actions';
+import { hasSameDashboardFilters, isSameQuery, reduceActions } from '../dashboard/actions';
 import type { ChatSession, DashboardView } from './session';
 
 export type SubmittedRequest =
@@ -67,11 +67,23 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
 
   const readDashboard = !isSameQuery(view.query, tentative.query);
   const readTrip = view.selectedTripId !== tentative.selectedTripId && tentative.selectedTripId !== null;
-  const pages = requestedPages.map((query) => ({ query, result: loadDashboard(query) }));
-  const trips = new Map([...requestedTrips].map((id) => [id, loadTrip(id)]));
+  const refreshSummary = !hasSameDashboardFilters(view.query, tentative.query);
+  const pages = requestedPages
+    .filter(query => !refreshSummary || !isSameQuery(query, tentative.query))
+    .map(query => ({ query, result: loadDashboardRows(query) }));
+  const trips = new Map([...requestedTrips].map(id => [id, loadTrip(id)]));
+  const readSnapshot = async () => {
+    if (!readDashboard) return view.snapshot;
+    if (refreshSummary) return loadDashboard(tentative.query);
+    const rows = await (pages.find(({ query }) => isSameQuery(query, tentative.query))?.result
+      ?? loadDashboardRows(tentative.query));
+    return {
+      ...view.snapshot,
+      table: { ...view.snapshot.table, page: tentative.query.page, rows },
+    };
+  };
   const [snapshot, detail] = await Promise.all([
-    readDashboard ? pages.find(({ query }) => isSameQuery(query, tentative.query))?.result
-      ?? loadDashboard(tentative.query) : view.snapshot,
+    readSnapshot(),
     readTrip ? trips.get(tentative.selectedTripId!) : view.tripDetail,
     Promise.all([...pages.map(({ result }) => result), ...trips.values()]),
   ]);

@@ -85,16 +85,30 @@ if method == 'QUERY':
     if '--http2' in args and os.environ.get('MOCK_HTTP1_FALLBACK') == 'true':
         output.write_text('{"metrics":{"matchingTrips":996}}')
         print('1.1 200', end='')
+    elif 'Dashboard-Projection: table' in args:
+        query = json.loads(args[args.index('--data')+1])
+        assert query['page'] == 125 and query['filters'] == {} and query['sort'] == 'fixture'
+        rows = [{'id': i} for i in range(993, 997)]
+        if os.environ.get('MOCK_INCOMPLETE_PAGE') == 'true':
+            rows.pop()
+        output.write_text(json.dumps(rows))
+        print('2 200 0.025', end='')
     else:
-        filters = json.loads(args[args.index('--data')+1])['filters']
+        query = json.loads(args[args.index('--data')+1])
+        filters = query['filters']
         count = {
             (): 996,
             (('destinationStation', 'union'),): 161,
             (('destinationStation', 'union'), ('station', 'market')): 32,
             (('dayOfWeek', 'monday'), ('station', 'market')): 21,
         }[tuple(sorted(filters.items()))]
-        output.write_text(json.dumps({'metrics':{'matchingTrips':count}}))
-        status = {'%{http_version} %{http_code}': ('1.1 200' if '--http1.1' in args else '2 200')}
+        result = {'metrics':{'matchingTrips':count}}
+        if query['page'] == 125:
+            assert filters == {} and query['sort'] == 'fixture'
+            result['table'] = {'rows': [{'id': i} for i in range(993, 997)]}
+        output.write_text(json.dumps(result))
+        status = {'%{http_version} %{http_code}': ('1.1 200' if '--http1.1' in args else '2 200'),
+                  '%{http_version} %{http_code} %{time_total}': '2 200 0.4'}
         print(status.get(fmt, '200'), end='')
 else:
     output.write_text('{"code":"forbidden"}')
@@ -214,9 +228,16 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertNotEqual(failure.returncode, 0)
         self.assertIn("1.1 200", failure.stderr)
         self.assertFalse(evidence.exists())
+        failure = smoke(MOCK_INCOMPLETE_PAGE="true")
+        self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("Table-only QUERY expected trips 993–996", failure.stderr)
+        self.assertFalse(evidence.exists())
         result = smoke()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(evidence.read_text()), {"url":HOST,"protocols":["2"]})
+        self.assertEqual(json.loads(evidence.read_text()), {
+            "url": HOST, "protocols": ["2"],
+            "page125": {"tripRows": 4, "fullResponseSeconds": 0.4, "tableResponseSeconds": 0.025},
+        })
 
     def test_promotion_accepts_only_trusted_stage_workflow_artifacts(self):
         directory = Path(self.temp.name)

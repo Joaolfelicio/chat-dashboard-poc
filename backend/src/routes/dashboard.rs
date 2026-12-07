@@ -16,8 +16,22 @@ pub async fn dashboard(
     request: Request,
 ) -> Result<Response, ApiError> {
     let result = if request.method().as_str() == "QUERY" {
-        let request = json_body::<DashboardQuery>(request).await?;
-        Json(state.trips.dashboard(request).await?).into_response()
+        let projection = request.headers().get("dashboard-projection");
+        let table_only = match projection {
+            None => false,
+            Some(value) if value == "table" => true,
+            Some(_) => {
+                return Err(ApiError::invalid(
+                    "Use the table dashboard projection or omit it.",
+                ));
+            }
+        };
+        let query = json_body::<DashboardQuery>(request).await?;
+        if table_only {
+            Json(state.trips.table_rows(query).await?).into_response()
+        } else {
+            Json(state.trips.dashboard(query).await?).into_response()
+        }
     } else {
         (
             [(header::ALLOW, "QUERY")],

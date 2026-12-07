@@ -20,7 +20,9 @@ test('browser request and live results match the OpenAPI 3.2 contract', async ({
   const route = contract.paths['/api/dashboard'];
   expect(route.post).toBeUndefined();
   expect(route.query.requestBody.content['application/json'].schema.$ref).toBe('#/components/schemas/DashboardQuery');
-  expect(route.query.responses['200'].content['application/json'].schema.$ref).toBe('#/components/schemas/DashboardResult');
+  expect(route.query.responses['200'].content['application/json'].schema.oneOf).toContainEqual({
+    $ref: '#/components/schemas/DashboardRows',
+  });
 
   await page.goto('/');
   const request = page.waitForRequest('/api/dashboard');
@@ -31,6 +33,16 @@ test('browser request and live results match the OpenAPI 3.2 contract', async ({
   matchesSchema('DashboardQuery', (await request).postDataJSON());
   expect((await result).status()).toBe(200);
   matchesSchema('DashboardResult', await (await result).json());
+
+  const lastPage = await page.request.fetch('/api/dashboard', {
+    method: 'QUERY',
+    headers: { 'Dashboard-Projection': 'table' },
+    data: { ...(await request).postDataJSON(), page: 125 },
+  });
+  expect(lastPage.ok()).toBeTruthy();
+  const lastRows = await lastPage.json();
+  matchesSchema('DashboardRows', lastRows);
+  expect(lastRows.map((row: {id: number}) => row.id)).toEqual([993, 994, 995, 996]);
 
   const clarification = await page.request.post('/api/assistant/interpret', { data: {
     message: 'Show me the busiest ones', recentMessages: [],

@@ -16,6 +16,8 @@ use crate::{
 
 const CORRECTNESS_MIN: f64 = 0.90;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+const PRODUCT_REGRESSION_FIXTURE: &str =
+    include_str!("../../../fixtures/evals/product-regression-v1.json");
 const FROZEN_FIXTURE: &str = include_str!("../../../fixtures/evals/v0.1.json");
 const DECISION_HOLDOUT_FIXTURE: &str =
     include_str!("../../../fixtures/evals/decision-holdout-v1.json");
@@ -65,6 +67,10 @@ pub enum Outcome {
     Invalid,
     Error,
     Timeout,
+}
+
+pub fn product_regression_fixture() -> Result<Fixture, &'static str> {
+    parse_fixture(PRODUCT_REGRESSION_FIXTURE)
 }
 
 pub fn frozen_fixture() -> Result<Fixture, &'static str> {

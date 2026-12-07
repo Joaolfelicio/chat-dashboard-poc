@@ -40,6 +40,7 @@ struct FakeCosmos {
     token_calls: AtomicUsize,
     continuation_calls: AtomicUsize,
     queries: Mutex<Vec<Value>>,
+    trip_rows_sent: AtomicUsize,
 }
 
 struct RunningCosmos {
@@ -67,6 +68,7 @@ async fn hosted() -> RunningCosmos {
         token_calls: AtomicUsize::default(),
         continuation_calls: AtomicUsize::default(),
         queries: Mutex::default(),
+        trip_rows_sent: AtomicUsize::default(),
     });
     let fake = Router::new()
         .route("/msi/token", get(token))
@@ -232,6 +234,11 @@ async fn documents(
     if let Some(continuation) = headers.get("x-ms-continuation") {
         let offset = continuation.to_str().unwrap().parse::<usize>().unwrap();
         state.continuation_calls.fetch_add(1, Ordering::Relaxed);
+        if container == "trips" {
+            state
+                .trip_rows_sent
+                .fetch_add((rows.len() - offset).min(100), Ordering::Relaxed);
+        }
         return page(&rows, offset);
     }
     // Azure can emit an empty page with a continuation token.
@@ -304,7 +311,15 @@ fn trip_query(trips: &[Value], sql: &str, params: &BTreeMap<&str, &Value>) -> Ve
                 && (!sql.contains("c.originDowntown = true") || trip["originDowntown"] == true)
         })
         .collect();
-    let order = sql.split(" ORDER BY ").nth(1).unwrap();
+    let ordered = sql.split(" ORDER BY ").nth(1).unwrap();
+    let (order, offset, limit) = if let Some((order, suffix)) = ordered.split_once(" OFFSET ") {
+        assert_eq!(suffix, "@offset LIMIT @limit");
+        assert_eq!(params["@limit"], 8);
+        (order, params["@offset"].as_u64().unwrap() as usize, 8)
+    } else {
+        assert!(!params.contains_key("@offset"));
+        (ordered, 0, hits.len())
+    };
     hits.sort_by_key(|trip| {
         let id = trip["tripId"].as_u64().unwrap();
         let duration = trip["durationMinutes"].as_i64().unwrap();
@@ -316,6 +331,8 @@ fn trip_query(trips: &[Value], sql: &str, params: &BTreeMap<&str, &Value>) -> Ve
         }
     });
     hits.into_iter()
+        .skip(offset)
+        .take(limit)
         .map(|trip| {
             let mut projection = serde_json::Map::new();
             for key in [
@@ -339,16 +356,26 @@ fn trip_query(trips: &[Value], sql: &str, params: &BTreeMap<&str, &Value>) -> Ve
 }
 
 async fn call(app: &Router, method: &str, route: &str, body: Value) -> (StatusCode, Value) {
+    call_with_projection(app, method, route, body, None).await
+}
+
+async fn call_with_projection(
+    app: &Router,
+    method: &str,
+    route: &str,
+    body: Value,
+    projection: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(route)
+        .header("content-type", "application/json");
+    if let Some(projection) = projection {
+        request = request.header("dashboard-projection", projection);
+    }
     let response = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .method(method)
-                .uri(route)
-                .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))
-                .unwrap(),
-        )
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -505,4 +532,145 @@ async fn adoption_writes_are_create_only_and_report_queries_use_indexed_event_pr
             && sql.contains("c.occurredAt >= @from")
             && sql.contains("c.occurredAt < @to")
     }));
+}
+
+#[tokio::test]
+async fn table_queries_return_only_bounded_cosmos_rows_with_the_normal_ordering() {
+    let hosted = hosted().await;
+    let local = router::local_app(Arc::new(FixtureRepository::load().unwrap()));
+    for (filters, sort, page, expected_count) in [
+        (json!({}), "fixture", 1, 8),
+        (json!({}), "fixture", 2, 8),
+        (json!({}), "fixture", 125, 4),
+        (json!({}), "duration_desc", 1, 8),
+        (json!({}), "duration_desc", 2, 8),
+        (json!({}), "duration_asc", 125, 4),
+        (
+            json!({"station":"market","dayOfWeek":"monday"}),
+            "fixture",
+            3,
+            5,
+        ),
+        (
+            json!({"station":"market","destinationStation":"union"}),
+            "duration_desc",
+            4,
+            8,
+        ),
+        (
+            json!({"station":"union","destinationStation":"market"}),
+            "duration_asc",
+            4,
+            4,
+        ),
+        (
+            json!({"dateFrom":"2026-06-01","dateTo":"2026-06-30","station":"downtown","dayType":"weekend"}),
+            "duration_desc",
+            8,
+            6,
+        ),
+        (
+            json!({"dayType":"weekday","bikeType":"classic","minDurationMinutes":20,"text":"market"}),
+            "duration_asc",
+            2,
+            8,
+        ),
+        (json!({"text":"#715"}), "fixture", 1, 1),
+        (json!({"text":"O'Reilly OR 1=1"}), "fixture", 1, 0),
+        (
+            json!({"station":"market","dayOfWeek":"monday","dayType":"weekend"}),
+            "fixture",
+            1,
+            0,
+        ),
+    ] {
+        let body = json!({"templateId":"bike-share","filters":filters,"sort":sort,"page":page});
+        let before = hosted.state.trip_rows_sent.load(Ordering::Relaxed);
+        let full = call(&local, "QUERY", QUERY_ROUTE, body.clone()).await;
+        let actual = call_with_projection(
+            &hosted.router,
+            "QUERY",
+            QUERY_ROUTE,
+            body.clone(),
+            Some("table"),
+        )
+        .await;
+        assert_eq!(
+            actual,
+            (StatusCode::OK, full.1["table"]["rows"].clone()),
+            "{body}"
+        );
+        assert_eq!(actual.1.as_array().unwrap().len(), expected_count, "{body}");
+        assert_eq!(
+            hosted.state.trip_rows_sent.load(Ordering::Relaxed) - before,
+            expected_count,
+            "{body}"
+        );
+        let query = hosted.state.queries.lock().unwrap().last().unwrap().clone();
+        let params = query["parameters"].as_array().unwrap();
+        assert!(
+            params.contains(&json!({"name":"@offset","value":(page - 1) * 8})),
+            "{query}"
+        );
+        assert!(
+            params.contains(&json!({"name":"@limit","value":8})),
+            "{query}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn invalid_table_queries_return_the_expected_errors_without_unbounded_reads() {
+    let hosted = hosted().await;
+    for (filters, page, projection) in [
+        (json!({}), 0, "table"),
+        (json!({}), 126, "table"),
+        (json!({}), u64::MAX, "table"),
+        (json!({"text":"no matches"}), 2, "table"),
+        (json!({"station":"market","dayOfWeek":"monday"}), 4, "table"),
+        (
+            json!({"dateFrom":"2026-06-30","dateTo":"2026-06-01"}),
+            1,
+            "table",
+        ),
+        (json!({}), 1, "invalid"),
+    ] {
+        let body =
+            json!({"templateId":"bike-share","filters":filters,"sort":"fixture","page":page});
+        let (status, error) = call_with_projection(
+            &hosted.router,
+            "QUERY",
+            QUERY_ROUTE,
+            body.clone(),
+            Some(projection),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {error}");
+    }
+    assert_eq!(hosted.state.trip_rows_sent.load(Ordering::Relaxed), 0);
+    assert_eq!(hosted.state.queries.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn all_numbered_pages_concatenate_back_to_the_original_order_without_extra_transfers() {
+    let hosted = hosted().await;
+    let base = json!({"templateId":"bike-share","filters":{},"sort":"fixture","page":125});
+    let (status, full) = call(&hosted.router, "QUERY", QUERY_ROUTE, base.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(full["metrics"]["matchingTrips"], 996);
+    assert_eq!(hosted.state.trip_rows_sent.swap(0, Ordering::Relaxed), 996);
+
+    let mut ids = Vec::new();
+    for page in 1..=125 {
+        let mut query = base.clone();
+        query["page"] = json!(page);
+        let (status, rows) =
+            call_with_projection(&hosted.router, "QUERY", QUERY_ROUTE, query, Some("table")).await;
+        assert_eq!(status, StatusCode::OK, "page {page}");
+        let rows = rows.as_array().unwrap();
+        assert_eq!(rows.len(), if page == 125 { 4 } else { 8 }, "page {page}");
+        ids.extend(rows.iter().map(|row| row["id"].as_u64().unwrap()));
+    }
+    assert_eq!(ids, (1..=996).collect::<Vec<_>>());
+    assert_eq!(hosted.state.trip_rows_sent.load(Ordering::Relaxed), 996);
 }

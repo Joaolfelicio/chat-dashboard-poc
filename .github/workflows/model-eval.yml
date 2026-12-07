@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Frozen baseline comparison or the Decision follow-up suites
+        description: Frozen baseline comparison, Decision follow-up, or product regression
         type: choice
         default: comparison
         options:
           - comparison
           - decision-follow-up
+          - product-regression
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -35,7 +36,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        settings: ${{ fromJSON(inputs.suite == 'decision-follow-up' && '["DECISION"]' || '["DECISION","STRUCTURED"]') }}
+        settings: ${{ fromJSON(inputs.suite != 'comparison' && '["DECISION"]' || '["DECISION","STRUCTURED"]') }}
     env:
       ASSISTANT_PROVIDER: ${{ matrix.settings == 'DECISION' && 'decision' || 'structured' }}
       EVAL_SUITE: ${{ inputs.suite }}
@@ -71,6 +72,8 @@ jobs:
             FOUNDRY_MAX_REQUESTS=37 backend/target/debug/eval --decision-holdout > reports/decision-holdout.json
             FOUNDRY_MAX_REQUESTS=35 backend/target/debug/eval --decision-fresh > reports/decision-fresh.json
             FOUNDRY_MAX_REQUESTS=33 backend/target/debug/eval --decision-context > reports/decision-context.json
+          elif [[ "$EVAL_SUITE" == product-regression ]]; then
+            FOUNDRY_MAX_REQUESTS=35 backend/target/debug/eval --product-regression > reports/product-regression.json
           else
             FOUNDRY_MAX_REQUESTS=39 backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
           fi

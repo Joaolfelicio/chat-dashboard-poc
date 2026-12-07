@@ -43,6 +43,21 @@ for filter in '{}:996' '{"destinationStation":"union"}:161' '{"station":"market"
   printf 'QUERY for %s returned %s matching trips.\n' "$filters" "$count"
 done
 
+payload='{"templateId":"bike-share","filters":{},"sort":"fixture","page":125}'
+read -r full_protocol full_status full_seconds <<< "$(request QUERY /api/dashboard --http2 \
+  --write-out '%{http_version} %{http_code} %{time_total}' --header 'Content-Type: application/json' --data "$payload")"
+if [[ "$full_protocol $full_status" != '2 200' ]] || ! jq -e '.metrics.matchingTrips == 996 and [.table.rows[].id] == [993,994,995,996]' "$response" >/dev/null 2>&1; then
+  printf 'Full QUERY expected 996 total trips and page 125 (HTTP %s).\n' "$full_status" >&2
+  exit 1
+fi
+read -r table_protocol table_status table_seconds <<< "$(request QUERY /api/dashboard --http2 \
+  --write-out '%{http_version} %{http_code} %{time_total}' --header 'Content-Type: application/json' --header 'Dashboard-Projection: table' --data "$payload")"
+if [[ "$table_protocol $table_status" != '2 200' ]] || ! jq -e '[.[].id] == [993,994,995,996]' "$response" >/dev/null 2>&1; then
+  printf 'Table-only QUERY expected trips 993–996 on page 125 (HTTP %s).\n' "$table_status" >&2
+  exit 1
+fi
+printf 'Page 125 returned four rows. Full response %s s, table-only response %s s.\n' "$full_seconds" "$table_seconds"
+
 for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/analytics/interactions' 'POST /api/assistant/interpret' 'POST /api/dashboard'; do
   read -r method path <<< "$check"
   [[ "$(request "$method" "$path")" == 403 ]]
@@ -50,6 +65,7 @@ for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/a
 done
 if [[ -n "${PILOT_SMOKE_EVIDENCE:-}" ]]; then
   mkdir -p "$(dirname "$PILOT_SMOKE_EVIDENCE")"
-  jq -n --arg url "$url" '{url:$url,protocols:["2"]}' > "$PILOT_SMOKE_EVIDENCE"
+  jq -n --arg url "$url" --argjson full "$full_seconds" --argjson table "$table_seconds" \
+    '{url:$url,protocols:["2"],page125:{tripRows:4,fullResponseSeconds:$full,tableResponseSeconds:$table}}' > "$PILOT_SMOKE_EVIDENCE"
 fi
 printf '%s\n' 'Read-only dashboard smoke checks passed.'
