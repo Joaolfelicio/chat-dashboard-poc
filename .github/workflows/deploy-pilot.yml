@@ -13,8 +13,8 @@ on:
       stage_runtime:
         description: Backend image for a staged candidate
         type: choice
-        options: [rust, dotnet]
-        default: rust
+        options: [dotnet, rust]
+        default: dotnet
       preflight:
         description: Reviewed Azure eligibility, quota, spend, and billing for the US$10 gate
         type: boolean
@@ -36,7 +36,7 @@ concurrency:
 
 env:
   PILOT_OPERATION: ${{ github.event_name == 'push' && 'stage' || inputs.operation }}
-  PILOT_STAGE_RUNTIME: ${{ github.event_name == 'push' && 'rust' || inputs.stage_runtime }}
+  PILOT_STAGE_RUNTIME: ${{ github.event_name == 'push' && 'dotnet' || inputs.stage_runtime }}
   PILOT_STAGE_ON_MERGE: ${{ vars.PILOT_STAGE_ON_MERGE }}
   PILOT_RESOURCE_GROUP: ${{ vars.PILOT_RESOURCE_GROUP }}
   PILOT_PREFIX: ${{ vars.PILOT_PREFIX }}

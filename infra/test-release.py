@@ -287,20 +287,20 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertEqual(release["benchmarkClientId"], "benchmark-client")
         self.assertEqual(release["previous"], PREVIOUS)
         self.assertEqual(release["seed"]["verified"], 996)
-        self.assertEqual(release["runtime"], "rust")
-        selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
-        self.assertEqual(selection["file"], "Dockerfile")
-        self.assertIn("/chat-dashboard:rust-", selection["tag"])
-
-    def test_stages_dotnet_image_without_moving_primary(self):
-        self.environment["PILOT_STAGE_RUNTIME"] = "dotnet"
-        result = self.run_release("stage", self.manifest)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.state.read_text(), PREVIOUS)
-        self.assertEqual(json.loads(self.manifest.read_text())["runtime"], "dotnet")
+        self.assertEqual(release["runtime"], "dotnet")
         selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
         self.assertEqual(selection["file"], "Dockerfile.dotnet")
         self.assertIn("/chat-dashboard:dotnet-", selection["tag"])
+
+    def test_can_stage_rust_reference_without_moving_primary(self):
+        self.environment["PILOT_STAGE_RUNTIME"] = "rust"
+        result = self.run_release("stage", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+        self.assertEqual(json.loads(self.manifest.read_text())["runtime"], "rust")
+        selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
+        self.assertEqual(selection["file"], "Dockerfile")
+        self.assertIn("/chat-dashboard:rust-", selection["tag"])
 
     def test_unrecognized_runtime_never_provisions(self):
         self.environment["PILOT_STAGE_RUNTIME"] = "unknown"

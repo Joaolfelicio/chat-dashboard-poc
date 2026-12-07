@@ -2,7 +2,7 @@
 
 Run `infra/check-templates.sh` with Bicep v0.49.2 and
 `python3 infra/test-release.py` for credential-free validation. The release image
-uses one non-root Rust container with the React assets. The authored infrastructure
+uses one non-root C# container with the React assets. The authored infrastructure
 is exercised against Azure in T054. This runbook provisions resources when executed.
 
 ## One-time bootstrap
@@ -111,7 +111,7 @@ month-to-date Actual cost for the combined eval and pilot. See the
    with `principalId` equal to the corresponding managed identity object ID,
    `resourceId` equal to the app service principal object ID, and `appRoleId`
    equal to the matching role ID above. Preserve existing roles and redirect
-   URIs if updating an existing registration. The Rust app checks each identity
+   URIs if updating an existing registration. The API checks each identity
    by tenant and object ID and requires the application role for CI identities.
    Keep platform authentication enabled and expose the backend through managed
    ingress. The bootstrap administrator makes this one-time Entra directory
@@ -183,16 +183,15 @@ Cosmos data in place. Record the live promotion and rollback evidence in T054.
 ## Automatic staging
 
 With `PILOT_STAGE_ON_MERGE=true`, a merge to protected `main` stages a new
-immutable revision and runs the same HTTP/2 and route-limit checks. The last
+immutable C# revision and runs the same HTTP/2 and route-limit checks. The last
 promoted revision still serves the default hostname. Use the resulting stage
 manifest and hosted timing artifacts, and manual promotion when ready to change
 traffic.
 
-## C# release candidate
+## Select a release runtime
 
-The workflow can stage the C# image on the existing Azure Container App. From
-the **Deploy Azure pilot** workflow, select `stage`, set `stage_runtime` to
-`dotnet`, and confirm the reviewed preflight. The stage manifest identifies
+The **Deploy Azure pilot** workflow defaults to the C# image. An owner can
+select `rust` for an explicit fallback candidate. The stage manifest records
 the runtime, candidate URL, image digest, and previous primary revision.
 
 ```bash

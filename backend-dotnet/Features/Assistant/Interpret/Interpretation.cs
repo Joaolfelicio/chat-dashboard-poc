@@ -20,10 +20,13 @@ internal sealed record Interpretation(string Outcome)
     internal static Interpretation Propose(IReadOnlyList<DashboardAction> actions) =>
         new("actions") { Actions = actions };
 
-    internal static Interpretation Answer(string message, IReadOnlyList<uint>? rankedTripIds = null) =>
-        new("answer") { Message = message, RankedTripIds = rankedTripIds };
+    internal static Interpretation Answer(
+        string message,
+        IReadOnlyList<uint>? rankedTripIds = null
+    ) => new("answer") { Message = message, RankedTripIds = rankedTripIds };
 
     internal static Interpretation Clarify(string message) => new("clarify") { Message = message };
 
-    internal static Interpretation Unsupported(string message) => new("unsupported") { Message = message };
+    internal static Interpretation Unsupported(string message) =>
+        new("unsupported") { Message = message };
 }

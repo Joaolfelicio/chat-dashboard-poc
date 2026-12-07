@@ -16,5 +16,5 @@ while the candidate runs through the hosted release checks.
   revision. Traffic promotion is a distinct operation using the existing
   release gates and rollback procedure.
 
-Use the [Azure runbook](../../infra/README.md#c-release-candidate) workflow and
+Use the [Azure runbook](../../infra/README.md#select-a-release-runtime) workflow and
 the runtime setting below to stage the candidate.
