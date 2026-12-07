@@ -36,11 +36,13 @@ elif args[:3] == ['deployment', 'group', 'create']:
             'environmentId': 'env', 'cosmosEndpoint': 'https://example.documents.azure.com/',
             'cosmosDatabase': 'dashboard', 'runtimeIdentityId': 'runtime',
             'runtimeClientId': 'runtime-client', 'pullIdentityId': 'pull',
+            'benchmarkObjectId': 'benchmark', 'benchmarkClientId': 'benchmark-client',
         }.items()}
         print(json.dumps(outputs))
         event = 'foundation'
     elif template == 'infra/app.bicep':
         assert 'image=' + os.environ['MOCK_AZ_IMAGE'] in args
+        assert 'benchmarkObjectId=benchmark' in args
         if 'mode=hold' in args:
             state.write_text(os.environ['MOCK_AZ_HOLD'])
             event = 'hold'
@@ -169,7 +171,6 @@ class ReleaseTest(unittest.TestCase):
             "MOCK_AZ_IMAGE": IMAGE, "MOCK_AZ_CANDIDATE": CANDIDATE, "MOCK_AZ_HOLD": PREVIOUS,
             "PILOT_SUBSCRIPTION_ID": "subscription", "PILOT_TENANT_ID": "tenant",
             "PILOT_OWNER_OBJECT_ID": "owner", "PILOT_SMOKE_OBJECT_ID": "smoke",
-            "PILOT_BENCHMARK_OBJECT_ID": "benchmark",
             "PILOT_AUTH_CLIENT_ID": "auth", "PILOT_FOUNDRY_ENDPOINT": "https://example.services.ai.azure.com/",
             "PILOT_FOUNDRY_DEPLOYMENT": "decision", "PILOT_MONTHLY_USD": "5.18",
             "PILOT_REPOSITORY_SUBJECT": "owner@1/repo@2",
@@ -280,6 +281,7 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         release = json.loads(self.manifest.read_text())
         self.assertEqual(release["candidateUrl"], HOST)
         self.assertEqual(release["image"], IMAGE)
+        self.assertEqual(release["benchmarkClientId"], "benchmark-client")
         self.assertEqual(release["previous"], PREVIOUS)
         self.assertEqual(release["seed"]["verified"], 996)
 

@@ -40,7 +40,6 @@ env:
   PILOT_OWNER_OBJECT_ID: ${{ vars.PILOT_OWNER_OBJECT_ID }}
   PILOT_OWNER_GITHUB_ID: ${{ vars.PILOT_OWNER_GITHUB_ID }}
   PILOT_SMOKE_OBJECT_ID: ${{ vars.PILOT_SMOKE_OBJECT_ID }}
-  PILOT_BENCHMARK_OBJECT_ID: ${{ vars.PILOT_BENCHMARK_OBJECT_ID }}
   PILOT_AUTH_CLIENT_ID: ${{ vars.PILOT_AUTH_CLIENT_ID }}
   PILOT_FOUNDRY_ENDPOINT: ${{ vars.DECISION_ENDPOINT }}
   PILOT_FOUNDRY_DEPLOYMENT: ${{ vars.DECISION_DEPLOYMENT }}
@@ -228,6 +227,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the staged revision from this run
+        id: stage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -235,6 +235,8 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --name "pilot-stage-$GITHUB_RUN_ATTEMPT" --dir release
           jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg commit "$GITHUB_SHA" \
             '.runId == $run and .attempt == $attempt and .commit == $commit' release/release.json >/dev/null
+          client="$(jq -er '.benchmarkClientId | select(test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))' release/release.json)"
+          printf 'benchmark_client_id=%s\n' "$client" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v6
         with:
           node-version-file: .node-version
@@ -247,7 +249,7 @@ jobs:
           npx playwright install --with-deps chromium
       - uses: azure/login@v3
         with:
-          client-id: ${{ vars.PILOT_BENCHMARK_CLIENT_ID }}
+          client-id: ${{ steps.stage.outputs.benchmark_client_id }}
           tenant-id: ${{ vars.PILOT_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Measure the four browser workflows

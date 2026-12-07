@@ -112,8 +112,11 @@ month-to-date Actual cost for the combined eval and pilot. See the
    `resourceId` equal to the app service principal object ID, and `appRoleId`
    equal to the matching role ID above. Preserve existing roles and redirect
    URIs if updating an existing registration. The Rust app checks each identity
-   by tenant and object ID and requires the application role for CI identities. Keep platform authentication enabled and expose
-   the backend only through managed ingress.
+   by tenant and object ID and requires the application role for CI identities.
+   Keep platform authentication enabled and expose the backend through managed
+   ingress. The bootstrap administrator makes this one-time Entra directory
+   grant. The pipeline manages the benchmark identity and federation through
+   Bicep and reads both IDs from the deployment outputs.
 
 [GitHub OIDC subjects](https://docs.github.com/en/actions/reference/security/oidc#example-subject-claims) ·
 [Azure RBAC delegation conditions](https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-examples) ·
@@ -129,7 +132,6 @@ IDs identify principals in access rules.
 | `PILOT_SUBSCRIPTION_ID`, `PILOT_TENANT_ID` | Approved subscription and Entra tenant |
 | `PILOT_RESOURCE_GROUP`, `PILOT_PREFIX`, `PILOT_LOCATION` | Dedicated group, short lowercase pilot prefix, and region, usually `centralus` |
 | `PILOT_DEPLOY_CLIENT_ID`, `PILOT_SMOKE_CLIENT_ID`, `PILOT_SMOKE_OBJECT_ID` | Managed identity outputs from bootstrap |
-| `PILOT_BENCHMARK_OBJECT_ID`, `PILOT_BENCHMARK_CLIENT_ID` | Managed identity outputs from bootstrap. Set the client ID in the `pilot-benchmark` environment. |
 | `PILOT_AUTH_CLIENT_ID`, `PILOT_OWNER_OBJECT_ID`, `PILOT_OWNER_GITHUB_ID` | Entra web app client ID, owner Entra object ID, and owner numeric GitHub user ID |
 | `PILOT_MONTHLY_USD`, `PILOT_REPOSITORY_SUBJECT` | Reviewed monthly cost and exact repository component of the OIDC subject |
 | `PILOT_STAGE_ON_MERGE` | `true` enables automatic staging after the first live rollback is verified |
