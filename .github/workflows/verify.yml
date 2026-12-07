@@ -58,7 +58,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - name: Verify C# Decision, managed identity, and adoption without Azure
+      - name: Verify C# Decision, Cosmos, managed identity, and pilot access without Azure
         run: dotnet run --project backend-dotnet-tests
       - name: Compare .NET and Rust and verify the .NET browser workflow
         run: npm --prefix e2e exec -- playwright test --config e2e/port.config.ts

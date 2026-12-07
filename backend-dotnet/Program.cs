@@ -4,43 +4,89 @@ using DashboardPort.Features.Assistant.Interpret;
 using DashboardPort.Features.Assistant.Interpret.Decision;
 using DashboardPort.Features.Dashboard.Query;
 using DashboardPort.Features.Trips.GetDetails;
+using DashboardPort.Http;
 using DashboardPort.Infrastructure;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
-builder.Services.AddSingleton(BikeShareFixture.Load(Path.Combine(AppContext.BaseDirectory, "bike-share-v1.json")));
+var mode = builder.Configuration["APP_MODE"] ?? "local";
+if (mode is not ("local" or "pilot" or "hold"))
+    throw new InvalidOperationException("Use local, pilot, or hold for APP_MODE.");
 
-builder.Services.AddSingleton<DashboardView>();
-builder.Services.AddSingleton(_ => ContainerAppIdentity.FromConfig(builder.Configuration));
-switch (builder.Configuration["ADOPTION_STORE"] ?? "memory")
+var pilot = mode == "pilot";
+var access = pilot ? PilotAccess.FromConfig(builder.Configuration) : null;
+if (mode != "hold")
 {
-    case "memory":
-        builder.Services.AddSingleton<IAdoptionStore, MemoryAdoption>();
-        break;
-    case "cosmos":
-        builder.Services.AddSingleton<IAdoptionStore>(services =>
-            CosmosAdoption.FromConfig(builder.Configuration, services.GetRequiredService<ContainerAppIdentity>()));
-        break;
-    default:
-        throw new InvalidOperationException("Use memory or cosmos for ADOPTION_STORE.");
+    builder.Services.AddSingleton(BikeShareFixture.Load(Path.Combine(AppContext.BaseDirectory, "bike-share-v1.json")));
+    builder.Services.AddSingleton<DashboardView>();
+    builder.Services.AddSingleton(_ => ContainerAppIdentity.FromConfig(builder.Configuration));
+    builder.Services.AddSingleton(services =>
+        CosmosDocuments.FromConfig(builder.Configuration, services.GetRequiredService<ContainerAppIdentity>()));
+    builder.Services.AddSingleton<CosmosTrips>();
+
+    var adoptionStore = pilot ? "cosmos" : builder.Configuration["ADOPTION_STORE"] ?? "memory";
+    switch (adoptionStore)
+    {
+        case "memory":
+            builder.Services.AddSingleton<IAdoptionStore, MemoryAdoption>();
+            break;
+        case "cosmos":
+            builder.Services.AddSingleton<IAdoptionStore>(services =>
+                CosmosAdoption.FromConfig(builder.Configuration, services.GetRequiredService<CosmosDocuments>()));
+            break;
+        default:
+            throw new InvalidOperationException("Use memory or cosmos for ADOPTION_STORE.");
+    }
 }
 
 var app = builder.Build();
-var assets = Path.GetFullPath(builder.Configuration["APP_ASSETS_DIR"] ??
-    Path.Combine(builder.Environment.ContentRootPath, "../frontend/dist"));
-if (Directory.Exists(assets))
+if (access is not null)
+    app.Use(access.InvokeAsync);
+
+var cosmos = pilot ? app.Services.GetRequiredService<CosmosTrips>() : null;
+app.MapGet("/healthz", async (CancellationToken cancellation) =>
 {
-    var files = new PhysicalFileProvider(assets);
-    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
-    app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+    if (cosmos is not null && await cosmos.GetAsync(1, cancellation) is null)
+        return TripsUnavailable();
+    return Results.Ok(new { status = "ready" });
+});
+
+if (mode != "hold")
+{
+    app.Use(async (context, next) =>
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (TripStorageException) when (!context.Response.HasStarted)
+        {
+            await TripsUnavailable().ExecuteAsync(context);
+        }
+    });
+
+    var assets = Path.GetFullPath(builder.Configuration["APP_ASSETS_DIR"] ??
+        Path.Combine(builder.Environment.ContentRootPath, "../frontend/dist"));
+    if (Directory.Exists(assets))
+    {
+        var files = new PhysicalFileProvider(assets);
+        app.Lifetime.ApplicationStopped.Register(files.Dispose);
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+    }
 }
 
-app.MapGet("/healthz", () => Results.Ok(new { status = "ready" }));
-QueryDashboardEndpoint.Map(app);
-using var decision = DecisionClient.FromConfig(builder.Configuration, app.Services);
-InterpretMessageEndpoint.Map(app, decision);
-GetTripDetailsEndpoint.Map(app);
-RecordInteractionEndpoint.Map(app);
+using var decision = mode == "hold" ? null : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
+if (mode != "hold")
+{
+    QueryDashboardEndpoint.Map(app, cosmos);
+    InterpretMessageEndpoint.Map(app, decision, cosmos);
+    GetTripDetailsEndpoint.Map(app, cosmos);
+    RecordInteractionEndpoint.Map(app);
+}
 
 app.Run();
+
+static IResult TripsUnavailable() =>
+    JsonRequest.Error(503, "unavailable", "The service is temporarily unavailable. Try again.");

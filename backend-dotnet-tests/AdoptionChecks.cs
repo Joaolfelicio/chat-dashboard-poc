@@ -62,7 +62,7 @@ internal static class AdoptionChecks
         var unavailable = false;
         var failRead = false;
         var requestCount = 0;
-        using var store = new CosmosAdoption(new HttpClient(new FakeTransport(async (request, cancellation) =>
+        using var cosmos = new CosmosDocuments(new HttpClient(new FakeTransport(async (request, cancellation) =>
         {
             requestCount++;
             Check(request.RequestUri!.Host == "test.documents.azure.com" &&
@@ -101,7 +101,8 @@ internal static class AdoptionChecks
                   root.GetProperty("occurredAt").GetString() == @event.OccurredAt &&
                   root.GetProperty("fromSuggestion").GetBoolean(), "report-compatible metadata only");
             return Reply(HttpStatusCode.Created);
-        })), new Uri("https://test.documents.azure.com/"), identity, "dashboard", Pilot);
+        })), new Uri("https://test.documents.azure.com/"), identity, "dashboard");
+        var store = new CosmosAdoption(cosmos, Pilot);
 
         async Task<RecordOutcome> Record(AdoptionEvent value) => await store.RecordAsync(value, CancellationToken.None);
         Check(await Record(@event) == RecordOutcome.Recorded && requestCount == 2, "create retries throttled write");

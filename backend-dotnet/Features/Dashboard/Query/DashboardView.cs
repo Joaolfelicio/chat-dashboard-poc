@@ -5,7 +5,7 @@ namespace DashboardPort.Features.Dashboard.Query;
 
 internal sealed class DashboardView(BikeShareFixture fixture)
 {
-    private const int PageSize = 8;
+    internal const int PageSize = 8;
     private static readonly DayOfWeek[] Days =
     [
         DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
@@ -14,15 +14,17 @@ internal sealed class DashboardView(BikeShareFixture fixture)
     private static readonly string[] DurationKeys = ["0-14", "15-29", "30-44", "45+"];
     private static readonly string[] DurationLabels = ["0–14 min", "15–29 min", "30–44 min", "45+ min"];
 
-    internal object? Read(DashboardQuery query, bool tableOnly)
+    internal object? Read(DashboardQuery query, bool tableOnly) =>
+        Render(query, query.Filters.MatchingTrips(fixture).ToArray(), tableOnly);
+
+    internal object? Render(DashboardQuery query, Trip[] matching, bool tableOnly, bool alreadyOrdered = false)
     {
         var filters = query.Filters;
-        var matching = filters.MatchingTrips(fixture).ToArray();
         var pageCount = Math.Max(1, (matching.Length + PageSize - 1) / PageSize);
         if (query.Page > pageCount)
             return null;
 
-        IEnumerable<Trip> ordered = query.Sort switch
+        IEnumerable<Trip> ordered = (alreadyOrdered ? "fixture" : query.Sort) switch
         {
             "duration_asc" => matching.OrderBy(trip => trip.DurationMinutes).ThenBy(trip => trip.Id),
             "duration_desc" => matching.OrderByDescending(trip => trip.DurationMinutes).ThenBy(trip => trip.Id),
@@ -64,6 +66,9 @@ internal sealed class DashboardView(BikeShareFixture fixture)
             table = new { query.Page, pageSize = PageSize, pageCount, rows },
         };
     }
+
+    internal TripRow[]? RenderPage(DashboardQuery query, Trip[] trips) =>
+        query.Page > 1 && trips.Length == 0 ? null : trips.Select(fixture.ToRow).ToArray();
 
     private Bucket[] Weekly(DashboardFilters filters, Trip[] matching)
     {

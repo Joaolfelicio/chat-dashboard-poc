@@ -37,6 +37,9 @@ internal sealed class BikeShareFixture
         return new BikeShareFixture(data);
     }
 
+    internal BikeShareFixture WithTrips(Trip[] trips) =>
+        new(new FixtureData("bike-share-v1", Stations.ToArray(), trips));
+
     internal string? FindStation(string name) => Stations
         .FirstOrDefault(station => station.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
             station.Id.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;

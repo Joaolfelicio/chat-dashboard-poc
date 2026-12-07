@@ -10,10 +10,10 @@ namespace DashboardPort.Features.Assistant.Interpret;
 
 internal static class InterpretMessageEndpoint
 {
-    internal static void Map(WebApplication app, DecisionClient? decision) =>
-        app.MapPost("/api/assistant/interpret", (HttpContext context, BikeShareFixture fixture) => Handle(context, fixture, decision));
+    internal static void Map(WebApplication app, DecisionClient? decision, CosmosTrips? cosmos) =>
+        app.MapPost("/api/assistant/interpret", (HttpContext context, BikeShareFixture fixture) => Handle(context, fixture, decision, cosmos));
 
-    private static Task<IResult> Handle(HttpContext context, BikeShareFixture fixture, DecisionClient? decision) =>
+    private static Task<IResult> Handle(HttpContext context, BikeShareFixture fixture, DecisionClient? decision, CosmosTrips? cosmos) =>
         Read<InterpretRequest>(context.Request, async input =>
         {
             if (input.RecentMessages.Any(message => message is null))
@@ -34,6 +34,9 @@ internal static class InterpretMessageEndpoint
                 if (view.RankedTripIds.Length > 8 || view.RankedTripIds.Contains(0U))
                     return Invalid("Ranked trips must contain up to eight positive trip IDs.");
             }
+
+            if (cosmos is not null && input.Dashboard is not null)
+                fixture = await cosmos.AssistantDataAsync(context.RequestAborted);
 
             var started = Stopwatch.GetTimestamp();
             var outcome = ReadOnlyAnswer.TryInterpret(input, fixture)
