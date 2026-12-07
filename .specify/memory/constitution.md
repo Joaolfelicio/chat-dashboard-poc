@@ -38,10 +38,10 @@ each require their own verification after the local milestone.
 
 ## Delivery Constraints
 
-- React with assistant-ui provides the browser experience. Rust provides the live pilot API.
-  The approved backend port may run alongside Rust and replace it after passing the parity and release gates. Use
-  HTTP `QUERY` for dashboard data and validate its browser-to-server path locally and
-  through Azure ingress before the pilot.
+- React with assistant-ui provides the browser experience. ASP.NET Core Minimal APIs
+  provide the live pilot API. Rust remains available for parity and rollback.
+  Use HTTP `QUERY` for dashboard data and validate its browser-to-server path locally
+  and through Azure ingress before pilot releases.
 - Keep model calls behind the backend API so the local stub and the eventual model can serve
   the same dashboard actions. Pick the pilot model in the plan.
 - Use the owner's private GitHub repository for project source and Azure for the pilot.
