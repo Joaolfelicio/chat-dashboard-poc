@@ -188,6 +188,24 @@ promoted revision still serves the default hostname. Use the resulting stage
 manifest and hosted timing artifacts, and manual promotion when ready to change
 traffic.
 
+## C# release candidate
+
+The workflow can stage the C# image on the existing Azure Container App. From
+the **Deploy Azure pilot** workflow, select `stage`, set `stage_runtime` to
+`dotnet`, and confirm the reviewed preflight. The stage manifest identifies
+the runtime, candidate URL, image digest, and previous primary revision.
+
+```bash
+gh workflow run deploy-pilot.yml --ref main -f operation=stage -f stage_runtime=dotnet -f preflight=true
+```
+
+The required CI build checks the image in local and hold modes. The staged
+revision runs with the existing Azure identities and data and model grants.
+The release workflow checks literal HTTP/2 `QUERY`, numbered Cosmos pages,
+and the smoke account limits. It then benchmarks the dashboard in Chromium
+against the candidate hostname. The normal promotion procedure consumes
+that run's evidence once the candidate is ready for traffic.
+
 ## Adoption report
 
 Sign in with the owner account holding the Cosmos adoption query grant. Set

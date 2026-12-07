@@ -56,7 +56,12 @@ apply_revision() {
 }
 
 stage() {
-  local output="$1"
+  local output="$1" runtime="${PILOT_STAGE_RUNTIME:-rust}" dockerfile
+  case "$runtime" in
+    rust) dockerfile=Dockerfile ;;
+    dotnet) dockerfile=Dockerfile.dotnet ;;
+    *) printf '%s\n' 'Stage runtime must be rust or dotnet.' >&2; return 2 ;;
+  esac
   : "${PILOT_SUBSCRIPTION_ID:?}" "${PILOT_TENANT_ID:?}" "${PILOT_OWNER_OBJECT_ID:?}"
   : "${PILOT_SMOKE_OBJECT_ID:?}" "${PILOT_AUTH_CLIENT_ID:?}" "${PILOT_FOUNDRY_ENDPOINT:?}"
   : "${PILOT_FOUNDRY_DEPLOYMENT:?}" "${PILOT_MONTHLY_USD:?}" "${PILOT_REPOSITORY_SUBJECT:?}"
@@ -85,7 +90,7 @@ stage() {
   local suffix="r$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   local tag="$registry_server/chat-dashboard:$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
   metadata="$(mktemp)"
-  docker buildx build --platform linux/amd64 --push --tag "$tag" --metadata-file "$metadata" .
+  docker buildx build --file "$dockerfile" --platform linux/amd64 --push --tag "$tag" --metadata-file "$metadata" .
   local digest
   digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")"
   rm -f "$metadata"
@@ -114,12 +119,12 @@ stage() {
     --revision "$revision" --label "$label" --only-show-errors -o none
   mkdir -p "$(dirname "$output")"
   jq -n --arg app "$app" --arg group "$group" --arg candidateUrl "$candidate" --arg publicUrl "https://$fqdn" \
-    --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" \
+    --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" --arg runtime "$runtime" \
     --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
     --arg benchmarkClientId "$(foundation_value benchmarkClientId)" \
     --argjson seed "$seed_report" \
     '{app:$app,group:$group,candidateUrl:$candidateUrl,publicUrl:$publicUrl,revision:$revision,
-      previous:$previous,label:$label,image:$image,commit:$commit,runId:$runId,attempt:$attempt,
+      previous:$previous,label:$label,image:$image,runtime:$runtime,commit:$commit,runId:$runId,attempt:$attempt,
       benchmarkClientId:$benchmarkClientId,seed:$seed}' > "$output"
   printf 'Candidate for automated verification: %s\n' "$candidate"
 }

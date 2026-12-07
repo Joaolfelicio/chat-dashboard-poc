@@ -1,0 +1,14 @@
+**
+!backend-dotnet/
+!backend-dotnet/**
+backend-dotnet/bin/
+backend-dotnet/obj/
+!fixtures/
+!fixtures/bike-share-v1.json
+!frontend/
+!frontend/**
+frontend/.env
+frontend/.env.*
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/

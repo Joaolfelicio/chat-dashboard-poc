@@ -15,7 +15,7 @@ jobs:
   dashboard-checks:
     name: Dashboard checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       ASSISTANT_PROVIDER: stub
     steps:
@@ -87,6 +87,26 @@ jobs:
             jq -e '.metrics.matchingTrips == 161'
           docker rm -f "$container" >/dev/null
           container="$(docker run --detach --env APP_MODE=hold --publish 127.0.0.1:18083:8080 "$image")"
+          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/")" = 404
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request QUERY "$base/api/dashboard")" = 404
+      - name: Build and smoke-test the C# release image
+        run: |
+          docker build --file Dockerfile.dotnet --iidfile /tmp/chat-dashboard-dotnet .
+          image="$(cat /tmp/chat-dashboard-dotnet)"
+          container="$(docker run --detach --publish 127.0.0.1:18084:8080 "$image")"
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          base=http://127.0.0.1:18084
+          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          asset="$(curl --fail --silent --show-error "$base/" | sed -n 's/.*src="\(\/assets\/[^"]*\)".*/\1/p')"
+          test -n "$asset"
+          curl --fail --silent --show-error "$base$asset" >/dev/null
+          curl --fail --silent --show-error --request QUERY "$base/api/dashboard" \
+            --header 'Content-Type: application/json' \
+            --data '{"templateId":"bike-share","filters":{"destinationStation":"union"},"sort":"fixture","page":1}' |
+            jq -e '.metrics.matchingTrips == 161'
+          docker rm -f "$container" >/dev/null
+          container="$(docker run --detach --env APP_MODE=hold --publish 127.0.0.1:18084:8080 "$image")"
           curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request QUERY "$base/api/dashboard")" = 404
