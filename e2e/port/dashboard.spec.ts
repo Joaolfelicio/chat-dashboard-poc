@@ -7,12 +7,15 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   await openDashboard(page);
   const matching = page.getByTestId('metric-matching-trips');
   await expect(matching).toHaveText('60');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2 of 8')).toBeVisible();
 
   const query = page.waitForRequest(request =>
     request.method() === 'QUERY' && request.url().endsWith('/api/dashboard'));
   await send(page, 'electric bike');
-  expect((await query).postDataJSON().filters).toEqual({
-    station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike',
+  expect((await query).postDataJSON()).toMatchObject({
+    page: 1,
+    filters: { station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike' },
   });
   await openChat(page);
   const reply = page.locator('.assistant-message').last();
@@ -20,6 +23,7 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   await expect(reply.getByText('C# parser', { exact: true })).toBeVisible();
   await openDashboard(page);
   await expect(matching).toHaveText('24');
+  await expect(page.getByText('Page 1 of 3')).toBeVisible();
   for (const filter of ['From Union', 'June', 'E-bike']) {
     await expect(page.getByRole('button', { name: `Remove ${filter} filter` })).toBeVisible();
   }
