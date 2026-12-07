@@ -13,6 +13,10 @@ C# in desktop Chromium and mobile-sized WebKit.
 - **Data** — Read the shared synthetic fixture at startup. Compute filters, aggregations, and pages in memory.
 - **Contracts** — Reuse the existing OpenAPI contract and frontend request shapes.
   Record the C# parser as a distinct assistant source.
+- **API architecture** — Organize Minimal APIs by use case. Each endpoint slice
+  owns its registration, request types and validation, and feature logic.
+  Share the fixture and HTTP parsing, and reuse a request contract when a
+  second endpoint accepts that same payload.
 - **Verification** — Run the parity checks and browser tests in required PR CI.
   The first milestone has no cloud resources or live model calls.
 
@@ -43,6 +47,8 @@ the existing hosted gate and use a staged revision before a later cutover.
 ## Layout
 
 - `backend-dotnet/` contains the parallel Minimal APIs service.
+- `backend-dotnet/Features/Dashboard/Query/` owns the literal `QUERY` endpoint.
+- `backend-dotnet/Features/Assistant/Interpret/` owns interpretation.
 - `e2e/port/` contains the contract and browser checks.
 - `e2e/port.config.ts` runs both services without deployment credentials.
 - `backend/` stays the Rust reference.

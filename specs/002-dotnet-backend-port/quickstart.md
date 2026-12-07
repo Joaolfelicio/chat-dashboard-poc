@@ -14,12 +14,16 @@ be 996, 60, and 24. Open **Response details** to see **C# parser**. Removing and
 reapplying E-bike from the dashboard controls should take the view to 60 and
 back to 24.
 
-[Program.cs](../../backend-dotnet/Program.cs) maps the HTTP routes and serves the
-React build. [Api.cs](../../backend-dotnet/Api.cs) validates the request and
-returns the existing JSON shapes. [Dashboard.cs](../../backend-dotnet/Dashboard.cs)
-queries the shared fixtures. [FilterInterpreter.cs](../../backend-dotnet/FilterInterpreter.cs)
-turns the supported prompt forms into filter patches. React merges the patch
-into the current state and sends the next dashboard query.
+[Program.cs](../../backend-dotnet/Program.cs) serves the React build and
+registers each Minimal APIs slice.
+
+| Slice | What to read |
+| --- | --- |
+| [Dashboard query](../../backend-dotnet/Features/Dashboard/Query/) | The endpoint handles the literal `QUERY` method and projection. Its request validates filters and its view code computes summaries and rows. |
+| [Assistant interpretation](../../backend-dotnet/Features/Assistant/Interpret/) | The endpoint validates the prompt and view context. Its interpreter proposes the filter patch that React applies before fetching the updated dashboard. |
+
+Both slices use the [fixture data](../../backend-dotnet/Data/BikeShareFixture.cs)
+and [JSON binding](../../backend-dotnet/Http/JsonRequest.cs).
 
 With Chromium and WebKit installed for Playwright, run the shared contract
 and both browser configurations.
