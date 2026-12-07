@@ -6,7 +6,7 @@ choice for the complete candidate, and a validated selection returns the
 existing interpretation contract. Local ambiguity checks, unsupported requests,
 and direct references can complete without calling Foundry.
 
-Use the existing Synthetic Foundry evaluation identity and reviewed budget.
+Use the existing Foundry evaluation identity and reviewed budget for synthetic data.
 The runner starts the C# API with a scoped token, input fixture, fixed cap, and
 paced requests. Required PR CI exercises the request and response boundary
 through a simulated transport and continues to use the deterministic mode for

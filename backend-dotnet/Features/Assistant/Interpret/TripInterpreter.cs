@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DashboardPort.Data;
+using DashboardPort.Features.Assistant.Interpret.DashboardActions;
 
 namespace DashboardPort.Features.Assistant.Interpret;
 
@@ -42,7 +43,7 @@ internal static partial class TripInterpreter
         + @"\s+that\s+(?:took|lasted)\s+(?:exactly\s+)?" + Duration + Ending, Options)]
     private static partial Regex ExactDuration();
 
-    internal static object? TryInterpret(InterpretRequest input, BikeShareFixture fixture)
+    internal static Interpretation? TryInterpret(InterpretRequest input, BikeShareFixture fixture)
     {
         if (input.Dashboard is not { } dashboard)
             return null;
@@ -56,7 +57,7 @@ internal static partial class TripInterpreter
                 ? Array.FindIndex(OrdinalNames, name => name.Equals(place.Value, StringComparison.OrdinalIgnoreCase))
                 : dashboard.RankedTripIds.Length == 1 ? 0 : -1;
             return index >= 0 && index < dashboard.RankedTripIds.Length
-                ? Open(dashboard.RankedTripIds[index])
+                ? Open(dashboard.RankedTripIds[index]) with { ResolveLocally = true }
                 : Clarify("Which trip should I open? Give its position in the last ranking or enter a trip number.");
         }
 
@@ -68,7 +69,7 @@ internal static partial class TripInterpreter
 
         if (Reopen().IsMatch(message))
             return (dashboard.LastOpenedTripId ?? dashboard.SelectedTripId) is { } last
-                ? Open(last)
+                ? Open(last) with { ResolveLocally = true }
                 : Clarify("Which trip should I reopen? Enter a trip number.");
 
         var longest = Longest().Match(message);
@@ -90,7 +91,7 @@ internal static partial class TripInterpreter
             : ClarifyDuration();
     }
 
-    private static object Lookup(BikeShareFixture fixture, DashboardFilters filters, Match criteria, uint? duration)
+    private static Interpretation Lookup(BikeShareFixture fixture, DashboardFilters filters, Match criteria, uint? duration)
     {
         var departure = criteria.Groups["from"];
         var arrival = criteria.Groups["to"];
@@ -115,17 +116,20 @@ internal static partial class TripInterpreter
         if (firstTwo.Length == 2 && firstTwo[0].DurationMinutes == firstTwo[1].DurationMinutes)
             return Clarify($"Multiple trips match, including #{firstTwo[0].Id} and #{firstTwo[1].Id}. Which trip number should I open?");
 
-        return Open(firstTwo[0].Id);
+        return Open(firstTwo[0].Id) with
+        {
+            DecisionProposal = new { kind = "lookup_trip", filters = lookup, exactDurationMinutes = duration },
+        };
     }
 
     private static bool TryNumber(string text, out uint number) =>
         uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
 
-    private static object Open(uint tripId) =>
-        new { outcome = "actions", actions = new[] { new { kind = "open_trip", tripId } } };
+    private static Interpretation Open(uint tripId) =>
+        Interpretation.Propose([new DashboardAction("open_trip") { TripId = tripId }]);
 
-    private static object ClarifyDuration() =>
+    private static Interpretation ClarifyDuration() =>
         Clarify("Enter an exact duration in minutes or the trip number.");
 
-    private static object Clarify(string message) => new { outcome = "clarify", message };
+    private static Interpretation Clarify(string message) => Interpretation.Clarify(message);
 }

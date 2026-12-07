@@ -12,6 +12,7 @@ on:
           - decision-follow-up
           - product-regression
           - filter-wording
+          - dotnet-decision
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -26,7 +27,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -84,6 +85,61 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: foundry-eval-${{ env.ASSISTANT_PROVIDER }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 7
+
+  dotnet-decision:
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite == 'dotnet-decision'
+    name: Evaluate C# Decision
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ASSISTANT_PROVIDER: decision
+      AZURE_CORE_OUTPUT: none
+      FOUNDRY_PREFLIGHT: verified
+      FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
+      FOUNDRY_ENDPOINT: ${{ vars.DECISION_ENDPOINT }}
+      FOUNDRY_DEPLOYMENT: ${{ vars.DECISION_DEPLOYMENT }}
+      FOUNDRY_MAX_REQUESTS: '14'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Build the fixture-backed C# API
+        run: dotnet build backend-dotnet
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Score the C# Decision workflow
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          printf '%s\n' "$GITHUB_SHA" > reports/revision.txt
+          FOUNDRY_ENTRA_TOKEN="$(az account get-access-token --resource https://cognitiveservices.azure.com/ --query accessToken --output tsv)"
+          test -n "$FOUNDRY_ENTRA_TOKEN"
+          echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
+          export FOUNDRY_ENTRA_TOKEN
+          dotnet run --no-build --project backend-dotnet --no-launch-profile -- --urls http://127.0.0.1:18102 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18102/healthz >/dev/null
+          node e2e/port/score-decision.mjs decision > reports/dotnet-decision.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: foundry-eval-dotnet-decision
           path: reports/
           if-no-files-found: error
           retention-days: 7

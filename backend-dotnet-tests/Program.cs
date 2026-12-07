@@ -33,9 +33,12 @@ var cases = new (string Description, string? Answer, HttpStatusCode Status, stri
         HttpStatusCode.OK, null, "invalid_provider_output"),
     ("wrong type", """{"answers":{"interpretation":{"type":"boolean","choice":"apply_proposal"}}}""",
         HttpStatusCode.OK, null, "invalid_provider_output"),
+    ("duplicate choice", """{"answers":{"interpretation":{"type":"choice","choice":"clarify","choice":"apply_proposal"}}}""",
+        HttpStatusCode.OK, null, "invalid_provider_output"),
     ("missing question", """{"answers":{"unknown":{"type":"choice","choice":"apply_proposal"}}}""",
         HttpStatusCode.OK, null, "invalid_provider_output"),
     ("malformed JSON", "{", HttpStatusCode.OK, null, "invalid_provider_output"),
+    ("invalid root", "[]", HttpStatusCode.OK, null, "invalid_provider_output"),
     ("provider throttles", "not returned to the browser", HttpStatusCode.TooManyRequests, null, "provider_rate_limited"),
 };
 foreach (var test in cases)
@@ -65,6 +68,8 @@ foreach (var invalid in new[] { "http://dashboard.services.ai.azure.com/", "http
         // Config must fail before a token can be sent.
     }
 }
+Console.WriteLine($"Passed {cases.Length} Decision response cases and five destination checks.");
+
 static void Require(bool value, string description)
 {
     if (!value) throw new InvalidOperationException(description);
