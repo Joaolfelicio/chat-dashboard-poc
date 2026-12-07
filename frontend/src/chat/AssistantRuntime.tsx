@@ -8,6 +8,7 @@ import type { Message } from './session';
 const sourceLabels = {
   rust_rule: ['Rust rule', 'The app handled this with a local rule.'],
   rust_parser: ['Rust parser', 'The local test parser interpreted the request.'],
+  dotnet_parser: ['C# parser', 'The local test parser interpreted the request.'],
   decision: ['Microsoft Decision', 'Rust built the allowed choices. Decision selected how to handle the request.'],
   structured_model: ['Structured model', 'The model returned a typed interpretation for the app to check.'],
 } as const;

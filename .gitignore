@@ -8,3 +8,5 @@ target/
 coverage/
 playwright-report/
 test-results/
+/backend-dotnet/bin/
+/backend-dotnet/obj/

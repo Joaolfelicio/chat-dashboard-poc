@@ -55,6 +55,11 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: Browser workflows, accessible controls, and OpenAPI contracts
         run: npm --prefix e2e run test
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compare .NET and Rust and verify the .NET browser workflow
+        run: npm --prefix e2e exec -- playwright test --config e2e/port.config.ts
       - name: Compile and check Azure templates
         run: |
           az bicep install --version v0.49.2

@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: '.',
   workers: process.env.CI ? 1 : undefined,
   testMatch: '**/*.spec.ts',
+  testIgnore: '**/port/**',
   use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'] },
