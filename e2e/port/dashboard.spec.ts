@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { attach, openDashboard, send } from '../flows';
+import { attach, openChat, openDashboard, send } from '../flows';
 
 test('existing workspace narrows the June Union dashboard and keeps its state on clarification', async ({ page }) => {
   await attach(page);
@@ -14,6 +14,10 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   expect((await query).postDataJSON().filters).toEqual({
     station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike',
   });
+  await openChat(page);
+  const reply = page.locator('.assistant-message').last();
+  await reply.getByText('Response details', { exact: true }).click();
+  await expect(reply.getByText('C# parser', { exact: true })).toBeVisible();
   await openDashboard(page);
   await expect(matching).toHaveText('24');
   for (const filter of ['From Union', 'June', 'E-bike']) {
@@ -27,4 +31,11 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   await openDashboard(page);
   await expect(matching).toHaveText('24');
   expect(queryCount).toBe(0);
+
+  await page.getByRole('button', { name: 'Remove E-bike filter' }).click();
+  await expect(matching).toHaveText('60');
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByLabel('Bike type', { exact: true }).selectOption('e-bike');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(matching).toHaveText('24');
 });

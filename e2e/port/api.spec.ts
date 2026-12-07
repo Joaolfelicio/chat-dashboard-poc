@@ -53,6 +53,9 @@ test('dashboard queries match the Rust reference for widgets, pages and empty st
     { ...root, filters: electric, sort: 'duration_desc', page: 2 },
     { ...root, filters: { dateFrom: '2027-01-01' } },
     { ...root, filters: { destinationStation: 'union', dayOfWeek: 'monday', text: 'market' } },
+    { ...root, filters: { dayType: 'weekend', station: 'downtown', minDurationMinutes: 35 } },
+    { ...root, filters: { text: ' #715 ' } },
+    { ...root, filters: { dateFrom: '2026-06-03', dateTo: '2026-06-07', bikeType: 'classic' }, sort: 'duration_asc' },
     { ...root, page: 125 },
   ];
   const reference = info.project.name === 'dotnet-contract'
@@ -75,6 +78,7 @@ test('dashboard requires QUERY and rejects invalid filters and page bounds', asy
   expect(wrongMethod.status()).toBe(405);
   expect(wrongMethod.headers().allow).toBe('QUERY');
   for (const query of [
+    { ...root, page: 0 },
     { ...root, page: 126 },
     { ...root, filters: { dateFrom: '2026-07-01', dateTo: '2026-06-01' } },
     { ...root, filters: { bikeType: 'unknown' } },
@@ -83,4 +87,9 @@ test('dashboard requires QUERY and rejects invalid filters and page bounds', asy
     expect(response.status()).toBe(422);
     expect(await response.json()).toMatchObject({ code: 'invalid_input' });
   }
+  const malformed = await request.fetch('/api/dashboard', {
+    method: 'QUERY', data: Buffer.from('{'), headers: { 'Content-Type': 'application/json' },
+  });
+  expect(malformed.status()).toBe(400);
+  expect(await malformed.json()).toMatchObject({ code: 'invalid_json' });
 });
