@@ -1,0 +1,42 @@
+using System.Text.Json;
+
+namespace DashboardPort.Data;
+
+internal sealed record Station(string Id, string Name, bool Downtown);
+
+internal sealed record Trip(
+    uint Id, DateOnly ServiceDate, string OriginStationId, string DestinationStationId,
+    string BikeType, uint DurationMinutes);
+
+internal sealed class BikeShareFixture
+{
+    private BikeShareFixture(FixtureData data)
+    {
+        Stations = data.Stations;
+        Trips = data.Trips;
+        StationsById = data.Stations.ToDictionary(station => station.Id);
+        Start = data.Trips.Min(trip => trip.ServiceDate);
+        End = data.Trips.Max(trip => trip.ServiceDate);
+    }
+
+    internal IReadOnlyList<Station> Stations { get; }
+    internal IReadOnlyDictionary<string, Station> StationsById { get; }
+    internal IReadOnlyList<Trip> Trips { get; }
+    internal DateOnly Start { get; }
+    internal DateOnly End { get; }
+
+    internal static BikeShareFixture Load(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var data = JsonSerializer.Deserialize<FixtureData>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (data is null || data.DatasetId != "bike-share-v1" || data.Trips.Length == 0)
+            throw new InvalidDataException("Expected the versioned bike-share fixture.");
+        return new BikeShareFixture(data);
+    }
+
+    internal string? FindStation(string name) => Stations
+        .FirstOrDefault(station => station.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            station.Id.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
+
+    private sealed record FixtureData(string DatasetId, Station[] Stations, Trip[] Trips);
+}

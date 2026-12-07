@@ -1,38 +1,9 @@
 using System.Globalization;
-using System.Text.Json;
+using DashboardPort.Data;
 
-namespace DashboardPort;
+namespace DashboardPort.Features.Dashboard.Query;
 
-internal sealed record DashboardQuery
-{
-    public required string TemplateId { get; init; }
-    public required DashboardFilters Filters { get; init; }
-    public required string Sort { get; init; }
-    public required uint Page { get; init; }
-}
-
-internal sealed record DashboardFilters
-{
-    public DateOnly? DateFrom { get; init; }
-    public DateOnly? DateTo { get; init; }
-    public string? Text { get; init; }
-    public string? Station { get; init; }
-    public string? DestinationStation { get; init; }
-    public string? DayType { get; init; }
-    public string? DayOfWeek { get; init; }
-    public string? BikeType { get; init; }
-    public uint? MinDurationMinutes { get; init; }
-}
-
-internal sealed record Station(string Id, string Name, bool Downtown);
-
-internal sealed record Trip(
-    uint Id, DateOnly ServiceDate, string OriginStationId, string DestinationStationId,
-    string BikeType, uint DurationMinutes);
-
-internal sealed record Fixture(string DatasetId, Station[] Stations, Trip[] Trips);
-
-internal sealed class Dashboard
+internal sealed class DashboardView(BikeShareFixture fixture)
 {
     private const int PageSize = 8;
     private static readonly DayOfWeek[] Days =
@@ -40,56 +11,10 @@ internal sealed class Dashboard
         DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
         DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday,
     ];
-    private static readonly string[] DayNames = Days.Select(day => day.ToString().ToLowerInvariant()).ToArray();
     private static readonly string[] DurationKeys = ["0-14", "15-29", "30-44", "45+"];
     private static readonly string[] DurationLabels = ["0–14 min", "15–29 min", "30–44 min", "45+ min"];
-    private readonly Fixture fixture;
-    private readonly Dictionary<string, Station> stations;
-    private readonly DateOnly start;
-    private readonly DateOnly end;
 
-    private Dashboard(Fixture fixture)
-    {
-        this.fixture = fixture;
-        stations = fixture.Stations.ToDictionary(station => station.Id);
-        start = fixture.Trips.Min(trip => trip.ServiceDate);
-        end = fixture.Trips.Max(trip => trip.ServiceDate);
-    }
-
-    internal int FixtureYear => start.Year;
-
-    internal static Dashboard Load(string path)
-    {
-        using var stream = File.OpenRead(path);
-        var fixture = JsonSerializer.Deserialize<Fixture>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        if (fixture is null || fixture.DatasetId != "bike-share-v1" || fixture.Trips.Length == 0)
-            throw new InvalidDataException("Expected the versioned bike-share fixture.");
-        return new Dashboard(fixture);
-    }
-
-    internal string? FindStation(string name) => fixture.Stations
-        .FirstOrDefault(station => station.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
-            station.Id.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
-
-    internal string? InvalidReason(DashboardQuery query)
-    {
-        var filters = query.Filters;
-        if (query.TemplateId != "bike-share" || query.Sort is not ("fixture" or "duration_asc" or "duration_desc") ||
-            (filters.Station is { } station && station != "downtown" && !stations.ContainsKey(station)) ||
-            (filters.DestinationStation is { } destination && !stations.ContainsKey(destination)) ||
-            (filters.DayType is { } dayType && dayType is not ("weekday" or "weekend")) ||
-            (filters.DayOfWeek is { } day && !DayNames.Contains(day)) ||
-            (filters.BikeType is { } bike && bike is not ("classic" or "e-bike")))
-            return "The request has invalid or unsupported fields.";
-
-        if (query.Page == 0)
-            return "Page must be at least one.";
-        if (filters.Text?.Trim().EnumerateRunes().Count() > 100)
-            return "Search text must contain at most 100 characters.";
-        return filters.DateFrom > filters.DateTo ? "Start date must be on or before end date." : null;
-    }
-
-    internal object? Query(DashboardQuery query, bool tableOnly)
+    internal object? Read(DashboardQuery query, bool tableOnly)
     {
         var filters = query.Filters;
         var search = filters.Text?.Trim() ?? "";
@@ -111,8 +36,8 @@ internal sealed class Dashboard
             .Select(trip => new
             {
                 trip.Id, trip.ServiceDate,
-                originStation = stations[trip.OriginStationId].Name,
-                destinationStation = stations[trip.DestinationStationId].Name,
+                originStation = fixture.StationsById[trip.OriginStationId].Name,
+                destinationStation = fixture.StationsById[trip.DestinationStationId].Name,
                 trip.BikeType, trip.DurationMinutes,
             }).ToArray();
 
@@ -152,15 +77,15 @@ internal sealed class Dashboard
 
     private Bucket[] Weekly(DashboardFilters filters, Trip[] matching)
     {
-        var from = filters.DateFrom is { } lower && lower > start ? lower : start;
-        var to = filters.DateTo is { } upper && upper < end ? upper : end;
+        var from = filters.DateFrom is { } lower && lower > fixture.Start ? lower : fixture.Start;
+        var to = filters.DateTo is { } upper && upper < fixture.End ? upper : fixture.End;
         if (from > to)
             return [];
 
         var firstWeek = Week(from);
         return Enumerable.Range(firstWeek, Week(to) - firstWeek + 1).Select(index =>
         {
-            var date = start.AddDays(index * 7);
+            var date = fixture.Start.AddDays(index * 7);
             var labelDate = date < from ? from : date;
             return new Bucket(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 labelDate.ToString("MMM d", CultureInfo.InvariantCulture),
@@ -168,11 +93,11 @@ internal sealed class Dashboard
         }).ToArray();
     }
 
-    private int Week(DateOnly date) => (date.DayNumber - start.DayNumber) / 7;
+    private int Week(DateOnly date) => (date.DayNumber - fixture.Start.DayNumber) / 7;
 
     private bool Matches(Trip trip, DashboardFilters filters, string text)
     {
-        var origin = stations[trip.OriginStationId];
+        var origin = fixture.StationsById[trip.OriginStationId];
         return (filters.DateFrom is null || trip.ServiceDate >= filters.DateFrom) &&
             (filters.DateTo is null || trip.ServiceDate <= filters.DateTo) &&
             MatchesDeparture(origin, filters.Station) &&

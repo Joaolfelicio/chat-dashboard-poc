@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DashboardPort;
+using DashboardPort.Data;
+
+namespace DashboardPort.Features.Assistant.Interpret;
 
 internal static partial class FilterInterpreter
 {
@@ -16,7 +18,7 @@ internal static partial class FilterInterpreter
         + @"(?<station>[a-z-]+(?:\s+[a-z-]+)*?)(?:,?\s+please)?[.!]?$", Options)]
     private static partial Regex MonthlyDepartureRequest();
 
-    internal static object Interpret(InterpretRequest input, Dashboard dashboard)
+    internal static object Interpret(InterpretRequest input, BikeShareFixture fixture)
     {
         if (input.Dashboard is null)
             return new { outcome = "unsupported", message = "Attach a dashboard from Dashboards to explore trips." };
@@ -27,10 +29,10 @@ internal static partial class FilterInterpreter
 
         var match = MonthlyDepartureRequest().Match(message);
         if (match.Success && DateOnly.TryParseExact(
-                FormattableString.Invariant($"{dashboard.FixtureYear} {match.Groups["month"].Value} 01"),
+                FormattableString.Invariant($"{fixture.Start.Year} {match.Groups["month"].Value} 01"),
                 "yyyy MMMM dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateFrom))
         {
-            var station = dashboard.FindStation(match.Groups["station"].Value);
+            var station = fixture.FindStation(match.Groups["station"].Value);
             if (station is null)
                 return new { outcome = "clarify", message = "Which departure station should I use? Check the station name." };
 
