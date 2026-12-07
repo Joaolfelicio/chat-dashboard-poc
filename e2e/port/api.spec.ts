@@ -205,3 +205,52 @@ test('dashboard requires QUERY and rejects invalid filters and page bounds', asy
   expect(invalidHistory.status()).toBe(422);
   expect(await invalidHistory.json()).toMatchObject({ code: 'invalid_input' });
 });
+
+test('dashboard edits return exact ordered actions against the tentative query', async ({ request }) => {
+  const context: DashboardQuery = { ...root, page: 3, sort: 'duration_asc',
+    filters: { station: 'market', dateFrom: '2026-06-01', dateTo: '2026-06-30', dayType: 'weekend' } };
+  const filters = (patch: object) => ({ kind: 'set_filters', patch });
+  const page = (value: number) => ({ kind: 'set_page', page: value });
+  const sort = (value: string) => ({ kind: 'set_sort', sort: value });
+  const trend = (mode: string) => ({ kind: 'set_trend_mode', mode });
+  for (const [prompt, actions] of [
+    ['Show weekend rides from downtown stations in June then sort by duration descending then go to page two.',
+      [filters({ dateFrom: '2026-06-01', dateTo: '2026-06-30', station: 'downtown', dayType: 'weekend' }), sort('duration_desc'), page(2)]],
+    ['Sort by duration descending and go to page two', [sort('duration_desc'), page(2)]],
+    ['Sort by duration descending, then next page.', [sort('duration_desc'), page(2)]],
+    ['Put the shortest rides first.', [sort('duration_asc')]],
+    ['Go to page 125.', [page(125)]],
+    ['Next page for these results, please.', [page(4)]],
+    ['Back one page and keep everything else.', [page(2)]],
+    ['Switch to bars.', [trend('bar')]],
+    ['Use the line chart.', [trend('line')]],
+    ['Show trips that arrived at Union.', [filters({ destinationStation: 'union' })]],
+    ['Show trips from Union to Market.', [filters({ station: 'union', destinationStation: 'market' })]],
+    ['Only rides that lasted at least 20 minutes.', [filters({ minDurationMinutes: 20 })]],
+    ['June 1–14 and text Central', [filters({ dateFrom: '2026-06-01', dateTo: '2026-06-14', text: 'Central' })]],
+    ['Search for “Monday then switch to bars”.', [filters({ text: 'Monday then switch to bars' })]],
+    ['Search for “Monday then count trips”.', [filters({ text: 'Monday then count trips' })]],
+    ['Search for ‘Market’ in the trip table.', [filters({ text: 'Market' })]],
+    ['Clear the minimum duration filter.', [filters({ minDurationMinutes: null })]],
+    ['Clear the arrival station filter.', [filters({ destinationStation: null })]],
+    ['Keep everything except weekends.', [filters({ dayType: null })]],
+    ['Clear all filters.', [{ kind: 'clear_filters' }]],
+  ] as const) {
+    expect(await interpret(request, prompt, context), prompt).toEqual({ outcome: 'actions', actions });
+  }
+  expect(await interpret(request, 'And that were on Monday', { ...root, filters: { station: 'market' } }))
+    .toEqual({ outcome: 'actions', actions: [filters({ dayOfWeek: 'monday' })] });
+
+  for (const [prompt, query] of [
+    ['Previous page.', root],
+    ['And Fridays too.', context],
+    ['Show trips that arrived at Union or Market.', context],
+    ['Sort by duration descending, then show trips from Market to Unknown.', context],
+    ['Show Union trips that lasted at least 2O minutes.', context],
+  ] as const) {
+    expect(await interpret(request, prompt, query), prompt)
+      .toEqual({ outcome: 'clarify', message: expect.any(String) });
+  }
+  expect(await interpret(request, 'Please don’t clear any filters yet.', context))
+    .toEqual({ outcome: 'unsupported', message: expect.any(String) });
+});

@@ -1,6 +1,35 @@
 import { expect, test } from '@playwright/test';
 import { attach, openChat, openDashboard, send } from '../flows';
 
+test('commits the compound dashboard demo and preserves the view after an ambiguous edit', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show weekend rides from downtown stations in June then sort by duration descending then go to page two.');
+  await openDashboard(page);
+  const matching = page.getByTestId('metric-matching-trips');
+  await expect(matching).toHaveText('62');
+  await expect(page.getByText('Page 2 of 8')).toBeVisible();
+  await expect(page.getByRole('table').locator('tbody tr').first()).toContainText('#698');
+
+  await send(page, 'Switch to bars.');
+  await openDashboard(page);
+  await expect(page.getByRole('img', { name: /Weekly trips, bar chart/ })).toBeVisible();
+  await send(page, 'Keep everything except weekends.');
+  await openDashboard(page);
+  await expect(matching).toHaveText('186');
+  await expect(page.getByText('Page 1 of 24')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove From Downtown stations filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove June filter' })).toBeVisible();
+
+  let queries = 0;
+  page.on('request', request => { if (request.method() === 'QUERY') queries++; });
+  await send(page, 'Sort by duration ascending, then show trips from Market to Unknown.');
+  await expect(page.getByText(/Choose one arrival station|Which dashboard change/)).toBeVisible();
+  await openDashboard(page);
+  await expect(page.getByLabel('Duration sort')).toHaveValue('duration_desc');
+  await expect(matching).toHaveText('186');
+  expect(queries).toBe(0);
+});
+
 test('existing workspace narrows the June Union dashboard and keeps its state on clarification', async ({ page }) => {
   await attach(page);
   await send(page, 'Show June trips from Union');
