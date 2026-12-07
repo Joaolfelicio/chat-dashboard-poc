@@ -41,10 +41,10 @@ internal static partial class DashboardActionInterpreter
     [GeneratedRegex(@",?\s+please[.!?]?$", Options)]
     private static partial Regex CourtesySuffix();
 
-    internal static object Interpret(InterpretRequest input, BikeShareFixture fixture)
+    internal static Interpretation Interpret(InterpretRequest input, BikeShareFixture fixture)
     {
         if (input.Dashboard is not { } dashboard)
-            return new { outcome = "unsupported", message = "Attach a dashboard from Dashboards to explore trips." };
+            return Interpretation.Unsupported("Attach a dashboard from Dashboards to explore trips.");
 
         var query = dashboard.Query;
         var actions = new List<DashboardAction>();
@@ -52,7 +52,7 @@ internal static partial class DashboardActionInterpreter
         {
             var command = CourtesySuffix().Replace(clause.Trim().TrimEnd('.', '!', '?'), "").Trim();
             if (PreserveView().IsMatch(command))
-                return new { outcome = "unsupported", message = "I’ll leave the dashboard as it is." };
+                return Interpretation.Unsupported("I’ll leave the dashboard as it is.");
 
             if (ClearAll().IsMatch(command))
             {
@@ -67,7 +67,7 @@ internal static partial class DashboardActionInterpreter
                     : (uint)(IndexOf(number.Length == 0 ? OrdinalNames : NumberNames,
                         number.Length == 0 ? numbered.Groups["ordinal"].Value : number) + 1);
                 if (page == 0)
-                    return Clarify("Enter a page number of one or greater.");
+                    return Interpretation.Clarify("Enter a page number of one or greater.");
                 query = query with { Page = page };
                 actions.Add(new DashboardAction("set_page") { Page = page });
             }
@@ -76,7 +76,7 @@ internal static partial class DashboardActionInterpreter
                 var offset = relative.Groups["previous"].Success ? -1 : 1;
                 var page = (long)query.Page + offset;
                 if (page < 1 || page > uint.MaxValue)
-                    return Clarify("Which page number should I open?");
+                    return Interpretation.Clarify("Which page number should I open?");
                 query = query with { Page = (uint)page };
                 actions.Add(new DashboardAction("set_page") { Page = (uint)page });
             }
@@ -102,16 +102,16 @@ internal static partial class DashboardActionInterpreter
             {
                 query = query with { Filters = edit.Filters, Page = 1 };
                 if (query.InvalidReason(fixture) is { } invalid)
-                    return Clarify(invalid);
+                    return Interpretation.Clarify(invalid);
                 actions.Add(new DashboardAction("set_filters") { Patch = edit.Patch });
             }
             else
             {
-                return Clarify("Which dashboard change and exact values should I use?");
+                return Interpretation.Clarify("Which dashboard change and exact values should I use?");
             }
         }
 
-        return new { outcome = "actions", actions };
+        return Interpretation.Propose(actions);
     }
 
     private static IEnumerable<string> Clauses(string message)
@@ -130,5 +130,4 @@ internal static partial class DashboardActionInterpreter
     private static int IndexOf(string[] values, string value) =>
         Array.FindIndex(values, item => item.Equals(value, StringComparison.OrdinalIgnoreCase));
 
-    private static object Clarify(string message) => new { outcome = "clarify", message };
 }

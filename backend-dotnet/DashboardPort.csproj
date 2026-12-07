@@ -6,6 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DashboardPort.DecisionChecks" />
     <Content Include="../fixtures/bike-share-v1.json" Link="bike-share-v1.json"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

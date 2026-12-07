@@ -13,7 +13,10 @@ internal static class JsonRequest
         RespectNullableAnnotations = true,
     };
 
-    internal static async Task<IResult> Read<T>(HttpRequest request, Func<T, IResult> handler)
+    internal static Task<IResult> Read<T>(HttpRequest request, Func<T, IResult> handler) where T : class =>
+        Read<T>(request, value => Task.FromResult(handler(value)));
+
+    internal static async Task<IResult> Read<T>(HttpRequest request, Func<T, Task<IResult>> handler)
         where T : class
     {
         if (!request.HasJsonContentType())
@@ -38,7 +41,7 @@ internal static class JsonRequest
             try
             {
                 if (body.Deserialize<T>(Json) is { } parsed)
-                    return handler(parsed);
+                    return await handler(parsed);
             }
             catch (JsonException)
             {

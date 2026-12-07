@@ -10,3 +10,5 @@ playwright-report/
 test-results/
 /backend-dotnet/bin/
 /backend-dotnet/obj/
+/backend-dotnet-tests/bin/
+/backend-dotnet-tests/obj/

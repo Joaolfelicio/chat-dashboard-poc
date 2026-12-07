@@ -39,7 +39,7 @@ internal static partial class ReadOnlyAnswer
     [GeneratedRegex(@".+\b(?:then|and)\s+(?:" + Question + @")\b", Options)]
     private static partial Regex MixedRequest();
 
-    internal static object? TryInterpret(InterpretRequest input, BikeShareFixture fixture)
+    internal static Interpretation? TryInterpret(InterpretRequest input, BikeShareFixture fixture)
     {
         if (input.Dashboard is not { } context)
             return null;
@@ -71,11 +71,8 @@ internal static partial class ReadOnlyAnswer
                 return null;
             if (AmbiguousMetric().IsMatch(question))
                 return Clarify("What should I compare? For station activity, you can ask which station had more departures.");
-            return new
-            {
-                outcome = "unsupported",
-                message = "I can answer trip counts, longest rides, and comparisons by departure station or weekday versus weekend.",
-            };
+            return Interpretation.Unsupported(
+                "I can answer trip counts, longest rides, and comparisons by departure station or weekday versus weekend.");
         }
 
         var limit = 1;
@@ -117,7 +114,7 @@ internal static partial class ReadOnlyAnswer
                 var dayBasis = effective with { DayOfWeek = null, DayType = null };
                 return Answer(fixture, dayBasis, current && dayBasis == effective, Compare(
                     "Weekdays", (dayBasis with { DayType = "weekday" }).MatchingTrips(fixture).Count(),
-                    "Weekends", (dayBasis with { DayType = "weekend" }).MatchingTrips(fixture).Count()));
+                    "Weekends", (dayBasis with { DayType = "weekend" }).MatchingTrips(fixture).Count()), "compare_day_types");
             case Operation.CompareStations:
                 var first = fixture.FindStation(matching.Groups["first"].Value);
                 var second = fixture.FindStation(matching.Groups["second"].Value);
@@ -126,7 +123,7 @@ internal static partial class ReadOnlyAnswer
                 var stationBasis = effective with { Station = null };
                 return Answer(fixture, stationBasis, current && stationBasis == effective, Compare(
                     fixture.StationsById[first].Name, (stationBasis with { Station = first }).MatchingTrips(fixture).Count(),
-                    fixture.StationsById[second].Name, (stationBasis with { Station = second }).MatchingTrips(fixture).Count()));
+                    fixture.StationsById[second].Name, (stationBasis with { Station = second }).MatchingTrips(fixture).Count()), "compare_departures", new[] { first, second });
             default:
                 throw new InvalidOperationException("Unknown read-only operation.");
         }
@@ -141,20 +138,20 @@ internal static partial class ReadOnlyAnswer
         (active.DayType is not null && (active.DayType != effective.DayType || operation == Operation.CompareDays)) ||
         (active.BikeType is not null && active.BikeType != effective.BikeType);
 
-    private static object Ranked(BikeShareFixture fixture, DashboardFilters filters, bool current, int limit)
+    private static Interpretation Ranked(BikeShareFixture fixture, DashboardFilters filters, bool current, int limit)
     {
         var trips = filters.MatchingTrips(fixture).OrderByDescending(trip => trip.DurationMinutes)
             .ThenBy(trip => trip.Id).Take(limit).Select(fixture.ToRow).ToArray();
         if (trips.Length == 0)
-            return Answer(fixture, filters, current, "No trips matched.");
+            return Answer(fixture, filters, current, "No trips matched.", "rank_by_duration", limit);
 
         var rows = trips.Select((trip, index) =>
             $"{index + 1}. Trip #{trip.Id} · {trip.DurationMinutes} min · {trip.OriginStation} → {trip.DestinationStation}");
-        return new
+        return Interpretation.Answer(
+            DescribeScope(fixture, filters, current) + ".\nLongest by duration\n" + string.Join('\n', rows),
+            trips.Select(trip => trip.Id).ToArray()) with
         {
-            outcome = "answer",
-            message = DescribeScope(fixture, filters, current) + ".\nLongest by duration\n" + string.Join('\n', rows),
-            rankedTripIds = trips.Select(trip => trip.Id).ToArray(),
+            DecisionProposal = new { kind = "read_only_answer", operation = "rank_by_duration", filters, limit },
         };
     }
 
@@ -166,10 +163,14 @@ internal static partial class ReadOnlyAnswer
         return $"{left} had {first} trips. {right} had {second} trips. {winner} had {Math.Abs(first - second)} more.";
     }
 
-    private static object Answer(BikeShareFixture fixture, DashboardFilters filters, bool current, string result) =>
-        new { outcome = "answer", message = DescribeScope(fixture, filters, current) + ".\n" + result };
+    private static Interpretation Answer(BikeShareFixture fixture, DashboardFilters filters, bool current, string result,
+        string operation = "count", object? arguments = null) =>
+        Interpretation.Answer(DescribeScope(fixture, filters, current) + ".\n" + result) with
+        {
+            DecisionProposal = new { kind = "read_only_answer", operation, filters, arguments },
+        };
 
-    private static object Clarify(string message) => new { outcome = "clarify", message };
+    private static Interpretation Clarify(string message) => Interpretation.Clarify(message);
 
     private static string DescribeScope(BikeShareFixture fixture, DashboardFilters filters, bool current)
     {
