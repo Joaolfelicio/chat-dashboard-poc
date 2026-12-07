@@ -124,6 +124,61 @@ test('dashboard queries match the Rust reference for widgets, pages and empty st
   }
 });
 
+test('read-only answers use the expected filter scope and comparison groups', async ({ request }) => {
+  const june: DashboardQuery = { ...root, page: 2, filters: { dateFrom: '2026-06-01', dateTo: '2026-06-30' } };
+  const aprilUnion: DashboardQuery = {
+    ...root, filters: { dateFrom: '2026-04-01', dateTo: '2026-04-30', station: 'union' },
+  };
+  const before = await dashboard(request, aprilUnion);
+  for (const [prompt, query, scope, result] of [
+    ['How many rides are in this view?', june, 'Using the dashboard’s current filters', '388 trips matched.'],
+    ['For these dates, how many rides ended at Union on weekends?', june, 'Using a separate query', '21 trips matched.'],
+    ['Did more rides start at Market or Union on Saturdays? By how many?', june, 'Using a separate query',
+      'Market had 9 trips. Union had 12 trips. Union had 3 more.'],
+    ['Were there more trips on weekdays or weekends?', june, 'Using the dashboard’s current filters',
+      'Weekdays had 256 trips. Weekends had 132 trips. Weekdays had 124 more.'],
+    ['How many trips went from Market to Union in June?', aprilUnion, 'Using a separate query',
+      '14 trips matched.'],
+    ['How many trips across all trips?', aprilUnion, 'Across all trips in the dataset', '996 trips matched.'],
+  ] as const) {
+    const answer = await interpret(request, prompt, query);
+    expect(answer, prompt).toEqual({ outcome: 'answer', message: expect.stringContaining(result) });
+    expect(answer.message).toContain(scope);
+    if (scope.startsWith('Using')) expect(answer.message).toContain('2026-06-01 through 2026-06-30');
+  }
+  expect(await dashboard(request, aprilUnion)).toEqual(before);
+  expect(await interpret(request, 'How many trips from Market in this view?', aprilUnion))
+    .toEqual({ outcome: 'clarify', message: expect.stringContaining('conflict with this view') });
+  expect(await interpret(request, 'Which station had the most delays?', june))
+    .toEqual({ outcome: 'unsupported', message: expect.any(String) });
+  expect(await interpret(request, 'Sort by duration descending, then count the rides in this view.', june))
+    .toEqual({ outcome: 'clarify', message: expect.any(String) });
+});
+
+test('ranked answers carry ordered IDs and bound references to the latest ranked results', async ({ request }) => {
+  const marketMondays: DashboardQuery = { ...root, page: 3, filters: { station: 'market', dayOfWeek: 'monday' } };
+  const ranked = await interpret(request, 'What are the three longest trips in this view?', marketMondays);
+  expect(ranked).toEqual({
+    outcome: 'answer', rankedTripIds: [70, 69, 522], message: expect.stringContaining('Trip #69 · 51 min'),
+  });
+  expect(await interpret(request, 'Open the second one.', marketMondays, { rankedTripIds: ranked.rankedTripIds }))
+    .toEqual({ outcome: 'actions', actions: [{ kind: 'open_trip', tripId: 69 }] });
+  expect(await interpret(request, 'Open the eighth one.', marketMondays, { rankedTripIds: ranked.rankedTripIds }))
+    .toEqual({ outcome: 'clarify', message: expect.any(String) });
+  expect(await interpret(request, 'Open that trip.', marketMondays))
+    .toEqual({ outcome: 'clarify', message: expect.any(String) });
+  const single = await interpret(request, 'What was the longest e-bike ride in this view?',
+    { ...root, filters: { dateFrom: '2026-06-01', dateTo: '2026-06-30' } });
+  expect(single).toEqual({ outcome: 'answer', message: expect.stringContaining('Trip #621'), rankedTripIds: [621] });
+  expect(await interpret(request, 'Open that trip.', root, { rankedTripIds: [621] }))
+    .toEqual({ outcome: 'actions', actions: [{ kind: 'open_trip', tripId: 621 }] });
+  expect(await interpret(request, 'What are the top 20 longest trips?', root))
+    .toEqual({ outcome: 'clarify', message: expect.stringContaining('one to eight') });
+  expect(await interpret(request, 'What was the longest trip in this view?',
+    { ...root, filters: { text: 'no matching trip' } }))
+    .toEqual({ outcome: 'answer', message: expect.stringContaining('No trips matched.') });
+});
+
 test('dashboard requires QUERY and rejects invalid filters and page bounds', async ({ request }) => {
   const wrongMethod = await request.post('/api/dashboard', { data: root });
   expect(wrongMethod.status()).toBe(405);

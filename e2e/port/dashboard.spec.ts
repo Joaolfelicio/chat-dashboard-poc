@@ -44,6 +44,40 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   await expect(matching).toHaveText('24');
 });
 
+test('answers and opens a ranked result without refreshing or changing the displayed view', async ({ page }) => {
+  await attach(page);
+  await openDashboard(page);
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByLabel('Departure station', { exact: true }).selectOption('market');
+  await page.getByLabel('Day of week', { exact: true }).selectOption('monday');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('21');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await next.click();
+  await expect(page.getByText('Page 3 of 3')).toBeVisible();
+  const rows = page.getByRole('table').locator('tbody');
+  const before = await rows.innerText();
+  const refreshes: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'QUERY') refreshes.push(request.url());
+  });
+
+  await send(page, 'How many rides are in this view?');
+  await expect(page.getByText(/21 trips matched/)).toBeVisible();
+  await send(page, 'What are the three longest trips in this view?');
+  await expect(page.getByText(/Trip #69 · 51 min/)).toBeVisible();
+  await send(page, 'Open the second one.');
+  const details = page.getByRole('complementary', { name: 'Trip #69', exact: true });
+  await expect(details).toContainText('51 min');
+  await details.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByText('Page 3 of 3')).toBeVisible();
+  expect(await rows.innerText()).toBe(before);
+  expect(refreshes).toEqual([]);
+});
+
 test('opens a row and a chat lookup, preserving the filtered page and reopening the last valid trip', async ({ page }) => {
   await attach(page);
   await openDashboard(page);
