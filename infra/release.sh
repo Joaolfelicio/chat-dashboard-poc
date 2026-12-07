@@ -56,7 +56,7 @@ apply_revision() {
 }
 
 stage() {
-  local output="$1" runtime="${PILOT_STAGE_RUNTIME:-rust}" dockerfile
+  local output="$1" runtime="${PILOT_STAGE_RUNTIME:-dotnet}" dockerfile
   case "$runtime" in
     rust) dockerfile=Dockerfile ;;
     dotnet) dockerfile=Dockerfile.dotnet ;;
