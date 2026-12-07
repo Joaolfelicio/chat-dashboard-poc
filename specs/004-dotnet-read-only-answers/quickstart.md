@@ -16,7 +16,7 @@ and attach **Bike-share trips**.
    weekday trips and 132 weekend trips.
 
 [ReadOnlyAnswer.cs](../../backend-dotnet/Features/Assistant/Interpret/ReadOnly/ReadOnlyAnswer.cs)
-runs the scoped operations. [ReadScope.cs](../../backend-dotnet/Features/Assistant/Interpret/ReadOnly/ReadScope.cs)
+runs the scoped operations. [FilterCriteria.cs](../../backend-dotnet/Features/Assistant/Interpret/FilterCriteria.cs)
 applies explicit criteria to a temporary filter value. The
 [trip interpreter](../../backend-dotnet/Features/Assistant/Interpret/TripInterpreter.cs)
 resolves ranked references from the conversation's latest ranked IDs.

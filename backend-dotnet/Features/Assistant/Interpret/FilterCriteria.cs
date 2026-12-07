@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DashboardPort.Data;
 
-namespace DashboardPort.Features.Assistant.Interpret.ReadOnly;
+namespace DashboardPort.Features.Assistant.Interpret;
 
-internal sealed partial record ReadScope(DashboardFilters Patch, bool AllTrips, bool WithinView)
+internal sealed partial record FilterCriteria(DashboardFilters Patch, bool AllTrips, bool WithinView)
 {
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     internal const string Station = @"central|market|union|riverside|west[ -]park|lakeside";
@@ -25,7 +25,7 @@ internal sealed partial record ReadScope(DashboardFilters Patch, bool AllTrips, 
         + @"|(?<dateStart>on|from)\s+(?<fromDate>" + IsoDate + @")(?:\s+(?:through|to)\s+(?<toDate>" + IsoDate + @"))?\b)", Options)]
     private static partial Regex ScopeToken();
 
-    internal static ReadScope? Parse(string text, BikeShareFixture fixture, string? bike)
+    internal static FilterCriteria? Parse(string text, BikeShareFixture fixture, string? bike)
     {
         var patch = new DashboardFilters { BikeType = bike };
         var allTrips = false;
@@ -86,7 +86,7 @@ internal sealed partial record ReadScope(DashboardFilters Patch, bool AllTrips, 
                 patch = patch with { DateFrom = from, DateTo = to };
             }
         }
-        return new ReadScope(patch, allTrips, withinView);
+        return new FilterCriteria(patch, allTrips, withinView);
     }
 
     internal DashboardFilters Apply(DashboardFilters active)

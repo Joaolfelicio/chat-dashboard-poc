@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using DashboardPort.Data;
+using DashboardPort.Features.Assistant.Interpret.DashboardActions;
 using DashboardPort.Features.Assistant.Interpret.ReadOnly;
 using static DashboardPort.Http.JsonRequest;
 
@@ -35,7 +36,7 @@ internal static class InterpretMessageEndpoint
             var started = Stopwatch.GetTimestamp();
             var outcome = ReadOnlyAnswer.TryInterpret(input, fixture)
                 ?? TripInterpreter.TryInterpret(input, fixture)
-                ?? FilterInterpreter.Interpret(input, fixture);
+                ?? DashboardActionInterpreter.Interpret(input, fixture);
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             context.Response.Headers["Server-Timing"] =
                 $"model;dur={elapsed.ToString("F3", CultureInfo.InvariantCulture)}";

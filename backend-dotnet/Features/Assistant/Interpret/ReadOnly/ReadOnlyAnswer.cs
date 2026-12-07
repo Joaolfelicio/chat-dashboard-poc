@@ -26,8 +26,8 @@ internal static partial class ReadOnlyAnswer
         + @"(?:weekdays\s+(?:and|or|vs\.?|versus)\s+weekends|weekends\s+(?:and|or|vs\.?|versus)\s+weekdays)\b(?<scope>.*)$", Options)]
     private static partial Regex CompareDays();
 
-    [GeneratedRegex(@"^did\s+more\s+(?:trips|rides)\s+(?:start|depart)\s+(?:at|from)\s+(?<first>" + ReadScope.Station
-        + @")\s+or\s+(?<second>" + ReadScope.Station + @")\b(?<scope>.*?)(?:\?\s+by\s+how\s+many)?$", Options)]
+    [GeneratedRegex(@"^did\s+more\s+(?:trips|rides)\s+(?:start|depart)\s+(?:at|from)\s+(?<first>" + FilterCriteria.Station
+        + @")\s+or\s+(?<second>" + FilterCriteria.Station + @")\b(?<scope>.*?)(?:\?\s+by\s+how\s+many)?$", Options)]
     private static partial Regex CompareStations();
 
     [GeneratedRegex(@"^(?:and\s+)?(?:" + Question + @")\b", Options)]
@@ -45,7 +45,7 @@ internal static partial class ReadOnlyAnswer
             return null;
 
         var question = Courtesy().Replace(input.Message.Trim().TrimEnd('.', '?', '!'), "", 1);
-        if (MixedRequest().IsMatch(question))
+        if (MixedRequest().IsMatch(PromptText.WithoutQuotedText(question)))
             return Clarify("Ask the question separately from dashboard changes.");
 
         var matching = Count().Match(question);
@@ -89,7 +89,7 @@ internal static partial class ReadOnlyAnswer
         }
 
         var bike = matching.Groups["bike"].Success ? matching.Groups["bike"].Value.ToLowerInvariant() : null;
-        var scope = ReadScope.Parse(matching.Groups["scope"].Value, fixture, bike);
+        var scope = FilterCriteria.Parse(matching.Groups["scope"].Value, fixture, bike);
         if (scope is null)
             return Clarify("Which results should I use? You can name a route, date range, day, or bike type.");
         if (scope.AllTrips && scope.WithinView)
