@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Stage a candidate or promote a candidate already tested by the owner
+        description: Stage and benchmark a candidate or promote a candidate verified by CI
         type: choice
         options: [stage, promote]
         default: stage
@@ -21,9 +21,6 @@ on:
         description: Exercise live rollback after the public smoke check passes
         type: boolean
         default: false
-      owner_timing:
-        description: Owner's candidate browser timing JSON for promotion
-        type: string
 
 permissions:
   contents: read
@@ -57,7 +54,6 @@ jobs:
     env:
       PREFLIGHT: ${{ inputs.preflight }}
       STAGE_RUN: ${{ inputs.stage_run_id }}
-      OWNER_TIMING: ${{ inputs.owner_timing }}
       TRIGGERING_ACTOR: ${{ github.triggering_actor }}
       EXERCISE_ROLLBACK: ${{ inputs.exercise_rollback }}
     steps:
@@ -73,7 +69,7 @@ jobs:
             [[ -n "$PILOT_OWNER_GITHUB_ID" && "$GITHUB_ACTOR_ID" == "$PILOT_OWNER_GITHUB_ID" ]]
             [[ "$PREFLIGHT" == true ]]
             if [[ "$PILOT_OPERATION" == promote ]]; then
-              [[ "$STAGE_RUN" =~ ^[0-9]+$ && -n "$OWNER_TIMING" ]]
+              [[ "$STAGE_RUN" =~ ^[0-9]+$ ]]
             else
               [[ "$PILOT_OPERATION" == stage && "$EXERCISE_ROLLBACK" == false ]]
             fi
@@ -98,12 +94,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STAGE_RUN: ${{ inputs.stage_run_id }}
-          OWNER_TIMING: ${{ inputs.owner_timing }}
         run: |
           set -euo pipefail
           infra/download-stage.sh "$STAGE_RUN" release
-          printf '%s\n' "$OWNER_TIMING" > release/owner-timing.json
-          python3 infra/verify-owner-timing.py release/release.json release/owner-timing.json
       - uses: azure/login@v3
         with:
           client-id: ${{ vars.PILOT_SMOKE_CLIENT_ID }}
@@ -178,7 +171,7 @@ jobs:
       - name: Promote the staged digest
         id: traffic
         if: inputs.operation == 'promote'
-        run: infra/release.sh promote release/release.json release/owner-timing.json
+        run: infra/release.sh promote release/release.json release/browser-timing.json
 
   smoke:
     name: Check the revision through the limited identity
@@ -217,6 +210,72 @@ jobs:
         run: |
           echo "Controlled post-promotion failure. The rollback job must restore previous traffic."
           exit 1
+
+  browser-benchmark:
+    name: Benchmark the staged app in Chromium
+    needs: [release, smoke]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.smoke.result == 'success' && (github.event_name == 'push' || inputs.operation == 'stage') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: pilot-benchmark
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download the staged revision from this run
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "pilot-stage-$GITHUB_RUN_ATTEMPT" --dir release
+          jq -e --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg commit "$GITHUB_SHA" \
+            '.runId == $run and .attempt == $attempt and .commit == $commit' release/release.json >/dev/null
+          client="$(jq -er '.benchmarkClientId | select(test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"))' release/release.json)"
+          printf 'benchmark_client_id=%s\n' "$client" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install locked browser-test dependencies and Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ steps.stage.outputs.benchmark_client_id }}
+          tenant-id: ${{ vars.PILOT_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Measure the four browser workflows
+        env:
+          EVAL_BROWSER_MODE: pilot
+          EVAL_BROWSER_PROVIDER: decision
+          EVAL_BROWSER_NETWORK: GitHub-hosted Ubuntu runner to the staged Azure Container App
+        run: |
+          set -euo pipefail
+          export EVAL_BROWSER_URL="$(jq -er .candidateUrl release/release.json)"
+          export EVAL_PILOT_STAGE_RUN_ID="$GITHUB_RUN_ID"
+          export EVAL_PILOT_STAGE_ATTEMPT="$GITHUB_RUN_ATTEMPT"
+          export EVAL_PILOT_REVISION="$(jq -er .revision release/release.json)"
+          export EVAL_BROWSER_REPORT="$GITHUB_WORKSPACE/release/browser-timing.json"
+          export EVAL_BROWSER_BEARER_TOKEN="$(az account get-access-token --resource "api://$PILOT_AUTH_CLIENT_ID" --query accessToken -o tsv)"
+          test -n "$EVAL_BROWSER_BEARER_TOKEN"
+          echo "::add-mask::$EVAL_BROWSER_BEARER_TOKEN"
+          npm --prefix e2e exec -- playwright test --config e2e/model-eval.config.ts
+          python3 infra/verify-browser-timing.py release/release.json "$EVAL_BROWSER_REPORT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pilot-benchmark-${{ github.run_attempt }}
+          path: release/browser-timing.json
+          if-no-files-found: error
+          retention-days: 14
 
   rollback:
     name: Restore previously verified traffic

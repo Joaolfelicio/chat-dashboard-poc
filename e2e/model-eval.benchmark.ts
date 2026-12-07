@@ -84,6 +84,23 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   const hosted = process.env.EVAL_BROWSER_MODE === 'pilot';
   if (hosted && provider !== 'decision') throw new Error('Pilot evidence requires the Decision provider');
   const requestGapMs = provider === 'stub' ? 0 : 5_000;
+  if (hosted) {
+    const origin = new URL(process.env.EVAL_BROWSER_URL!).origin;
+    const session = await page.context().newCDPSession(page);
+    session.on('Fetch.requestPaused', async ({ requestId, request }) => {
+      if (new URL(request.url).origin !== origin) {
+        await session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        return;
+      }
+      const headers = Object.entries(request.headers)
+        .filter(([name]) => name.toLowerCase() !== 'authorization')
+        .map(([name, value]) => ({ name, value: String(value) }));
+      // Chromium applies these headers to this hop only.
+      headers.push({ name: 'Authorization', value: `Bearer ${process.env.EVAL_BROWSER_BEARER_TOKEN}` });
+      await session.send('Fetch.continueRequest', { requestId, headers });
+    });
+    await session.send('Fetch.enable', { patterns: [{ urlPattern: `${origin}/*` }] });
+  }
 
   async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
     try {
@@ -116,12 +133,13 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   const report = {
     provider, network, browser: `Chromium ${browser.version()}`,
     coldProtocol: hosted
-      ? 'First measured prompt in a fresh owner browser context on the staged Azure revision. Infrastructure coldness is unknown.'
+      ? 'First measured prompt in a fresh CI browser context on the staged Azure revision. Infrastructure coldness is unknown.'
       : 'First prompt after starting a fresh loopback server and browser. Provider infrastructure coldness is unknown.',
     ...(hosted && {
       targetUrl: new URL(process.env.EVAL_BROWSER_URL!).origin,
       pilotRelease: {
         stageRunId: process.env.EVAL_PILOT_STAGE_RUN_ID,
+        stageRunAttempt: process.env.EVAL_PILOT_STAGE_ATTEMPT,
         revision: process.env.EVAL_PILOT_REVISION,
       },
     }),
@@ -133,4 +151,14 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   writeFileSync(path, JSON.stringify(report,null,2)+'\n');
   await info.attach('browser-timing', { path, contentType: 'application/json' });
   expect(complete).toBe(true);
+  if (hosted) {
+    const statuses = await page.evaluate(async () => {
+      const report = await fetch('/api/analytics/report');
+      const write = await fetch('/api/analytics/interactions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      return [report.status, write.status];
+    });
+    expect(statuses).toEqual([403, 403]);
+  }
 });

@@ -212,9 +212,10 @@ dispatch the pilot deployment from `main`. Reference the published registry imag
 `repository@sha256:<manifest digest>` in the candidate revision. Bicep provisions the app and the Cosmos DB database
 and containers. The pipeline verifies the versioned trip seed before rollout. Check readiness,
 access as the owner, denial both signed out and as a different signed-in account,
-and authenticated QUERY through the real Azure hostname. Before promotion, repeat the
-browser timing through the candidate revision as the owner with hosted Cosmos DB.
-Confirm the expected fixture result through the owner browser. The hosted
+and authenticated QUERY through the real Azure hostname when verifying auth changes.
+The staging workflow runs the browser timing on GitHub-hosted Chromium using a
+dedicated benchmark identity on the candidate revision with hosted Cosmos DB.
+Promotion requires its timing artifact from that exact successful stage attempt. The hosted
 pilot requires successful literal QUERY over HTTP/2. The release workflow
 checks the negotiated version with curl; its HTTP/1.1 comparison is retained
 in the live evidence. Use the explicit Entra login URL

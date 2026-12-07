@@ -36,11 +36,13 @@ elif args[:3] == ['deployment', 'group', 'create']:
             'environmentId': 'env', 'cosmosEndpoint': 'https://example.documents.azure.com/',
             'cosmosDatabase': 'dashboard', 'runtimeIdentityId': 'runtime',
             'runtimeClientId': 'runtime-client', 'pullIdentityId': 'pull',
+            'benchmarkObjectId': 'benchmark', 'benchmarkClientId': 'benchmark-client',
         }.items()}
         print(json.dumps(outputs))
         event = 'foundation'
     elif template == 'infra/app.bicep':
         assert 'image=' + os.environ['MOCK_AZ_IMAGE'] in args
+        assert 'benchmarkObjectId=benchmark' in args
         if 'mode=hold' in args:
             state.write_text(os.environ['MOCK_AZ_HOLD'])
             event = 'hold'
@@ -129,10 +131,16 @@ if args[0] == 'api':
         'head_sha': commit, 'run_attempt': 1,
     }))
 elif args[:2] == ['run', 'download']:
-    assert args[args.index('--name') + 1] == 'pilot-stage-1'
+    name = args[args.index('--name') + 1]
     path = pathlib.Path(args[args.index('--dir') + 1])
     path.mkdir(parents=True, exist_ok=True)
-    (path / 'release.json').write_text(json.dumps({'runId': '2', 'attempt': '1', 'commit': commit}))
+    if name == 'pilot-stage-1':
+        release = json.loads(pathlib.Path(os.environ['MOCK_STAGE_MANIFEST']).read_text())
+        (path / 'release.json').write_text(json.dumps(release | {'runId': '2', 'attempt': '1', 'commit': commit}))
+    elif name == 'pilot-benchmark-1' and os.environ.get('MOCK_BENCHMARK_MISSING') != 'true':
+        (path / 'browser-timing.json').write_text(pathlib.Path(os.environ['MOCK_BROWSER_TIMING']).read_text())
+    else:
+        raise SystemExit('Stage benchmark is missing')
 else:
     raise SystemExit('Unexpected GitHub call')
 """
@@ -152,7 +160,7 @@ class ReleaseTest(unittest.TestCase):
         self.manifest = path / "release.json"
         self.manifest.write_text(json.dumps({
             "app": APP, "group": "rg", "revision": CANDIDATE, "previous": PREVIOUS,
-            "label": "r2-1", "runId": "2", "candidateUrl": HOST, "image": IMAGE,
+            "label": "r2-1", "runId": "2", "attempt": "1", "candidateUrl": HOST, "image": IMAGE,
             "seed": {"verified": 996},
         }))
         self.timing = path / "timing.json"
@@ -191,14 +199,15 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
             tool.write_text(source)
             tool.chmod(0o755)
 
-    def report(self, *, url=HOST, timing=1800):
+    def report(self, *, url=HOST, timing=1800, attempt="1"):
         measurements = {
             "sendToCommitMs": timing, "modelMs": 120, "dataFetchMs": 30, "renderingMs": 2,
         }
         cases = [{"caseId": case, "timings": measurements}
                  for case in ("filter", "sort-page", "chart", "trip")]
         self.timing.write_text(json.dumps({
-            "targetUrl": url, "provider": "decision", "pilotRelease": {"stageRunId": "2", "revision": CANDIDATE},
+            "targetUrl": url, "provider": "decision",
+            "pilotRelease": {"stageRunId": "2", "stageRunAttempt": attempt, "revision": CANDIDATE},
             "timingGate": True, "network": "test", "browser": "test", "requestGapMs": 5000,
             "cold": cases[0], "warmups": cases[:2], "warm": cases * 5,
             "summary": {"sendToCommitMs": {"p95": timing}},
@@ -246,7 +255,9 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         gh.chmod(0o755)
         environment = self.environment | {
             "GITHUB_REPOSITORY": "owner/repo", "PILOT_OWNER_GITHUB_ID": "1",
+            "MOCK_STAGE_MANIFEST": str(self.manifest), "MOCK_BROWSER_TIMING": str(self.timing),
         }
+        self.report()
 
         def download(**extra):
             return subprocess.run(
@@ -258,6 +269,9 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertEqual(download(MOCK_STAGE_EVENT="workflow_dispatch").returncode, 0)
         self.assertNotEqual(download(MOCK_STAGE_EVENT="workflow_dispatch", MOCK_STAGE_ACTOR="2").returncode, 0)
         self.assertNotEqual(download(MOCK_STAGE_EVENT="push", MOCK_STAGE_BRANCH="topic").returncode, 0)
+        self.assertNotEqual(download(MOCK_STAGE_EVENT="push", MOCK_BENCHMARK_MISSING="true").returncode, 0)
+        self.report(attempt="2")
+        self.assertNotEqual(download(MOCK_STAGE_EVENT="push").returncode, 0)
 
     def test_stage_verifies_seed_before_candidate_and_leaves_hold_primary(self):
         result = self.run_release("stage", self.manifest)
@@ -267,6 +281,7 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         release = json.loads(self.manifest.read_text())
         self.assertEqual(release["candidateUrl"], HOST)
         self.assertEqual(release["image"], IMAGE)
+        self.assertEqual(release["benchmarkClientId"], "benchmark-client")
         self.assertEqual(release["previous"], PREVIOUS)
         self.assertEqual(release["seed"]["verified"], 996)
 

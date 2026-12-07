@@ -16,3 +16,5 @@ attempt="$(jq -er .run_attempt <<< "$details")"
 gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "pilot-stage-$attempt" --dir "$output"
 jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$(jq -er .head_sha <<< "$details")" \
   '.runId == $run and .attempt == $attempt and .commit == $sha' "$output/release.json" >/dev/null
+gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "pilot-benchmark-$attempt" --dir "$output"
+python3 "$(dirname "$0")/verify-browser-timing.py" "$output/release.json" "$output/browser-timing.json"

@@ -1,4 +1,4 @@
-"""Check the owner-supplied browser benchmark against the immutable candidate."""
+"""Check the CI browser benchmark against the immutable candidate."""
 import json
 import math
 import sys
@@ -20,10 +20,11 @@ def verify(release, report):
     require(report["targetUrl"] == release["candidateUrl"], "Timing URL differs from the staged revision")
     require(report["pilotRelease"] == {
         "stageRunId": release["runId"],
+        "stageRunAttempt": release["attempt"],
         "revision": release["revision"],
     }, "Timing evidence belongs to a different release")
     require(report["timingGate"] is True and report["network"] and report["browser"],
-            "Complete the owner browser benchmark with network context")
+            "Complete the CI browser benchmark with network context")
     require(report["requestGapMs"] >= 5000, "Use the paced hosted benchmark")
 
     for entries, expected in [
@@ -49,5 +50,5 @@ if __name__ == "__main__":
         release, report = (json.loads(Path(path).read_text()) for path in sys.argv[1:])
         p95 = verify(release, report)
     except (ValueError, KeyError, TypeError, OSError) as exc:
-        sys.exit(f"Owner timing evidence rejected: {exc}")
-    print(f"Owner browser benchmark verified: warm p95 {p95:.1f} ms")
+        sys.exit(f"Browser timing evidence rejected: {exc}")
+    print(f"CI browser benchmark verified: warm p95 {p95:.1f} ms")

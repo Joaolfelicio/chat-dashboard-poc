@@ -16,11 +16,16 @@ const TENANT: Uuid = Uuid::from_u128(1);
 const OWNER: Uuid = Uuid::from_u128(2);
 const SMOKE: Uuid = Uuid::from_u128(3);
 const OTHER: Uuid = Uuid::from_u128(4);
+const BENCHMARK: Uuid = Uuid::from_u128(5);
+const BENCHMARK_HOST: &str = "pilot---r2-1.centralus.azurecontainerapps.io";
+const BENCHMARK_ROLE: &str = "Dashboard.Benchmark.Run";
 
 fn hosted() -> Router {
     let app = router::local_app(Arc::new(FixtureRepository::load().unwrap()))
         .route("/private-page", get(|| async { "private" }));
-    OwnerAccess::new(TENANT, OWNER, SMOKE).unwrap().protect(app)
+    OwnerAccess::new(TENANT, OWNER, SMOKE, BENCHMARK, BENCHMARK_HOST.into())
+        .unwrap()
+        .protect(app)
 }
 
 fn principal(tenant: Uuid, object: Uuid, role: Option<&str>) -> String {
@@ -122,6 +127,58 @@ async fn authorized_smoke_identity_can_only_query_the_dashboard() {
 }
 
 #[tokio::test]
+async fn benchmark_is_bound_to_the_labelled_host_and_restricted_to_browser_workflows() {
+    let app = hosted();
+    let benchmark = principal(TENANT, BENCHMARK, Some(BENCHMARK_ROLE));
+    for (method, path, status) in [
+        ("QUERY", "/api/dashboard", StatusCode::OK),
+        (
+            "POST",
+            "/api/assistant/interpret",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        ("GET", "/api/trips/715", StatusCode::OK),
+        ("GET", "/assets/missing.js", StatusCode::NOT_FOUND),
+        ("GET", "/private-page", StatusCode::FORBIDDEN),
+        ("POST", "/api/analytics/interactions", StatusCode::FORBIDDEN),
+        ("GET", "/api/analytics/report", StatusCode::FORBIDDEN),
+        ("GET", "/api/trips/715/extra", StatusCode::FORBIDDEN),
+        ("POST", "/api/dashboard", StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(
+            request(
+                &app,
+                method,
+                &format!("https://{BENCHMARK_HOST}{path}"),
+                &[&benchmark]
+            )
+            .await
+            .status(),
+            status,
+            "{method} {path}"
+        );
+    }
+    for identity in [
+        principal(TENANT, BENCHMARK, None),
+        principal(TENANT, OTHER, Some(BENCHMARK_ROLE)),
+        principal(OTHER, BENCHMARK, Some(BENCHMARK_ROLE)),
+    ] {
+        let url = format!("https://{BENCHMARK_HOST}/api/dashboard");
+        assert_eq!(
+            request(&app, "QUERY", &url, &[&identity]).await.status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let default_url = "https://pilot.centralus.azurecontainerapps.io/api/dashboard";
+    assert_eq!(
+        request(&app, "QUERY", default_url, &[&benchmark])
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn anonymous_readiness_is_minimal_and_other_routes_require_sign_in() {
     let app = hosted();
     let ready = request(&app, "GET", "/healthz", &[]).await;
@@ -142,5 +199,5 @@ async fn anonymous_readiness_is_minimal_and_other_routes_require_sign_in() {
             StatusCode::UNAUTHORIZED
         );
     }
-    assert!(OwnerAccess::new(TENANT, OWNER, OWNER).is_err());
+    assert!(OwnerAccess::new(TENANT, OWNER, OWNER, BENCHMARK, BENCHMARK_HOST.into()).is_err());
 }

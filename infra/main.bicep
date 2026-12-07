@@ -102,3 +102,5 @@ output cosmosDatabase string = cosmos.outputs.databaseName
 output runtimeIdentityId string = identities.outputs.runtime.id
 output runtimeClientId string = identities.outputs.runtime.clientId
 output pullIdentityId string = identities.outputs.pull.id
+output benchmarkClientId string = identities.outputs.benchmark.clientId
+output benchmarkObjectId string = identities.outputs.benchmark.principalId

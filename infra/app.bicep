@@ -10,6 +10,8 @@ param pullIdentityId string
 param tenantId string
 param ownerObjectId string
 param smokeObjectId string
+param benchmarkObjectId string
+param benchmarkHost string
 param authClientId string
 param cosmosEndpoint string
 param cosmosDatabase string
@@ -70,6 +72,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'PILOT_TENANT_ID', value: tenantId }
           { name: 'PILOT_OWNER_OBJECT_ID', value: ownerObjectId }
           { name: 'PILOT_SMOKE_OBJECT_ID', value: smokeObjectId }
+          { name: 'PILOT_BENCHMARK_OBJECT_ID', value: benchmarkObjectId }
+          { name: 'PILOT_BENCHMARK_HOST', value: benchmarkHost }
           { name: 'PILOT_ID', value: pilotId }
           { name: 'COSMOS_ENDPOINT', value: cosmosEndpoint }
           { name: 'COSMOS_DATABASE', value: cosmosDatabase }

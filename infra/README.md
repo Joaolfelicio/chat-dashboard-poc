@@ -17,14 +17,15 @@ month-to-date Actual cost for the combined eval and pilot. See the
    `Microsoft.Insights` and `Microsoft.OperationalInsights`. Recheck Central US quota
    after registration and request an increase if the subscription lacks an environment slot.
    Create one dedicated pilot resource group.
-2. Create GitHub environments named `pilot-deploy` and `pilot-smoke`. Restrict their
-   deployment branch to the exact branch `main`. Record the owner’s immutable
+2. Create GitHub environments named `pilot-deploy`, `pilot-smoke`, and
+   `pilot-benchmark`. Restrict each deployment branch to the exact branch `main`. Record the owner’s immutable
    numeric GitHub account ID. Match the repository component of the GitHub OIDC
    subject exactly, including case and the immutable IDs. This repository uses
    `OWNER@OWNER-ID/REPO@REPO-ID`; the subject adds `repo:` before that value and
-   `:environment:pilot-deploy` or `:environment:pilot-smoke` after it.
+   `:environment:pilot-deploy`, `:environment:pilot-smoke`, or
+   `:environment:pilot-benchmark` after it.
    Get the IDs from the repository REST response fields `.owner.id` and `.id`.
-3. As the bootstrap administrator, deploy the four managed identities and the two
+3. As the bootstrap administrator, deploy the five managed identities and the three
    GitHub federation credentials into the dedicated group.
 
    ```bash
@@ -77,9 +78,9 @@ month-to-date Actual cost for the combined eval and pilot. See the
 6. Create one single-tenant Entra app registration and its service principal for
    Container Apps authentication. Enable ID token issuance for browser sign-in,
    set requested access token version to 2, and use `api://<app-client-id>` as
-   the application ID URI. Create the application-only app role below and
-   assign it to the **smoke managed identity object ID**. Assign no Azure resource
-   roles to the smoke identity.
+   the application ID URI. Create the application-only roles below. Assign each one to its corresponding
+   managed identity object ID. Smoke and benchmark identities have no Azure
+   resource roles.
 
    ```json
    [
@@ -90,6 +91,14 @@ month-to-date Actual cost for the combined eval and pilot. See the
        "id": "03576a86-e76d-4818-8be9-2ae2c0d3e90f",
        "isEnabled": true,
        "value": "Dashboard.Smoke.Read"
+     },
+     {
+       "allowedMemberTypes": ["Application"],
+       "description": "Measure the staged dashboard browser workflows",
+       "displayName": "Dashboard benchmark run",
+       "id": "98e0fb59-ecfd-47e5-9706-4a2cf6dd0413",
+       "isEnabled": true,
+       "value": "Dashboard.Benchmark.Run"
      }
    ]
    ```
@@ -99,11 +108,15 @@ month-to-date Actual cost for the combined eval and pilot. See the
    --requested-access-token-version 2`. Set `--identifier-uris` after creation.
    Assign the role by posting to Microsoft Graph
    `/v1.0/servicePrincipals/<app-service-principal-object-id>/appRoleAssignedTo`
-   with `principalId` equal to the smoke object ID, `resourceId` equal to the app
-   service principal object ID, and `appRoleId` equal to the ID above.
-   The Rust app separately checks the owner tenant and object ID and the smoke
-   tenant, object ID, and role. Keep platform authentication enabled and expose
-   the backend only through managed ingress.
+   with `principalId` equal to the corresponding managed identity object ID,
+   `resourceId` equal to the app service principal object ID, and `appRoleId`
+   equal to the matching role ID above. Preserve existing roles and redirect
+   URIs if updating an existing registration. The Rust app checks each identity
+   by tenant and object ID and requires the application role for CI identities.
+   Keep platform authentication enabled and expose the backend through managed
+   ingress. The bootstrap administrator makes this one-time Entra directory
+   grant. The pipeline manages the benchmark identity and federation through
+   Bicep and reads both IDs from the deployment outputs.
 
 [GitHub OIDC subjects](https://docs.github.com/en/actions/reference/security/oidc#example-subject-claims) ·
 [Azure RBAC delegation conditions](https://learn.microsoft.com/azure/role-based-access-control/delegate-role-assignments-examples) ·
@@ -131,48 +144,29 @@ IDs identify principals in access rules.
    publishes the release image, verifies all 996 seed documents, and stages the
    image by registry manifest digest. The default URL keeps the previous revision.
    The first run points it at a readiness-only hold revision.
-2. Wait for the candidate smoke check. It must negotiate HTTP/2 and receive the 996-trip
-   result with literal QUERY. Download the `pilot-stage-<attempt>`
-   artifact from that successful run. Use the candidate URL and revision
-   from its `release.json`. Add both the default and the candidate hostname
-   redirect URIs ending in `/.auth/login/aad/callback` to the Entra app's **Web**
-   redirect URI list. Preserve the default URI on later runs.
-3. Record the authenticated owner benchmark. Keep the browser state in a private
-   temporary directory and delete it after the browser run. The timing JSON is
-   the only browser artifact needed by the release workflow.
+2. Wait for the read-only smoke check and the hosted Chromium benchmark in
+   the same run. The smoke job verifies literal HTTP/2 QUERY and known results.
+   The benchmark job uses a short-lived federated Azure token for the labelled
+   candidate hostname. It exercises filters, sorting and pagination, chart
+   mode, and trip details. It verifies that adoption reads and writes are
+   forbidden and publishes only `browser-timing.json`. The job runs entirely
+   on GitHub-hosted infrastructure.
+3. Dispatch `promote` from `main` with the successful stage run ID. Promotion
+   retrieves the manifest and timing artifact from the same successful run
+   and attempt, recalculates warm Send-to-commit p95, and requires at most
+   4 seconds. The smoke identity repeats the HTTP/2 check against the same
+   candidate before routing changes. The release also checks the digest,
+   label, and previous traffic state.
 
    ```bash
-   state_dir="$(mktemp -d)"
-   chmod 700 "$state_dir"
-   candidate="$(jq -r .candidateUrl release.json)"
-   npm --prefix e2e exec -- playwright codegen --save-storage "$state_dir/owner.json" \
-     "$candidate/.auth/login/aad?post_login_redirect_uri=%2F"
-   # Sign in as the owner, verify the dashboard loads, then close the codegen browser.
-   EVAL_BROWSER_MODE=pilot EVAL_BROWSER_PROVIDER=decision \
-     EVAL_BROWSER_URL="$candidate" EVAL_BROWSER_STORAGE_STATE="$state_dir/owner.json" \
-     EVAL_PILOT_STAGE_RUN_ID="$(jq -r .runId release.json)" \
-     EVAL_PILOT_REVISION="$(jq -r .revision release.json)" \
-     EVAL_BROWSER_NETWORK='Describe the owner test network' \
-     EVAL_BROWSER_REPORT="$PWD/owner-timing.json" \
-     npm --prefix e2e exec -- playwright test --config e2e/model-eval.config.ts
-   rm -f "$state_dir/owner.json"
-   rmdir "$state_dir"
-   ```
-
-4. Verify the report and dispatch `promote` from `main` with the stage run ID
-   and timing JSON. The workflow validates the committed samples and recalculates
-   warm Send-to-commit p95. Promotion requires at most 4 seconds plus a matching
-   candidate revision, image digest and previous traffic state. The smoke
-   identity repeats the HTTP/2 check against that same candidate before routing
-   changes.
-
-   ```bash
-   python3 infra/verify-owner-timing.py release.json owner-timing.json
    gh workflow run deploy-pilot.yml --ref main \
-     -f operation=promote -f preflight=true \
-     -f "stage_run_id=$(jq -r .runId release.json)" \
-     -f "owner_timing=$(jq -c . owner-timing.json)"
+     -f operation=promote -f preflight=true -f "stage_run_id=$STAGE_RUN_ID"
    ```
+
+For a separate owner sign-in check after authentication changes, add the
+candidate hostname's `/.auth/login/aad/callback` URI to the Entra app's Web
+redirect list and preserve the default hostname callback. CI uses bearer
+authentication and requires no candidate callback or owner browser state.
 
 The post-promotion smoke check repeats the authenticated probes at the default
 URL. On failure the deploy identity restores the previous recorded revision.
@@ -191,7 +185,7 @@ Cosmos data in place. Record the live promotion and rollback evidence in T054.
 With `PILOT_STAGE_ON_MERGE=true`, a merge to protected `main` stages a new
 immutable revision and runs the same HTTP/2 and route-limit checks. The last
 promoted revision still serves the default hostname. Use the resulting stage
-artifact, owner browser timing, and manual promotion when ready to change
+manifest and hosted timing artifacts, and manual promotion when ready to change
 traffic.
 
 ## Adoption report
