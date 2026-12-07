@@ -17,11 +17,7 @@ internal sealed class DashboardView(BikeShareFixture fixture)
     internal object? Read(DashboardQuery query, bool tableOnly)
     {
         var filters = query.Filters;
-        var search = filters.Text?.Trim() ?? "";
-        if (search.StartsWith('#') && search.Length > 1 && search[1..].All(char.IsAsciiDigit))
-            search = search[1..];
-
-        var matching = fixture.Trips.Where(trip => Matches(trip, filters, search)).ToArray();
+        var matching = filters.MatchingTrips(fixture).ToArray();
         var pageCount = Math.Max(1, (matching.Length + PageSize - 1) / PageSize);
         if (query.Page > pageCount)
             return null;
@@ -33,13 +29,7 @@ internal sealed class DashboardView(BikeShareFixture fixture)
             _ => matching,
         };
         var rows = ordered.Skip(((int)query.Page - 1) * PageSize).Take(PageSize)
-            .Select(trip => new
-            {
-                trip.Id, trip.ServiceDate,
-                originStation = fixture.StationsById[trip.OriginStationId].Name,
-                destinationStation = fixture.StationsById[trip.DestinationStationId].Name,
-                trip.BikeType, trip.DurationMinutes,
-            }).ToArray();
+            .Select(fixture.ToRow).ToArray();
 
         if (tableOnly)
             return rows;
@@ -53,15 +43,15 @@ internal sealed class DashboardView(BikeShareFixture fixture)
                 matchingTrips = count,
                 averageDurationMinutes = count == 0 ? (double?)null : matching.Average(trip => (double)trip.DurationMinutes),
                 activeStations = byStation.Count,
-                weekendShare = count == 0 ? (double?)null : (double)matching.Count(trip => IsWeekend(trip.ServiceDate.DayOfWeek)) / count,
+                weekendShare = count == 0 ? (double?)null : (double)matching.Count(trip => DashboardFilters.IsWeekend(trip.ServiceDate.DayOfWeek)) / count,
             },
             charts = new
             {
                 weekly = Weekly(filters, matching),
-                station = fixture.Stations.Where(station => MatchesDeparture(station, filters.Station))
+                station = fixture.Stations.Where(station => filters.MatchesDeparture(station))
                     .Select(station => new Bucket(station.Id, station.Name, byStation[station.Id].Count()))
                     .OrderByDescending(bucket => bucket.Count).ToArray(),
-                dayOfWeek = Days.Where(day => MatchesDay(day, filters)).Select(day =>
+                dayOfWeek = Days.Where(day => filters.MatchesDay(day)).Select(day =>
                 {
                     var label = day.ToString()[..3];
                     return new Bucket(label.ToLowerInvariant(), label, matching.Count(trip => trip.ServiceDate.DayOfWeek == day));
@@ -94,30 +84,6 @@ internal sealed class DashboardView(BikeShareFixture fixture)
     }
 
     private int Week(DateOnly date) => (date.DayNumber - fixture.Start.DayNumber) / 7;
-
-    private bool Matches(Trip trip, DashboardFilters filters, string text)
-    {
-        var origin = fixture.StationsById[trip.OriginStationId];
-        return (filters.DateFrom is null || trip.ServiceDate >= filters.DateFrom) &&
-            (filters.DateTo is null || trip.ServiceDate <= filters.DateTo) &&
-            MatchesDeparture(origin, filters.Station) &&
-            (filters.DestinationStation is null || filters.DestinationStation == trip.DestinationStationId) &&
-            MatchesDay(trip.ServiceDate.DayOfWeek, filters) &&
-            (filters.BikeType is null || filters.BikeType == trip.BikeType) &&
-            (filters.MinDurationMinutes is null || trip.DurationMinutes >= filters.MinDurationMinutes) &&
-            (text.Length == 0 || origin.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                BikeLabel(trip.BikeType).Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                trip.Id.ToString(CultureInfo.InvariantCulture).Contains(text, StringComparison.Ordinal));
-    }
-
-    private static bool MatchesDeparture(Station station, string? filter) =>
-        filter == "downtown" ? station.Downtown : filter is null || filter == station.Id;
-
-    private static bool MatchesDay(DayOfWeek day, DashboardFilters filters) =>
-        (filters.DayType is null || filters.DayType == (IsWeekend(day) ? "weekend" : "weekday")) &&
-        (filters.DayOfWeek is null || day.ToString().Equals(filters.DayOfWeek, StringComparison.OrdinalIgnoreCase));
-
-    private static bool IsWeekend(DayOfWeek day) => day is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
     private static string BikeLabel(string bike) => bike == "classic" ? "Classic" : "E-bike";
 

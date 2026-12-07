@@ -43,3 +43,49 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(matching).toHaveText('24');
 });
+
+test('opens a row and a chat lookup, preserving the filtered page and reopening the last valid trip', async ({ page }) => {
+  await attach(page);
+  await openDashboard(page);
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByLabel('Text match').fill('#984');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const opener = page.getByRole('button', { name: 'Open details for trip #984', exact: true });
+  await opener.click();
+  const first = page.getByRole('complementary', { name: 'Trip #984', exact: true });
+  await expect(first.getByRole('heading')).toBeFocused();
+  const rowDetails = await first.innerText();
+  await first.getByRole('button', { name: 'Close trip details' }).click();
+  await expect(opener).toBeFocused();
+
+  await send(page, 'Open trip #984');
+  await expect(first.getByRole('heading')).toBeFocused();
+  expect(await first.innerText()).toBe(rowDetails);
+  await first.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await page.getByRole('button', { name: 'Clear all filters', exact: true }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+
+  await send(page, 'Show June trips from Union');
+  await openDashboard(page);
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('60');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Page 2 of 8')).toBeVisible();
+
+  await send(page, 'Open the trip from Market to Union that took 19 minutes.');
+  const route = page.getByRole('complementary', { name: 'Trip #729', exact: true });
+  await expect(route.getByRole('heading')).toBeFocused();
+  await expect(route).toContainText('19 min');
+  await route.getByRole('button', { name: 'Close trip details' }).click();
+
+  await send(page, 'Open trip #99999');
+  await expect(page.getByRole('alert')).toContainText('That trip could not be found');
+  await send(page, 'Reopen that trip.');
+  await expect(route).toBeVisible();
+  await route.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await expect(page.getByRole('button', { name: 'Remove From Union filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove June filter' })).toBeVisible();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('60');
+  await expect(page.getByText('Page 2 of 8')).toBeVisible();
+});

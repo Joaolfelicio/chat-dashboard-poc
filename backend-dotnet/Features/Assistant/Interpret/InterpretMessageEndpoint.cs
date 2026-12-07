@@ -32,7 +32,7 @@ internal static class InterpretMessageEndpoint
             }
 
             var started = Stopwatch.GetTimestamp();
-            var outcome = FilterInterpreter.Interpret(input, fixture);
+            var outcome = TripInterpreter.TryInterpret(input, fixture) ?? FilterInterpreter.Interpret(input, fixture);
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             context.Response.Headers["Server-Timing"] =
                 $"model;dur={elapsed.ToString("F3", CultureInfo.InvariantCulture)}";
