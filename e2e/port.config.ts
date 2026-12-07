@@ -5,14 +5,14 @@ const dotnetURL = 'http://127.0.0.1:18102';
 const referenceOnly = process.env.PORT_REFERENCE_ONLY === '1';
 
 export default defineConfig({
-  testDir: './port',
+  testDir: './',
   workers: 1,
   projects: [
     { name: 'rust-contract', testMatch: 'api.spec.ts', use: { baseURL: rustURL } },
     ...(referenceOnly ? [] : [
       { name: 'dotnet-contract', testMatch: 'api.spec.ts', use: { baseURL: dotnetURL } },
-      { name: 'dotnet-chromium', testMatch: 'dashboard.spec.ts', use: { ...devices['Desktop Chrome'], baseURL: dotnetURL } },
-      { name: 'dotnet-webkit', testMatch: 'dashboard.spec.ts', use: { ...devices['iPhone 15'], baseURL: dotnetURL } },
+      { name: 'dotnet-chromium', testMatch: ['**/port/dashboard.spec.ts', '**/adoption.spec.ts'], use: { ...devices['Desktop Chrome'], baseURL: dotnetURL } },
+      { name: 'dotnet-webkit', testMatch: ['**/port/dashboard.spec.ts', '**/adoption.spec.ts'], use: { ...devices['iPhone 15'], baseURL: dotnetURL } },
     ]),
   ],
   webServer: [
