@@ -25,6 +25,13 @@ internal static partial class TripInterpreter
         + @"|open\s+(?:(?:that\s+one|that\s+trip|it)\s+again|(?:the\s+)?last\s+trip))" + Ending, Options)]
     private static partial Regex Reopen();
 
+    private const string Ordinals = "first|second|third|fourth|fifth|sixth|seventh|eighth";
+    private static readonly string[] OrdinalNames = Ordinals.Split('|');
+
+    [GeneratedRegex("^" + PolitePrefix + @"open\s+(?:that\s+trip|the\s+(?<ordinal>" + Ordinals
+        + @")(?:\s+(?:one|trip|ride))?)" + Ending, Options)]
+    private static partial Regex RankedReference();
+
     [GeneratedRegex("^" + OpenPrefix + @"(?:longest\s+" + Ride
         + "|" + Ride + @"\s+(?:with\s+(?:the\s+)?longest\s+duration|that\s+took\s+(?:the\s+)?most\s+time))"
         + @"(?:\s+" + Route + @")?" + Ending, Options)]
@@ -41,6 +48,18 @@ internal static partial class TripInterpreter
             return null;
 
         var message = input.Message.Trim();
+        var ranked = RankedReference().Match(message);
+        if (ranked.Success)
+        {
+            var place = ranked.Groups["ordinal"];
+            var index = place.Success
+                ? Array.FindIndex(OrdinalNames, name => name.Equals(place.Value, StringComparison.OrdinalIgnoreCase))
+                : dashboard.RankedTripIds.Length == 1 ? 0 : -1;
+            return index >= 0 && index < dashboard.RankedTripIds.Length
+                ? Open(dashboard.RankedTripIds[index])
+                : Clarify("Which trip should I open? Give its position in the last ranking or enter a trip number.");
+        }
+
         var number = ByNumber().Match(message);
         if (number.Success)
             return TryNumber(number.Groups["id"].Value, out var id) && id > 0
