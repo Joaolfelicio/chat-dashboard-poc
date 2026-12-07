@@ -1,0 +1,439 @@
+{
+  "version": "filter-wording-v1",
+  "cases": [
+    {
+      "id": "date-month",
+      "prompt": "Show me rides in May.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": "2026-05-01", "dateTo": "2026-05-31"}}]},
+      "critical": false
+    },
+    {
+      "id": "date-iso-single",
+      "prompt": "Show rides on 2026-06-07.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": "2026-06-07", "dateTo": "2026-06-07"}}]},
+      "critical": false
+    },
+    {
+      "id": "date-named-range",
+      "prompt": "Only rides June 3 through 7, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": "2026-06-03", "dateTo": "2026-06-07"}}]},
+      "critical": false
+    },
+    {
+      "id": "date-iso-since",
+      "prompt": "Show trips since 2026-06-13.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": "2026-06-13"}}]},
+      "critical": false
+    },
+    {
+      "id": "date-iso-until",
+      "prompt": "Show trips through 2026-06-23.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateTo": "2026-06-23"}}]},
+      "critical": false
+    },
+    {
+      "id": "date-remove",
+      "prompt": "Clear the date filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "dateFrom": "2026-05-01", "dateTo": "2026-05-31"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dateFrom": null, "dateTo": null}}]},
+      "critical": true
+    },
+    {
+      "id": "text-phrase",
+      "prompt": "Show trips containing north park.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "north park"}}]},
+      "critical": false
+    },
+    {
+      "id": "text-named-day-literal",
+      "prompt": "Search for “Monday”.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Monday"}}]},
+      "critical": true
+    },
+    {
+      "id": "text-station-literal",
+      "prompt": "Text match Market.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Market"}}]},
+      "critical": true
+    },
+    {
+      "id": "text-identifier",
+      "prompt": "Search for #715.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "#715"}}]},
+      "critical": false
+    },
+    {
+      "id": "text-punctuation",
+      "prompt": "Search for “Union and Market”.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Union and Market"}}]},
+      "critical": true
+    },
+    {
+      "id": "text-remove",
+      "prompt": "Clear the text filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"text": "Market", "dayOfWeek": "monday"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": null}}]},
+      "critical": true
+    },
+    {
+      "id": "departure-starts-at",
+      "prompt": "Only show trips that started at Market.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"destinationStation": "union", "dayOfWeek": "monday"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "market"}}]},
+      "critical": true
+    },
+    {
+      "id": "departure-left",
+      "prompt": "Show rides that left Union.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "union"}}]},
+      "critical": false
+    },
+    {
+      "id": "departure-departed",
+      "prompt": "Show trips departing from Central.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "central"}}]},
+      "critical": false
+    },
+    {
+      "id": "departure-multiword",
+      "prompt": "Actually, West Park.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "west-park"}}]},
+      "critical": false
+    },
+    {
+      "id": "departure-downtown",
+      "prompt": "Show me trips from downtown stations.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "downtown"}}]},
+      "critical": false
+    },
+    {
+      "id": "departure-remove",
+      "prompt": "Clear the departure station filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market", "destinationStation": "union"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": null}}]},
+      "critical": true
+    },
+    {
+      "id": "arrival-ended",
+      "prompt": "Show me rides that ended at Central.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"destinationStation": "central"}}]},
+      "critical": true
+    },
+    {
+      "id": "arrival-arrived",
+      "prompt": "Show trips arriving at Lakeside.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"destinationStation": "lakeside"}}]},
+      "critical": false
+    },
+    {
+      "id": "arrival-finished",
+      "prompt": "Show the trips that finished at West Park.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"destinationStation": "west-park"}}]},
+      "critical": false
+    },
+    {
+      "id": "arrival-drop-off",
+      "prompt": "Show trips that dropped off at Union.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"destinationStation": "union"}}]},
+      "critical": false
+    },
+    {
+      "id": "arrival-direct-route",
+      "prompt": "Show trips from Union to Market.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"station": "union", "destinationStation": "market"}}]},
+      "critical": true
+    },
+    {
+      "id": "arrival-remove",
+      "prompt": "Clear the arrival station filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "market", "destinationStation": "union"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"destinationStation": null}}]},
+      "critical": true
+    },
+    {
+      "id": "day-follow-up",
+      "prompt": "And that were on Monday.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayOfWeek": "monday"}}]},
+      "critical": true
+    },
+    {
+      "id": "day-fridays",
+      "prompt": "Only rides on Fridays.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayOfWeek": "friday"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-wednesdays",
+      "prompt": "Show Wednesday trips.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayOfWeek": "wednesday"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-narrow",
+      "prompt": "Now only on Tuesdays, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"dayOfWeek": "monday", "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayOfWeek": "tuesday"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-clear",
+      "prompt": "Remove the day of week filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"dayOfWeek": "monday", "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayOfWeek": null}}]},
+      "critical": true
+    },
+    {
+      "id": "day-ambiguous",
+      "prompt": "Only Monday or Friday.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "day-type-weekend",
+      "prompt": "Just show me weekend rides.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": "weekend"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-type-weekday",
+      "prompt": "Only weekday trips, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": "weekday"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-type-date-and-day",
+      "prompt": "Show weekend trips in June.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": "weekend", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}}]},
+      "critical": false
+    },
+    {
+      "id": "day-type-remove",
+      "prompt": "Keep everything else except weekends.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"dayType": "weekend", "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"dayType": null}}]},
+      "critical": true
+    },
+    {
+      "id": "day-type-negation",
+      "prompt": "Show trips without weekends.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "day-type-unsafe-add",
+      "prompt": "And Fridays too.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"dayType": "weekend", "station": "union"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "bike-ebike",
+      "prompt": "Show just the e-bike trips.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": false
+    },
+    {
+      "id": "bike-electric",
+      "prompt": "Only electric bikes from now on.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": false
+    },
+    {
+      "id": "bike-classic",
+      "prompt": "Show only classic bike trips.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"bikeType": "e-bike", "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "classic"}}]},
+      "critical": false
+    },
+    {
+      "id": "bike-combo",
+      "prompt": "Show e-bike trips from West Park.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike", "station": "west-park"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-clear",
+      "prompt": "Remove the bike type filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"bikeType": "classic", "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": null}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-negation",
+      "prompt": "Please don’t change the bike filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "unsupported"},
+      "critical": true
+    },
+    {
+      "id": "duration-at-least",
+      "prompt": "Only rides that lasted at least 20 minutes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": 20}}]},
+      "critical": false
+    },
+    {
+      "id": "duration-minimum-of",
+      "prompt": "Use a minimum duration of 12 minutes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": 12}}]},
+      "critical": false
+    },
+    {
+      "id": "duration-duration-of",
+      "prompt": "Show rides with a duration of at least 35 minutes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": 35}}]},
+      "critical": false
+    },
+    {
+      "id": "duration-inline-minutes",
+      "prompt": "Minimum 40mins, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": 40}}]},
+      "critical": false
+    },
+    {
+      "id": "duration-clear",
+      "prompt": "Clear the minimum duration filter.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"minDurationMinutes": 25, "station": "market"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"minDurationMinutes": null}}]},
+      "critical": true
+    },
+    {
+      "id": "duration-greater-vs-smaller",
+      "prompt": "Show trips under 20 minutes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-departure-transposition",
+      "prompt": "Show rides from Makret on Monday.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-arrival-transposition",
+      "prompt": "Show rides that ended at Unoin on Fridays.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-named-day-transposition",
+      "prompt": "Show Market trips on Modnay.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-weekend-deletion",
+      "prompt": "Show weeknd trips from Central.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-month-transposition",
+      "prompt": "Show Market rides in Juen.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-bike-transposition",
+      "prompt": "Show e-biek bikes from Market.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-duration-letter",
+      "prompt": "Show Union trips that lasted at least 2O minutes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "typo-literal",
+      "prompt": "Search for “Unoin”.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "riverside", "bikeType": "classic"}, "sort": "duration_asc", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"text": "Unoin"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-standalone-electric",
+      "prompt": "electric bike",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-space-alias",
+      "prompt": "e bike",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-unhyphenated",
+      "prompt": "ebikes only",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-bicycle",
+      "prompt": "Only electric bicycles, please.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "actions", "actions": [{"kind": "set_filters", "patch": {"bikeType": "e-bike"}}]},
+      "critical": true
+    },
+    {
+      "id": "bike-mixed-types",
+      "prompt": "Show me classic or electric bikes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    },
+    {
+      "id": "bike-negative-electric",
+      "prompt": "Show me trips without electric bikes.",
+      "dashboard": {"query": {"templateId": "bike-share", "filters": {"station": "union", "dateFrom": "2026-06-01", "dateTo": "2026-06-30"}, "sort": "fixture", "page": 3}, "trendMode": "line", "selectedTripId": null},
+      "expected": {"outcome": "clarify"},
+      "critical": true
+    }
+  ]
+}

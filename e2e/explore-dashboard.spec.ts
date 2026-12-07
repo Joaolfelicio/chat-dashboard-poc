@@ -236,6 +236,37 @@ test('a named-day follow-up narrows the current station and can be edited direct
   await expect(matching).toHaveText('177');
 });
 
+test('electric bike narrows the current filters and a station typo preserves the results', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show June trips from Union.');
+  await expect(page.getByText(/Updated filters/)).toBeVisible();
+  await openDashboard(page);
+  const nextQuery = page.waitForRequest(request =>
+    request.method() === 'QUERY' && request.url().endsWith('/api/dashboard'));
+  await send(page, 'electric bike');
+  expect((await nextQuery).postDataJSON().filters).toEqual({
+    station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike',
+  });
+  await openDashboard(page);
+  for (const filter of ['From Union', 'June', 'E-bike']) {
+    await expect(page.getByRole('button', { name: `Remove ${filter} filter` })).toBeVisible();
+  }
+  const matching = page.getByTestId('metric-matching-trips');
+  const before = await matching.innerText();
+  let dashboardQueries = 0;
+  page.on('request', request => {
+    if (request.method() === 'QUERY' && request.url().endsWith('/api/dashboard')) {
+      dashboardQueries++;
+    }
+  });
+  await send(page, 'Show rides from Makret on Monday.');
+  await expect(page.getByText(/Which departure station/)).toBeVisible();
+  await openDashboard(page);
+  await expect(matching).toHaveText(before);
+  await expect(page.getByRole('button', { name: 'Remove From Union filter' })).toBeVisible();
+  expect(dashboardQueries).toBe(0);
+});
+
 test('response details show the actual classification path and survive reload', async ({ page }) => {
   await attach(page);
   await send(page, 'Show trips from Market');

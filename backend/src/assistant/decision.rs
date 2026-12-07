@@ -124,6 +124,14 @@ fn plan(input: &InterpretRequest) -> Vec<Question<'_>> {
                             };
                             options.insert(choice, Selection::Action(action));
                         }
+                        Action::SetFilters { ref patch } if patch.bike_type.is_some() => {
+                            let choice = if patch.bike_type == Some(None) {
+                                "clear_bike_type"
+                            } else {
+                                "filter_bike_type"
+                            };
+                            options.insert(choice, Selection::Action(action));
+                        }
                         _ => {
                             options.insert("apply", Selection::Action(action));
                         }
@@ -190,6 +198,14 @@ impl Selection {
             }
             Self::Action(action @ Action::LookupTrip { .. }) => {
                 format!("Use only when the user wants to inspect a single trip with the specified criteria or the longest duration. Use the exact lookup: {}", serde_json::to_string(action).expect("serialize operation"))
+            }
+            Self::Action(action @ Action::SetFilters { patch }) if patch.bike_type.is_some() => {
+                let intent = match patch.bike_type {
+                    Some(Some(crate::domain::BikeType::EBike)) => "The user asks for electric bikes. Electric bike, electric bicycle, ebike, and e-bike all mean the same bike type. A short bike-type phrase is a filter request when it specifies just that bike type.",
+                    Some(Some(crate::domain::BikeType::Classic)) => "The user asks to filter to classic bikes.",
+                    _ => "The user asks to clear the bike type filter.",
+                };
+                format!("{intent} Preserve filters omitted from this operation. Select only when the requested criteria match: {}", serde_json::to_string(action).expect("serialize operation"))
             }
             Self::Action(action) => format!("Apply this exact supported operation if expressly requested: {}", serde_json::to_string(action).expect("serialize operation")),
             Self::Relative(1) => "Open the next page relative to the view after earlier requested changes.".into(),

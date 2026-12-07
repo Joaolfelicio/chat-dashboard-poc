@@ -106,10 +106,23 @@ static MONTH: LazyLock<Regex> = LazyLock::new(|| {
 });
 static MIN_DURATION: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"\b(?:at least|minimum(?: duration)?(?: of)?|duration of at least)\s+(\d+)\s*(?:min(?:ute)?s?)?\b",
+        r"\b(?:at least|minimum(?: duration)?(?: of)?|duration of at least)\s+(\d+)(?:\s*min(?:ute)?s?\b|\b)",
     )
 });
 const TEXT_COMMAND: &str = r"\b(?:text(?: match)?|search(?: for)?|containing|match(?:ing)?)";
+static DEPARTURE_FROM: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:trips?|rides?)\s+from\s+(?:the\s+)?(?P<term>[a-z]+)\b"));
+static INVALID_DURATION_VALUE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?i)\b(?:minimum(?: duration)?(?: of)?|at least)\s+\d+[a-z]+\s+minutes?\b")
+});
+static DAY_VALUE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:on|only)\s+(?P<term>[a-z]{4,})\b"));
+static MONTH_VALUE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:in|during)\s+(?P<term>[a-z]{4,})\b"));
+static BIKE_VALUE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?P<term>[a-z-]{5,})\s+bikes?\b"));
+static ELECTRIC_BIKE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\b(?:e[-\s]?bikes?|electric\s+(?:bikes?|bicycles?))\b"));
 static TEXT: LazyLock<Regex> = LazyLock::new(|| {
     pattern(&format!(
         r#"(?i){TEXT_COMMAND}\s+["“]?(.+?)["”]?(?:\s*,?\s+please)?$"#
@@ -177,8 +190,9 @@ static CLEAR_ARRIVAL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static READ_ONLY_COUNT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)^\s*(?:and\s+)?(?:how many|count|what(?:'s| is) the count)\b"));
-static DIRECTION_EXCLUSION: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?i)\b(?:don['’]t|not|never|except|excluding|without)\b"));
+static DIRECTION_EXCLUSION: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?i)\b(?:(?:don|didn|doesn|wasn|weren)['’]t|not|never|except|excluding|without)\b")
+});
 static PRESERVE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
         r"(?ix)\b(?:do\s+not|don['’]t|never)\s+(?:clear|reset|sort|order|rank|filter|change|update|switch|apply|remove|drop|open)\b
@@ -307,6 +321,110 @@ fn any_filter_criterion(message: &str, matches: impl Fn(&str) -> bool) -> bool {
     })
 }
 
+fn near_filter_value(value: &str, candidates: &[&str]) -> bool {
+    let value = value.as_bytes();
+    if candidates
+        .iter()
+        .any(|candidate| candidate.as_bytes() == value)
+    {
+        return false;
+    }
+
+    candidates.iter().any(|candidate| {
+        let candidate = candidate.as_bytes();
+        let unchanged = value
+            .iter()
+            .zip(candidate)
+            .take_while(|(left, right)| left == right)
+            .count();
+        let (left, right) = (&value[unchanged..], &candidate[unchanged..]);
+        match left.len().cmp(&right.len()) {
+            std::cmp::Ordering::Equal => {
+                left.get(1..) == right.get(1..)
+                    || left.len() >= 2
+                        && left[0] == right[1]
+                        && left[1] == right[0]
+                        && left[2..] == right[2..]
+            }
+            std::cmp::Ordering::Less => Some(left) == right.get(1..),
+            std::cmp::Ordering::Greater => left.get(1..) == Some(right),
+        }
+    })
+}
+
+fn unclear_filter_value(criteria: &str) -> Option<Interpretation> {
+    let lower = criteria.to_ascii_lowercase();
+    let unknown_departure = any_filter_criterion(&lower, |text| {
+        if DEPARTURE_STATION.is_match(text) {
+            return false;
+        }
+        let station_names = STATION_FILTERS.map(|(name, _)| name);
+        DEPARTURE_INTENT.is_match(text)
+            || DEPARTURE_FROM
+                .captures(text)
+                .is_some_and(|found| near_filter_value(&found["term"], &station_names))
+    });
+    if unknown_departure {
+        return Some(clarify(
+            "Which departure station should I use? Check the station name.",
+        ));
+    }
+    let days = DayOfWeek::ALL.map(DayOfWeek::name);
+    let months = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    for (context, values, accepts_plural, feedback) in [
+        (
+            &*DAY_VALUE,
+            days.as_slice(),
+            true,
+            "Which day of the week should I use? Check the day name.",
+        ),
+        (
+            &*MONTH_VALUE,
+            months.as_slice(),
+            false,
+            "Which month should I use? Check the month name.",
+        ),
+        (
+            &*BIKE_VALUE,
+            ["classic", "electric", "e-bike"].as_slice(),
+            false,
+            "Which bike type should I use? Choose classic or e-bike.",
+        ),
+    ] {
+        if any_filter_criterion(&lower, |text| {
+            context.captures_iter(text).any(|hit| {
+                let value = &hit["term"];
+                let value = if accepts_plural {
+                    value.trim_end_matches('s')
+                } else {
+                    value
+                };
+                near_filter_value(value, values)
+            })
+        }) {
+            return Some(clarify(feedback));
+        }
+    }
+    if any_filter_criterion(&lower, |text| INVALID_DURATION_VALUE.is_match(text)) {
+        return Some(clarify(
+            "Enter the minimum duration as a number of minutes.",
+        ));
+    }
+    None
+}
+
 pub(super) fn resolve_locally(
     message: &str,
     dashboard: &DashboardContext,
@@ -340,6 +458,9 @@ pub(super) fn resolve_locally(
     let criteria = QUOTED_SEARCH.replace_all(message, " ");
     if any_filter_criterion(&criteria, |text| PRESERVE_VIEW.is_match(text)) {
         return Some(unsupported("I’ll leave the dashboard as it is."));
+    }
+    if let Some(feedback) = unclear_filter_value(&criteria) {
+        return Some(feedback);
     }
     if let Some(removal) = REMOVE_DAY_FILTER.captures(message.trim()) {
         let day_type = if removal[1].eq_ignore_ascii_case("weekend") {
@@ -780,9 +901,16 @@ pub(super) fn filter_patch(original: &str) -> Result<FilterPatch, Interpretation
             patch.station = Some(None);
         }
     }
-    if criteria.contains("e-bike") || criteria.contains("electric bike") {
+    let electric = ELECTRIC_BIKE.is_match(criteria);
+    let classic = criteria.contains("classic");
+    if (electric && classic) || ((electric || classic) && DIRECTION_EXCLUSION.is_match(criteria)) {
+        return Err(clarify(
+            "Which bike type should I show? Choose classic or e-bike.",
+        ));
+    }
+    if electric {
         patch.bike_type = Some((!clear).then_some(BikeType::EBike));
-    } else if criteria.contains("classic") {
+    } else if classic {
         patch.bike_type = Some((!clear).then_some(BikeType::Classic));
     } else if clear && criteria.contains("bike") {
         patch.bike_type = Some(None);
