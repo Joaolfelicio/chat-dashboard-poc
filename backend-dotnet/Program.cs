@@ -1,6 +1,7 @@
 using DashboardPort.Data;
 using DashboardPort.Features.Assistant.Interpret;
 using DashboardPort.Features.Dashboard.Query;
+using DashboardPort.Features.Trips.GetDetails;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,5 +23,6 @@ if (Directory.Exists(assets))
 app.MapGet("/healthz", () => Results.Ok(new { status = "ready" }));
 QueryDashboardEndpoint.Map(app);
 InterpretMessageEndpoint.Map(app);
+GetTripDetailsEndpoint.Map(app);
 
 app.Run();

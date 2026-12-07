@@ -6,7 +6,10 @@ internal sealed record Station(string Id, string Name, bool Downtown);
 
 internal sealed record Trip(
     uint Id, DateOnly ServiceDate, string OriginStationId, string DestinationStationId,
-    string BikeType, uint DurationMinutes);
+    string BikeType, uint DurationMinutes, DateTimeOffset DepartureTime, DateTimeOffset ArrivalTime, double DistanceKm);
+
+internal sealed record TripRow(
+    uint Id, DateOnly ServiceDate, string OriginStation, string DestinationStation, string BikeType, uint DurationMinutes);
 
 internal sealed class BikeShareFixture
 {
@@ -37,6 +40,12 @@ internal sealed class BikeShareFixture
     internal string? FindStation(string name) => Stations
         .FirstOrDefault(station => station.Name.Equals(name, StringComparison.OrdinalIgnoreCase) ||
             station.Id.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
+
+    internal Trip? FindTrip(uint tripId) => Trips.FirstOrDefault(trip => trip.Id == tripId);
+
+    internal TripRow ToRow(Trip trip) => new(trip.Id, trip.ServiceDate,
+        StationsById[trip.OriginStationId].Name, StationsById[trip.DestinationStationId].Name,
+        trip.BikeType, trip.DurationMinutes);
 
     private sealed record FixtureData(string DatasetId, Station[] Stations, Trip[] Trips);
 }

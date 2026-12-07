@@ -30,16 +30,3 @@ internal sealed record DashboardQuery
         return filters.DateFrom > filters.DateTo ? "Start date must be on or before end date." : null;
     }
 }
-
-internal sealed record DashboardFilters
-{
-    public DateOnly? DateFrom { get; init; }
-    public DateOnly? DateTo { get; init; }
-    public string? Text { get; init; }
-    public string? Station { get; init; }
-    public string? DestinationStation { get; init; }
-    public string? DayType { get; init; }
-    public string? DayOfWeek { get; init; }
-    public string? BikeType { get; init; }
-    public uint? MinDurationMinutes { get; init; }
-}

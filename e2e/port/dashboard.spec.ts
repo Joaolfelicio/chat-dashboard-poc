@@ -47,18 +47,24 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
 test('opens a row and a chat lookup, preserving the filtered page and reopening the last valid trip', async ({ page }) => {
   await attach(page);
   await openDashboard(page);
-  const opener = page.getByRole('button', { name: 'Open details for trip #1', exact: true });
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByLabel('Text match').fill('#984');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  const opener = page.getByRole('button', { name: 'Open details for trip #984', exact: true });
   await opener.click();
-  const first = page.getByRole('complementary', { name: 'Trip #1', exact: true });
+  const first = page.getByRole('complementary', { name: 'Trip #984', exact: true });
   await expect(first.getByRole('heading')).toBeFocused();
   const rowDetails = await first.innerText();
   await first.getByRole('button', { name: 'Close trip details' }).click();
   await expect(opener).toBeFocused();
 
-  await send(page, 'Open trip #1');
+  await send(page, 'Open trip #984');
   await expect(first.getByRole('heading')).toBeFocused();
   expect(await first.innerText()).toBe(rowDetails);
   await first.getByRole('button', { name: 'Close trip details' }).click();
+  await openDashboard(page);
+  await page.getByRole('button', { name: 'Clear all filters', exact: true }).click();
+  await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
 
   await send(page, 'Show June trips from Union');
   await openDashboard(page);
