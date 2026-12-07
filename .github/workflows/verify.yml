@@ -97,7 +97,7 @@ jobs:
           container="$(docker run --detach --publish 127.0.0.1:18084:8080 "$image")"
           trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
           base=http://127.0.0.1:18084
-          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          curl --fail --silent --show-error --retry 12 --retry-delay 1 --retry-all-errors --max-time 2 "$base/healthz" | jq -e '. == {"status":"ready"}'
           asset="$(curl --fail --silent --show-error "$base/" | sed -n 's/.*src="\(\/assets\/[^"]*\)".*/\1/p')"
           test -n "$asset"
           curl --fail --silent --show-error "$base$asset" >/dev/null
@@ -107,7 +107,7 @@ jobs:
             jq -e '.metrics.matchingTrips == 161'
           docker rm -f "$container" >/dev/null
           container="$(docker run --detach --env APP_MODE=hold --publish 127.0.0.1:18084:8080 "$image")"
-          curl --fail --silent --show-error --retry 12 --retry-connrefused "$base/healthz" | jq -e '. == {"status":"ready"}'
+          curl --fail --silent --show-error --retry 12 --retry-delay 1 --retry-all-errors --max-time 2 "$base/healthz" | jq -e '. == {"status":"ready"}'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' --request QUERY "$base/api/dashboard")" = 404
       - name: Upload browser test traces and screenshots
