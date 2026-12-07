@@ -254,3 +254,56 @@ test('dashboard edits return exact ordered actions against the tentative query',
   expect(await interpret(request, 'Please don’t clear any filters yet.', context))
     .toEqual({ outcome: 'unsupported', message: expect.any(String) });
 });
+
+test('adoption records UI and chat, deduplicates replay, and rejects conflicting or private data', async ({ request }) => {
+  const path = '/api/analytics/interactions';
+  const sessionId = crypto.randomUUID();
+  const ui = {
+    interactionId: crypto.randomUUID(),
+    sessionId,
+    occurredAt: '2026-06-08T12:00:00.123Z',
+    templateId: 'bike-share',
+    source: 'ui',
+    actionKinds: ['set_filters'],
+  };
+  const chat = {
+    ...ui,
+    interactionId: crypto.randomUUID(),
+    occurredAt: '2026-06-08T13:00:00Z',
+    source: 'chat',
+    actionKinds: ['set_filters', 'set_page'],
+    fromSuggestion: true,
+  };
+
+  for (const event of [ui, chat, { ...ui, occurredAt: '2026-06-08T12:00:00.123000000+00:00' }])
+    expect((await request.post(path, { data: event })).status()).toBe(204);
+
+  const conflict = await request.post(path, { data: { ...ui, actionKinds: ['clear_filters'] } });
+  expect(conflict.status()).toBe(409);
+  expect((await conflict.json()).code).toBe('event_conflict');
+
+  for (const invalid of [
+    { ...ui, prompt: 'This must never be saved' },
+    { ...ui, fromSuggestion: false },
+    { ...chat, fromSuggestion: null },
+    { ...ui, actionKinds: ['set_filters', 'set_filters'] },
+    { ...ui, actionKinds: ['unknown_action'] },
+    { ...ui, occurredAt: '2026-06-08T08:00:00-04:00' },
+  ]) {
+    expect((await request.post(path, { data: invalid })).status()).toBe(422);
+  }
+
+  const report = await request.get('/api/analytics/report', {
+    params: { sessionId, from: '2026-06-08T12:00:00.123Z', to: '2026-06-08T13:00:00Z' },
+  });
+  expect(report.status()).toBe(200);
+  expect(await report.json()).toEqual({
+    totalInteractions: 1, bySource: { ui: 1, chat: 0 },
+    bySourceAndAction: { ui: { set_filters: 1 }, chat: {} },
+    activeSessions: 1, chatSessions: 0, chatInteractionShare: 0, chatSessionShare: 0, chatFromSuggestion: 0,
+  });
+  const reversed = await request.get('/api/analytics/report', {
+    params: { from: '2026-06-09T00:00:00Z', to: '2026-06-08T00:00:00Z' },
+  });
+  expect(reversed.status()).toBe(422);
+});

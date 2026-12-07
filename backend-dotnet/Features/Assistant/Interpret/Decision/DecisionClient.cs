@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using DashboardPort.Infrastructure;
 
 namespace DashboardPort.Features.Assistant.Interpret.Decision;
 
@@ -24,38 +25,53 @@ internal sealed class DecisionClient : IDisposable
     private readonly HttpClient http;
     private readonly Uri target;
     private readonly string deployment;
-    private readonly string token;
+    private readonly string? token;
+    private readonly ContainerAppIdentity? identity;
     private int remainingRequests;
 
     internal DecisionClient(HttpClient http, Uri endpoint, string deployment, string token, int maxRequests)
+        : this(http, endpoint, deployment, token, maxRequests, null)
+    {
+    }
+
+    internal DecisionClient(HttpClient http, Uri endpoint, string deployment, ContainerAppIdentity identity)
+        : this(http, endpoint, deployment, null, null, identity)
+    {
+    }
+
+    private DecisionClient(HttpClient http, Uri endpoint, string deployment, string? token,
+        int? maxRequests, ContainerAppIdentity? identity)
     {
         if (!endpoint.IsAbsoluteUri || endpoint.Scheme != Uri.UriSchemeHttps || !endpoint.IsDefaultPort ||
             endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
             endpoint.AbsolutePath != "/" ||
             !AllowedHosts.Any(suffix => endpoint.IdnHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Use the HTTPS root URL of an Azure Foundry resource.", nameof(endpoint));
-        if (string.IsNullOrWhiteSpace(deployment) || string.IsNullOrWhiteSpace(token) || maxRequests <= 0)
+        if (string.IsNullOrWhiteSpace(deployment) ||
+            (identity is null && (string.IsNullOrWhiteSpace(token) || maxRequests is not > 0)))
             throw new ArgumentException("Configure a deployment, a scoped token, and a positive request cap.");
 
         this.http = http;
         target = new Uri(endpoint, Path);
         this.deployment = deployment;
         this.token = token;
-        remainingRequests = maxRequests;
+        this.identity = identity;
+        remainingRequests = maxRequests ?? 0;
     }
 
-    internal static DecisionClient? FromConfig(IConfiguration config)
+    internal static DecisionClient? FromConfig(IConfiguration config, IServiceProvider services)
     {
         var provider = config["ASSISTANT_PROVIDER"] ?? "stub";
         if (provider == "stub")
             return null;
-        if (provider != "decision")
-            throw new InvalidOperationException("Use stub or decision for ASSISTANT_PROVIDER.");
-        if (config["FOUNDRY_PREFLIGHT"] != "verified" ||
+        if (provider is not ("decision" or "decision-managed"))
+            throw new InvalidOperationException("Use stub, decision, or decision-managed for ASSISTANT_PROVIDER.");
+        var cap = 0;
+        if (provider == "decision" && (config["FOUNDRY_PREFLIGHT"] != "verified" ||
             !decimal.TryParse(config["FOUNDRY_EVAL_MONTH_USD"], NumberStyles.Number, CultureInfo.InvariantCulture, out var estimate) ||
             estimate is <= 0 or > 10 ||
-            !int.TryParse(config["FOUNDRY_MAX_REQUESTS"], NumberStyles.None, CultureInfo.InvariantCulture, out var cap) ||
-            cap is <= 0 or > 200)
+            !int.TryParse(config["FOUNDRY_MAX_REQUESTS"], NumberStyles.None, CultureInfo.InvariantCulture, out cap) ||
+            cap is <= 0 or > 200))
             throw new InvalidOperationException("Verify the Foundry evaluation budget and configure a request cap.");
         if (!Uri.TryCreate(config["FOUNDRY_ENDPOINT"], UriKind.Absolute, out var endpoint))
             throw new InvalidOperationException("Configure the Azure Foundry resource URL.");
@@ -67,7 +83,10 @@ internal sealed class DecisionClient : IDisposable
         };
         try
         {
-            return new DecisionClient(http, endpoint, config["FOUNDRY_DEPLOYMENT"] ?? "", config["FOUNDRY_ENTRA_TOKEN"] ?? "", cap);
+            var name = config["FOUNDRY_DEPLOYMENT"] ?? "";
+            return provider == "decision-managed"
+                ? new DecisionClient(http, endpoint, name, services.GetRequiredService<ContainerAppIdentity>())
+                : new DecisionClient(http, endpoint, name, config["FOUNDRY_ENTRA_TOKEN"] ?? "", cap);
         }
         catch
         {
@@ -78,7 +97,7 @@ internal sealed class DecisionClient : IDisposable
 
     internal async Task<DecisionSelection> SelectAsync(InterpretRequest input, Interpretation proposed, CancellationToken cancellation)
     {
-        if (Interlocked.Decrement(ref remainingRequests) < 0)
+        if (identity is null && Interlocked.Decrement(ref remainingRequests) < 0)
             return Failure(503, "eval_call_limit", "The configured evaluation request limit was reached.");
 
         var payload = JsonSerializer.Serialize(new
@@ -100,10 +119,13 @@ internal sealed class DecisionClient : IDisposable
             // Foundry requires Content-Length. StringContent can compute it before sending.
             Content = new StringContent(payload, Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         try
         {
+            var accessToken = token ?? await identity!.GetTokenAsync("https://cognitiveservices.azure.com/", cancellation);
+            if (accessToken is null)
+                return Failure(503, "provider_unauthenticated", "Foundry credentials are temporarily unavailable.");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             using var reply = await http.SendAsync(request, cancellation);
             if (!reply.IsSuccessStatusCode)
                 return ProviderFailure((int)reply.StatusCode);
