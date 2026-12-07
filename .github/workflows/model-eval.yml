@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Frozen baseline comparison, Decision follow-up, or product regression
+        description: Choose a synthetic evaluation suite
         type: choice
         default: comparison
         options:
           - comparison
           - decision-follow-up
           - product-regression
+          - filter-wording
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -74,6 +75,8 @@ jobs:
             FOUNDRY_MAX_REQUESTS=33 backend/target/debug/eval --decision-context > reports/decision-context.json
           elif [[ "$EVAL_SUITE" == product-regression ]]; then
             FOUNDRY_MAX_REQUESTS=35 backend/target/debug/eval --product-regression > reports/product-regression.json
+          elif [[ "$EVAL_SUITE" == filter-wording ]]; then
+            FOUNDRY_MAX_REQUESTS=65 backend/target/debug/eval --filter-wording > reports/filter-wording.json
           else
             FOUNDRY_MAX_REQUESTS=39 backend/target/debug/eval > "reports/$ASSISTANT_PROVIDER.json"
           fi

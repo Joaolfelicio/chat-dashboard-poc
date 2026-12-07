@@ -2,7 +2,7 @@ use chat_dashboard::{
     assistant::config::ProviderConfig,
     eval::{
         RunOptions, decision_context_fixture, decision_fresh_fixture, decision_holdout_fixture,
-        frozen_fixture, product_regression_fixture, run,
+        filter_wording_fixture, frozen_fixture, product_regression_fixture, run,
     },
     trips::fixture::FixtureRepository,
 };
@@ -14,6 +14,7 @@ enum Suite {
     DecisionFresh,
     DecisionContext,
     ProductRegression,
+    FilterWording,
 }
 
 #[tokio::main]
@@ -27,6 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 suite = Suite::DecisionHoldout
             }
             "--decision-fresh" if matches!(suite, Suite::Baseline) => suite = Suite::DecisionFresh,
+            "--filter-wording" if matches!(suite, Suite::Baseline) => suite = Suite::FilterWording,
             "--product-regression" if matches!(suite, Suite::Baseline) => {
                 suite = Suite::ProductRegression
             }
@@ -35,13 +37,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             _ => {
                 return Err(
-                    "Usage: eval [--require-pass] [--decision-holdout | --decision-fresh | --decision-context | --product-regression]".into(),
+                    "Usage: eval [--require-pass] [--decision-holdout | --decision-fresh | --decision-context | --product-regression | --filter-wording]".into(),
                 );
             }
         }
     }
     let config = ProviderConfig::from_environment()?;
-    if !matches!(suite, Suite::Baseline | Suite::ProductRegression) && config.name != "decision" {
+    if !matches!(
+        suite,
+        Suite::Baseline | Suite::ProductRegression | Suite::FilterWording
+    ) && config.name != "decision"
+    {
         return Err("The Decision suites require ASSISTANT_PROVIDER=decision".into());
     }
     let fixture = match suite {
@@ -50,6 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Suite::DecisionFresh => decision_fresh_fixture()?,
         Suite::DecisionContext => decision_context_fixture()?,
         Suite::ProductRegression => product_regression_fixture()?,
+        Suite::FilterWording => filter_wording_fixture()?,
     };
     let repository = FixtureRepository::load()?;
     let request_gap = if config.name == "stub" {

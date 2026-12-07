@@ -18,6 +18,7 @@ const CORRECTNESS_MIN: f64 = 0.90;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const PRODUCT_REGRESSION_FIXTURE: &str =
     include_str!("../../../fixtures/evals/product-regression-v1.json");
+const FILTER_WORDING_FIXTURE: &str = include_str!("../../../fixtures/evals/filter-wording-v1.json");
 const FROZEN_FIXTURE: &str = include_str!("../../../fixtures/evals/v0.1.json");
 const DECISION_HOLDOUT_FIXTURE: &str =
     include_str!("../../../fixtures/evals/decision-holdout-v1.json");
@@ -73,6 +74,10 @@ pub fn product_regression_fixture() -> Result<Fixture, &'static str> {
     parse_fixture(PRODUCT_REGRESSION_FIXTURE)
 }
 
+pub fn filter_wording_fixture() -> Result<Fixture, &'static str> {
+    parse_inventory(FILTER_WORDING_FIXTURE, 41..=80)
+}
+
 pub fn frozen_fixture() -> Result<Fixture, &'static str> {
     parse_fixture(FROZEN_FIXTURE)
 }
@@ -90,11 +95,18 @@ pub fn decision_context_fixture() -> Result<Fixture, &'static str> {
 }
 
 fn parse_fixture(source: &str) -> Result<Fixture, &'static str> {
+    parse_inventory(source, 25..=40)
+}
+
+fn parse_inventory(
+    source: &str,
+    case_count: std::ops::RangeInclusive<usize>,
+) -> Result<Fixture, &'static str> {
     let fixture: Fixture =
         serde_json::from_str(source).map_err(|_| "Malformed evaluation fixture")?;
     let unique: HashSet<_> = fixture.cases.iter().map(|case| &case.id).collect();
     if fixture.version.is_empty()
-        || !(25..=40).contains(&fixture.cases.len())
+        || !case_count.contains(&fixture.cases.len())
         || unique.len() != fixture.cases.len()
         || !fixture.cases.iter().any(|case| case.critical)
         || fixture.cases.iter().any(|case| {

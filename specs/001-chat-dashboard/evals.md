@@ -10,6 +10,7 @@
 | Blind first-time-user probe | Run six independently authored chat sequences without adapting the prompts to the implementation. | 18 turns | [Exploratory findings](evidence/blind-follow-ups.md) |
 | Read-only answers | Score current and separate scope, counts, ranked trip references, and unchanged dashboard state. | 10 prompts | [Read-only answers probe](evidence/read-only-answers.md) |
 | Product regression v1 | Check current behavior across dashboard actions, read-only answers, trip details, and no-change safeguards. | 32, including 20 critical | [Pagination and product regression](evidence/pagination-regression.md) |
+| Filter wording v1 | Check exact changes across all eight filters, including aliases, follow-ups, clears, and invalid values. PR CI runs the local stub. | 62, including 35 critical | [Filter wording and typos](evidence/filter-wording.md) |
 | Browser timing | Measure Send-to-commit for four dashboard operations in Chromium. Record a first prompt, two warm-ups, and 20 warm samples. | 23 prompts per run | [Browser results](evidence/model-eval.md#browser-timings) |
 
 The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).
@@ -26,10 +27,11 @@ From the repository root, run the credential-free PR gate:
 ```sh
 ASSISTANT_PROVIDER=stub cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass
 ASSISTANT_PROVIDER=stub cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass --product-regression
+ASSISTANT_PROVIDER=stub cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass --filter-wording
 ```
 
 To run the Decision suites with GitHub's federated identity, open
-**Actions → Foundry model evaluation**, choose `decision-follow-up` or `product-regression`, and confirm
+**Actions → Foundry model evaluation**, choose `decision-follow-up`, `product-regression`, or `filter-wording`, and confirm
 the reviewed preflight. Download the JSON reports and revision from the
 `foundry-eval-decision` artifact.
 
@@ -50,6 +52,10 @@ ASSISTANT_PROVIDER=decision FOUNDRY_MAX_REQUESTS=35 \
 ASSISTANT_PROVIDER=decision FOUNDRY_MAX_REQUESTS=33 \
   cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- \
   --decision-context > /tmp/decision-context.json
+
+ASSISTANT_PROVIDER=decision FOUNDRY_MAX_REQUESTS=65 \
+  cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- \
+  --filter-wording > /tmp/filter-wording.json
 ```
 
 Use `--require-pass` to turn the correctness gate into an exit status.
