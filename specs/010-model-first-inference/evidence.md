@@ -103,3 +103,50 @@ those same inputs. As a positive control, the C# endpoint passed all 14
 existing deterministic Decision fixture cases. This comparison targets the
 generated novel phrasings and measures the parser stage only. It is not a
 score for the deployed system across its typical traffic or other operations.
+
+## Initial Decision-first routing probe
+
+The 39 filter-only prompts were evaluated directly against Azure. The
+Decision-only arm reused the router response and declined handoffs. The
+structured model ran on every prompt for the direct arm. The hybrid called
+structured output only when Decision explicitly selected extraction.
+
+| Path | Exact | Critical | Unintended edits | Transport failures |
+| --- | ---: | ---: | ---: | ---: |
+| Decision only | 15/39 | 10/15 | 2 | 2 |
+| Direct GPT-5.4-nano | 34/39 | 11/15 | 3 | 0 |
+| Decision plus structured handoff | 26/39 | 11/15 | 2 | 2 |
+
+Decision selected the expected route on 27/39 requests, including 9/14
+bounded, 10/13 extraction, 2/6 clarification and 6/6 out-of-scope cases.
+The hybrid made 11 handoffs. The two initial Decision calls that timed out
+remain in the result and make the observed hybrid p95 (about 15 seconds)
+unsuitable as a normal-latency estimate. The direct arm's p95 was 5.57
+seconds on this particular run. None of the three passed the quality gate.
+
+## Messy conversations with a binary short circuit
+
+The paired direct Azure run used GPT-5.4-nano for both direct requests
+and delegated requests. It ran 30 turns across eight conversations and
+replayed eight critical turns twice more at the same respective pre-turn
+snapshots. Each model path advanced its own conversation on the first
+trial only.
+
+| Path | Exact first trials | Exact including repeats | Complete chats | Critical trials | Unintended edits | Calls | Inference p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct GPT | 23/30 | 30/46 | 3/8 | 10/24 | 8 | 46 | 2436 ms |
+| Decision short circuit, then GPT when needed | 21/30 | 30/46 | 3/8 | 12/24 | 9 | 86 | 2916 ms |
+
+Decision short-circuited 6/46 trials and delegated 40. It matched 30/40
+labelled routing expectations. Both paths classified 32/46 turns
+correctly relative to their own incoming states. These first reports
+lacked complete token data for invalid plans, so their costs cannot be
+compared. The runner now retains reported token usage even when it rejects a plan.
+
+Both paths handled the fourth turn of the month correction and the chart
+and trip no-op in all three trials. Both paths consistently applied a bar
+chart change from quoted text that should have been a literal table search.
+A read-only route follow-up failed all three trials for both paths. An
+ambiguous seven-minute trip lookup passed once directly and twice with
+routing. Repeats separate persistent failures on these snapshots from
+observed variation. Neither path passed the rollout gate.

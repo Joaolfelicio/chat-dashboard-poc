@@ -14,6 +14,8 @@
 | C# Decision v1 | Check typed interpretation, response source, and local safeguards through the fixture-backed HTTP API. | 14, including 12 critical | [C# Decision evidence](../006-dotnet-decision/evidence.md) |
 | Model-first filters v1 | Compare live Decision and structured interpretation using user text, dashboard state, and a filter catalog. | 12 shared, 4 extended, 6 holdout | [Model-first evidence](../010-model-first-inference/evidence.md) |
 | Generated model-first filter coverage | Exercise all nine filter fields and score model interpretation by capability while separately checking state application. | 252 generated, 224 live calls per full comparison | [Coverage specification](../010-model-first-inference/spec.md#expanded-filter-coverage) |
+| Decision-first routing | Compare bounded Decision, direct structured output, and Decision with a structured handoff on the same labelled inputs. | 39 paired prompts | [Routing specification](../010-model-first-inference/spec.md#decision-first-routing-experiment) |
+| Messy multi-turn routing | Compare direct GPT with a Decision short circuit across stateful turns, ordered dashboard actions, and repeated guards. | 8 conversations, 30 turns, 46 paired trials | [Conversation specification](../010-model-first-inference/spec.md#binary-router-and-messy-conversations) |
 | Browser timing | Measure Send-to-commit for four dashboard operations in Chromium. Record a first prompt, two warm-ups, and 20 warm samples. | 23 prompts per run | [Browser results](evidence/model-eval.md#browser-timings) |
 
 The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).
