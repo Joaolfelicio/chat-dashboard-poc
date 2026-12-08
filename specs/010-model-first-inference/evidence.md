@@ -150,3 +150,36 @@ A read-only route follow-up failed all three trials for both paths. An
 ambiguous seven-minute trip lookup passed once directly and twice with
 routing. Repeats separate persistent failures on these snapshots from
 observed variation. Neither path passed the rollout gate.
+
+## Typed edit, read-only, and clarification results
+
+A direct GPT-5.4-nano run evaluated 46 replay trials and 12 new held-out
+turns. It used three distinct result types, sparse ordered edits, and
+opaque references for quoted values. The expected outcome was available
+only to the scorer. The replay now labels the Market follow-up as a
+supported read-only count, so the earlier exact totals are not directly
+comparable.
+
+| Suite | Exact | Correct given incoming state | Correct result type | Unintended changes | Inference p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Replay | 36/46 | 39/46 | 40/46 | 2 | 2612 ms |
+| Held out | 9/12 | 9/12 | 12/12 | 1 | 4260 ms |
+| Combined | 45/58 | 48/58 | 52/58 | 3 | 4260 ms |
+
+There were zero provider or invalid-output failures. The quoted table
+search preserved the chart mode on all three repeats. The Market count
+returned the correct count for the active filters and left the dashboard
+alone on all three repeats.
+
+The candidate passed 18/24 critical trials and 6/8 read-only trials. It
+moved to page 4 instead of page 2 in a compound sort and pagination
+request. One ambiguous seven-minute trip lookup added a minimum duration
+filter instead of asking which trip to open. Another edit dropped an
+active duration filter when the user clarified the station name. One
+read-only answer returned the entire fixture count of 996 trips when
+the filtered result contained 19.
+
+The candidate did not pass the rollout gate. The existing pilot C#
+implementation still handles production traffic. Run the
+`model-first-intents` suite in the Model evaluation workflow to produce
+a revision-bound report with per-case outcomes.

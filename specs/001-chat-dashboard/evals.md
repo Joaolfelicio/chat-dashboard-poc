@@ -16,6 +16,7 @@
 | Generated model-first filter coverage | Exercise all nine filter fields and score model interpretation by capability while separately checking state application. | 252 generated, 224 live calls per full comparison | [Coverage specification](../010-model-first-inference/spec.md#expanded-filter-coverage) |
 | Decision-first routing | Compare bounded Decision, direct structured output, and Decision with a structured handoff on the same labelled inputs. | 39 paired prompts | [Routing specification](../010-model-first-inference/spec.md#decision-first-routing-experiment) |
 | Messy multi-turn routing | Compare direct GPT with a Decision short circuit across stateful turns, ordered dashboard actions, and repeated guards. | 8 conversations, 30 turns, 46 paired trials | [Conversation specification](../010-model-first-inference/spec.md#binary-router-and-messy-conversations) |
+| Typed intent contract | Verify read-only counts, quoted values, atomic edits, and state preservation through GPT. | 42 turns, 58 trials | [Typed intent specification](../010-model-first-inference/spec.md#typed-intent-contract) |
 | Browser timing | Measure Send-to-commit for four dashboard operations in Chromium. Record a first prompt, two warm-ups, and 20 warm samples. | 23 prompts per run | [Browser results](evidence/model-eval.md#browser-timings) |
 
 The scorer fixtures live in [`fixtures/evals`](../../fixtures/evals).

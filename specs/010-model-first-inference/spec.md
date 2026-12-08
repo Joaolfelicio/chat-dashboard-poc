@@ -134,3 +134,37 @@ handoff rate, and estimated cost per successful turn.
 
 Run this suite with `model-first-conversations` in the Foundry workflow.
 Neither experimental path changes pilot traffic.
+
+## Typed intent contract
+
+This direct-GPT experiment validates three result types before executing
+anything: a read-only count, an ordered edit, or clarification. Read-only
+counts can use the current view or all trips with temporary overrides.
+No read-only plan can contain an edit list. Edits contain only requested
+set, clear, or dashboard action operations. An unresolved value causes
+clarification for the whole edit.
+
+Quoted values are held separately and replaced with request-local
+references before the prompt reaches GPT. The app resolves a reference
+for a search value or known categorical filter. Historical quoted values
+are also masked and their references are unavailable to the latest turn.
+The model still interprets what to do with the opaque value. This is an
+eval implementation, independent of the C# pilot.
+
+The replay keeps the 30 original turns and three trials per critical turn.
+The Market count case advances to its newly supported read-only result.
+Four fresh three-turn conversations cover explicit counts, compound search
+and chart edits, no-op preservation, and unknown values that are clarified
+in a later turn.
+
+To see the exact model instructions, schema, and synthetic input without
+an Azure call:
+
+```sh
+node e2e/inference/score-intents.mjs --show-request literal-compound
+node e2e/inference/score-intents.mjs --show-request read-then-edit
+```
+
+The live GitHub entry point is **Foundry model evaluation** with suite
+`model-first-intents`. The quality gate remains at least 90% exact
+outcomes, all critical trials correct, and zero unintended edits.

@@ -17,6 +17,7 @@ on:
           - model-first-filter-coverage
           - model-first-hybrid
           - model-first-conversations
+          - model-first-intents
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -31,7 +32,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -214,8 +215,8 @@ jobs:
           retention-days: 14
 
   model-first-hybrid:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations')
-    name: Compare Decision routing with model-only baselines
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations' || inputs.suite == 'model-first-intents')
+    name: Evaluate conversation inference
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -246,18 +247,24 @@ jobs:
           client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
           allow-no-subscriptions: true
-      - name: Score all three paths across the same requests
+      - name: Score the selected conversation suite
         run: |
           set -euo pipefail
           mkdir -p reports
           printf '%s\n' "$GITHUB_SHA" > reports/revision.txt
-          DECISION_ENTRA_TOKEN="$(az account get-access-token --resource https://cognitiveservices.azure.com/ --query accessToken --output tsv)"
           STRUCTURED_ENTRA_TOKEN="$(az account get-access-token --resource https://ai.azure.com/ --query accessToken --output tsv)"
-          test -n "$DECISION_ENTRA_TOKEN"
           test -n "$STRUCTURED_ENTRA_TOKEN"
-          echo "::add-mask::$DECISION_ENTRA_TOKEN"
           echo "::add-mask::$STRUCTURED_ENTRA_TOKEN"
-          export DECISION_ENTRA_TOKEN STRUCTURED_ENTRA_TOKEN
+          export STRUCTURED_ENTRA_TOKEN
+          if [[ "$EVAL_SUITE" == model-first-intents ]]; then
+            node e2e/inference/score-intents.mjs > reports/intents.json
+            jq -e '.results | all((.failure // "invalid_model_output") == "invalid_model_output")' reports/intents.json >/dev/null
+            exit
+          fi
+          DECISION_ENTRA_TOKEN="$(az account get-access-token --resource https://cognitiveservices.azure.com/ --query accessToken --output tsv)"
+          test -n "$DECISION_ENTRA_TOKEN"
+          echo "::add-mask::$DECISION_ENTRA_TOKEN"
+          export DECISION_ENTRA_TOKEN
           if [[ "$EVAL_SUITE" == model-first-conversations ]]; then
             node e2e/inference/score-conversations.mjs > reports/routing.json
           else

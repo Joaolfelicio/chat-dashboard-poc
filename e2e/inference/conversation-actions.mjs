@@ -114,6 +114,11 @@ function matches(trip, stations, filters) {
       || (search[0] === '#' && String(trip.id) === search.slice(1)));
 }
 
+export function countTrips(dataset, filters) {
+  const stations = new Map(dataset.stations.map(station => [station.id, station]));
+  return dataset.trips.filter(trip => matches(trip, stations, filters)).length;
+}
+
 export function executePlan(catalog, dataset, current, plan) {
   if (plan.outcome !== 'actions') {
     return { outcome: plan.outcome, state: current };
@@ -151,7 +156,7 @@ export function executePlan(catalog, dataset, current, plan) {
       case 'page_offset': {
         const page = step.kind === 'page' ? step.page : draft.page + step.offset;
         if (!Number.isInteger(page)) invalid();
-        const maxPage = Math.max(1, Math.ceil(dataset.trips.filter(trip => matches(trip, stations, draft.filters)).length / 8));
+        const maxPage = Math.max(1, Math.ceil(countTrips(dataset, draft.filters) / 8));
         if (page < 1 || page > maxPage) {
           return { outcome: 'clarify', state: current };
         }
