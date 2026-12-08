@@ -2,7 +2,7 @@ import { deepStrictEqual, equal, throws } from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyInterpretation, decisionRequest, filterCatalog, filterQuestions,
-  interpretChoices, structuredRequest, validatePlan,
+  interpretChoices, structuredPlan, structuredRequest, validatePlan,
 } from './filter-decisions.mjs';
 
 const catalog = filterCatalog([{ id: 'union', name: 'Union' }], true);
@@ -69,11 +69,22 @@ test('a declared numeric field adds a schema alternative and works in the same v
     },
   };
   const request = structuredRequest('model', extended, current);
-  const edits = request.text.format.schema.properties.set.items.anyOf;
-  equal(edits.some(edit => edit.properties.field.enum.includes('minBatteryPercent')), true);
+  const change = request.text.format.schema.properties.changes.properties.minBatteryPercent;
+  equal(change.anyOf.find(edit => edit.properties.operation.enum.includes('set')).properties.value.type, 'integer');
   const plan = { outcome: 'actions', set: [{ field: 'minBatteryPercent', value: 35 }], clear: [] };
   deepStrictEqual(validatePlan(extended, plan, current), {
     outcome: 'actions', patch: { minBatteryPercent: 35 },
   });
   throws(() => validatePlan(catalog, plan, current));
+});
+
+test('the structured schema gives each field one edit and rejects set plus clear shapes', () => {
+  const basicCatalog = filterCatalog([{ id: 'union', name: 'Union' }]);
+  const changes = Object.fromEntries(Object.keys(basicCatalog).map(field => [field, { operation: 'keep' }]));
+  changes.bikeType = { operation: 'set', value: 'classic' };
+  const plan = structuredPlan(basicCatalog, { outcome: 'actions', changes });
+  deepStrictEqual(validatePlan(basicCatalog, plan, current), { outcome: 'actions', patch: { bikeType: 'classic' } });
+  throws(() => structuredPlan(basicCatalog, {
+    outcome: 'actions', changes: { ...changes, bikeType: { operation: 'clear', value: 'classic' } },
+  }));
 });

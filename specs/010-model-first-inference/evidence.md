@@ -24,3 +24,30 @@ The validator rejected the entire plan. The first run therefore missed the
 critical gate for both candidates. Timings measure direct Azure inference
 and local validation, excluding the five-second pacing interval, rendering,
 and dashboard data fetches.
+
+## Single-operation schema and a fresh holdout
+
+The structured contract now gives each known field exactly one of `keep`,
+`clear`, or `set`. A field can no longer appear in both a set list and a
+clear list. The same validator still rejects unsupported values and
+cross-field conflicts. The first malformed negation case passed after the
+change.
+
+| Structured model suite | Exact | Unintended edits | Interpretation p95 | Estimated token cost |
+| --- | ---: | ---: | ---: | ---: |
+| Original shared prompts | 11/12 | 0 | 1752 ms | $0.003084 |
+| Extended catalog | 4/4 | 0 | 1953 ms | $0.001488 |
+| Fresh spelling and wording holdout | 6/6 | 0 | 1846 ms | $0.001568 |
+
+The holdout included “Wednsdays,” “riversde,” and a paraphrase of electric
+bike, plus examples where the model had to preserve a filter or ask for
+clarification. Its six requests were held out of the initial comparison.
+The one miss on the original prompts was a read-only count. The model chose
+the edit path and kept every field. The scorer correctly counted that as a
+classification miss, even though it caused no dashboard changes.
+
+The revised structured model is the better candidate for the next
+experiment in this sample. Its 21/22 combined result still misses the
+critical gate. Neither model replaces the pilot interpreter based on these
+results. Use fresh intent examples and score read-only behavior before
+a cutover.

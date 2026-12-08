@@ -14,7 +14,10 @@ returned plan and owns data access and state changes.
   expected answer to either model. Evaluate without falling back to the parser.
 - Extend the structured model's catalog for four additional prompts covering
   date ranges, duration, and free text. Verify that a newly declared field
-  expands the generated schema and uses the same validation path.
+  expands the generated schema and uses the same validation path. Use a single
+  keep, set, or clear operation per field in structured output.
+- Run a separate six-case structured-output holdout for spelling, paraphrases,
+  negation, and cases where the user needs to clarify the station.
 - Translate validated output into an exact patch. Preserve unrelated filters,
   reset pagination only on a change, and reject invalid values or conflicting
   edits before making any change.
@@ -22,7 +25,7 @@ returned plan and owns data access and state changes.
   failures. Record p50, p95, token counts and estimated token cost.
 - Run the experiment independently from the C# API and Azure pilot traffic.
   Reproduce it in GitHub Actions with the existing federated identity and
-  at most 28 model requests per comparison.
+  at most 34 model requests per comparison.
 
 The comparison gate requires at least 90% exact outcomes, every critical
 case, and zero unintended changes. A passing experiment is evidence for a

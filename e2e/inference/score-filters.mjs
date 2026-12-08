@@ -3,16 +3,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import {
   applyInterpretation, decisionRequest, filterCatalog, filterQuestions, interpretChoices,
-  structuredRequest, validatePlan,
+  structuredPlan, structuredRequest, validatePlan,
 } from './filter-decisions.mjs';
 
 const provider = process.argv[2];
 if (!['decision', 'structured'].includes(provider)) throw new Error('Choose decision or structured.');
 const extended = process.argv.includes('--extended');
 if (extended && provider !== 'structured') throw new Error('Only the structured model accepts open-ended values.');
+const holdout = process.argv.includes('--holdout');
+if (holdout && provider !== 'structured') throw new Error('Run the independent holdout with the structured model.');
 const fixture = JSON.parse(await readFile(new URL('../../fixtures/evals/model-first-filters-v1.json', import.meta.url)));
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
-const cases = extended ? [...fixture.cases, ...fixture.extended] : fixture.cases;
+const robustness = JSON.parse(await readFile(new URL('../../fixtures/evals/model-first-filter-robustness-v1.json', import.meta.url)));
+const cases = [...fixture.cases, ...(extended ? fixture.extended : []), ...(holdout ? robustness.cases : [])];
 const {
   FOUNDRY_ENDPOINT, FOUNDRY_DEPLOYMENT, FOUNDRY_PREFLIGHT, FOUNDRY_EVAL_MONTH_USD,
   FOUNDRY_ENTRA_TOKEN, FOUNDRY_INPUT_USD_PER_MILLION, FOUNDRY_OUTPUT_USD_PER_MILLION,
@@ -20,7 +23,7 @@ const {
 const endpoint = new URL(FOUNDRY_ENDPOINT);
 const estimate = Number(FOUNDRY_EVAL_MONTH_USD);
 if (FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) ||
-    !FOUNDRY_ENTRA_TOKEN || !FOUNDRY_DEPLOYMENT || cases.length > 16 ||
+    !FOUNDRY_ENTRA_TOKEN || !FOUNDRY_DEPLOYMENT || cases.length > 22 ||
     endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.port ||
     endpoint.search || endpoint.hash || endpoint.pathname !== '/' ||
     !['.services.ai.azure.com', '.cognitiveservices.azure.com', '.openai.azure.com'].some(suffix => endpoint.hostname.endsWith(suffix))) {
@@ -34,8 +37,9 @@ const url = new URL(questions ? '/providers/microsoft/v1/systemone' : '/openai/v
 const results = [];
 for (const entry of cases) {
   if (results.length) await delay(5000);
-  const isExtended = fixture.extended.includes(entry);
-  const catalog = isExtended ? extendedCatalog : sharedCatalog;
+  const suite = fixture.extended.includes(entry) ? 'extended'
+    : robustness.cases.includes(entry) ? 'holdout' : 'shared';
+  const catalog = suite === 'extended' ? extendedCatalog : sharedCatalog;
   const body = JSON.stringify(questions
     ? decisionRequest(FOUNDRY_DEPLOYMENT, questions, entry)
     : structuredRequest(FOUNDRY_DEPLOYMENT, catalog, entry));
@@ -60,7 +64,7 @@ for (const entry of cases) {
       if (payload.status !== 'completed' || parts.length !== 1 || parts[0].type !== 'output_text') {
         throw new Error('invalid_model_output');
       }
-      modelPlan = JSON.parse(parts[0].text);
+      modelPlan = structuredPlan(catalog, JSON.parse(parts[0].text));
     }
     observed = validatePlan(catalog, modelPlan, entry);
   } catch (error) {
@@ -73,7 +77,7 @@ for (const entry of cases) {
     .some(([field, value]) => !entry.expected.patch || !Object.hasOwn(entry.expected.patch, field) ||
       !isDeepStrictEqual(value, entry.expected.patch[field]));
   results.push({
-    id: entry.id, critical: !!entry.critical, extended: isExtended, passed,
+    id: entry.id, critical: !!entry.critical, suite, passed,
     expected: entry.expected, observed, modelPlan, failure, unintendedChange, elapsedMs,
     state: observed && applyInterpretation(entry, observed),
     usage: usage && { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens },
@@ -102,10 +106,11 @@ function summarize(samples) {
   };
 }
 
-const shared = summarize(results.filter(entry => !entry.extended));
-const additional = extended ? summarize(results.filter(entry => entry.extended)) : undefined;
+const shared = summarize(results.filter(entry => entry.suite === 'shared'));
+const additional = extended ? summarize(results.filter(entry => entry.suite === 'extended')) : undefined;
+const robustnessResult = holdout ? summarize(results.filter(entry => entry.suite === 'holdout')) : undefined;
 console.log(JSON.stringify({
   fixture: fixture.version, provider, deployment: FOUNDRY_DEPLOYMENT, modelRequests: results.length,
-  shared, additional, cases: results,
+  shared, additional, robustness: robustnessResult, cases: results,
 }, null, 2));
-if (process.argv.includes('--require-pass') && (!shared.gate || additional?.gate === false)) process.exitCode = 1;
+if (process.argv.includes('--require-pass') && (!shared.gate || additional?.gate === false || robustnessResult?.gate === false)) process.exitCode = 1;

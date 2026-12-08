@@ -196,7 +196,7 @@ jobs:
           export FOUNDRY_ENTRA_TOKEN
           flags=()
           if [[ "$PROVIDER" == structured ]]; then
-            flags+=(--extended)
+            flags+=(--extended --holdout)
           fi
           node e2e/inference/score-filters.mjs "$PROVIDER" "${flags[@]}" --require-pass > "reports/$PROVIDER.json"
       - uses: actions/upload-artifact@v7
