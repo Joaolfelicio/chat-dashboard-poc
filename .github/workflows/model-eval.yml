@@ -13,6 +13,7 @@ on:
           - product-regression
           - filter-wording
           - dotnet-decision
+          - model-first-filters
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -27,7 +28,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -143,3 +144,65 @@ jobs:
           path: reports/
           if-no-files-found: error
           retention-days: 7
+
+  model-first-filters:
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite == 'model-first-filters'
+    name: Evaluate model-first filters with ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: decision
+            config: DECISION
+            audience: https://cognitiveservices.azure.com/
+          - provider: structured
+            config: STRUCTURED
+            audience: https://ai.azure.com/
+    env:
+      PROVIDER: ${{ matrix.provider }}
+      TOKEN_AUDIENCE: ${{ matrix.audience }}
+      AZURE_CORE_OUTPUT: none
+      FOUNDRY_PREFLIGHT: verified
+      FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
+      FOUNDRY_ENDPOINT: ${{ vars[format('{0}_ENDPOINT', matrix.config)] }}
+      FOUNDRY_DEPLOYMENT: ${{ vars[format('{0}_DEPLOYMENT', matrix.config)] }}
+      FOUNDRY_INPUT_USD_PER_MILLION: ${{ vars[format('{0}_INPUT_USD_PER_MILLION', matrix.config)] }}
+      FOUNDRY_OUTPUT_USD_PER_MILLION: ${{ vars[format('{0}_OUTPUT_USD_PER_MILLION', matrix.config)] }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Score live model interpretations
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          printf '%s\n' "$GITHUB_SHA" > reports/revision.txt
+          FOUNDRY_ENTRA_TOKEN="$(az account get-access-token --resource "$TOKEN_AUDIENCE" --query accessToken --output tsv)"
+          test -n "$FOUNDRY_ENTRA_TOKEN"
+          echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
+          export FOUNDRY_ENTRA_TOKEN
+          flags=()
+          if [[ "$PROVIDER" == structured ]]; then
+            flags+=(--extended)
+          fi
+          node e2e/inference/score-filters.mjs "$PROVIDER" "${flags[@]}" --require-pass > "reports/$PROVIDER.json"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: model-first-filters-${{ matrix.provider }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
