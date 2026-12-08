@@ -92,3 +92,14 @@ extensible filters. Neither model cleared the shared critical gate. A further
 candidate should be checked on no-ops, preservation of omitted fields, and
 read-only routing before it can serve pilot traffic. No regex rules were
 added in response to these examples.
+
+### Current parser control
+
+The same 77 shared requests whose expected outcome was a filter edit were
+also replayed through the existing C# endpoint in deterministic stub mode.
+The parser produced 75 clarifications and two unsupported outcomes, with
+zero exact filter edits. The structured model produced 76 exact edits on
+those same inputs. As a positive control, the C# endpoint passed all 14
+existing deterministic Decision fixture cases. This comparison targets the
+generated novel phrasings and measures the parser stage only. It is not a
+score for the deployed system across its typical traffic or other operations.
