@@ -55,3 +55,24 @@ For live results on a protected revision, select `model-first-filters` in
 **Actions → Foundry model evaluation** on `main` and confirm the budget
 preflight. Each model's artifact contains the exact revision and per-case
 outcomes. An unmet quality gate fails its job and still uploads the report.
+
+## Expanded filter coverage
+
+The generated corpus has 252 cases, including 180 categorical cases that
+both models can interpret. The examples vary station role, route reversal,
+weekday and weekend categories, typos, paraphrases, dates, duration units,
+literal search, clearing, stale context, and reads that should never mutate
+the view. Labels come from the scenario being generated. They are excluded
+from model input.
+
+Required CI runs every labelled plan through validation and checks the
+applied state. Those 252 deterministic checks exercise execution after a
+plan is known. They do not measure language understanding.
+
+For live language coverage, choose `model-first-filter-coverage` in the
+Foundry evaluation workflow. It deterministically samples 96 categorical
+prompts across capabilities and sends the same 96 to each model. The
+structured job also receives 32 sampled date, numeric, text, or day-category
+cases. Live reports preserve the prompt, initial state, proposed edits,
+expected result, and quality and latency by capability. The smaller frozen
+suite remains separately available for follow-up tests and spot checks.
