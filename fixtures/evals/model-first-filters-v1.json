@@ -1,0 +1,23 @@
+{
+  "version": "model-first-filters-v1",
+  "cases": [
+    {"id":"weekday-context","message":"Could you narrow those down to the start of the workweek, Monday only?","filters":{"station":"market","dateFrom":"2026-06-01","dateTo":"2026-06-30"},"page":3,"expected":{"outcome":"actions","patch":{"dayOfWeek":"monday"}},"critical":true},
+    {"id":"electric-typo","message":"Actually, the eletric ones pls","filters":{"station":"union"},"expected":{"outcome":"actions","patch":{"bikeType":"e-bike"}},"critical":true},
+    {"id":"classic-negation","message":"No motor-assisted bikes for this view. Just the classic ones.","filters":{"bikeType":"e-bike","dayOfWeek":"friday"},"expected":{"outcome":"actions","patch":{"bikeType":"classic"}},"critical":true},
+    {"id":"reverse-route","message":"Wait, flip the route around","filters":{"station":"market","destinationStation":"union","dayOfWeek":"monday"},"recentMessages":[{"role":"user","text":"Show Market departures ending at Union"},{"role":"assistant","text":"Updated the route."}],"expected":{"outcome":"actions","patch":{"station":"union","destinationStation":"market"}},"critical":true},
+    {"id":"arrival-followup","message":"Same starts but have them finish at Lakeside.","filters":{"station":"riverside","bikeType":"classic"},"expected":{"outcome":"actions","patch":{"destinationStation":"lakeside"}},"critical":true},
+    {"id":"remove-arrival","message":"I don't care where they ended anymore. Keep everything else.","filters":{"station":"market","destinationStation":"union","dayOfWeek":"tuesday"},"expected":{"outcome":"actions","patch":{"destinationStation":null}},"critical":true},
+    {"id":"remove-weekday","message":"Leave Union as the starting point and let any day through.","filters":{"station":"union","dayOfWeek":"monday"},"expected":{"outcome":"actions","patch":{"dayOfWeek":null}},"critical":true},
+    {"id":"station-group","message":"Limit the pickup to any downtown stop, dropoff doesn't matter.","filters":{"destinationStation":"market"},"expected":{"outcome":"actions","patch":{"station":"downtown","destinationStation":null}}},
+    {"id":"ambiguous-destination","message":"Use Union or Market at the other end.","filters":{"station":"central"},"expected":{"outcome":"clarify"},"critical":true},
+    {"id":"unknown-station","message":"Change the starting station to the airport.","filters":{"station":"west-park"},"expected":{"outcome":"clarify"},"critical":true},
+    {"id":"do-not-mutate","message":"Can you tell me how many of these left from Market without changing any filters?","filters":{"station":"union","bikeType":"classic"},"expected":{"outcome":"unsupported"},"critical":true},
+    {"id":"unrelated","message":"Can you draft a short email to my landlord?","filters":{},"expected":{"outcome":"unsupported"},"critical":true}
+  ],
+  "extended": [
+    {"id":"absolute-dates","message":"Use June 1 through June 14, 2026 for these.","filters":{"station":"market"},"expected":{"outcome":"actions","patch":{"dateFrom":"2026-06-01","dateTo":"2026-06-14"}}},
+    {"id":"duration-units","message":"Keep this route, restrict it to rides lasting at least an hour and a half.","filters":{"station":"market","destinationStation":"union"},"expected":{"outcome":"actions","patch":{"minDurationMinutes":90}}},
+    {"id":"text-search","message":"Find \"Market and 42\" in the trip table as the search text.","filters":{"dayOfWeek":"tuesday"},"expected":{"outcome":"actions","patch":{"text":"Market and 42"}}},
+    {"id":"inverted-date","message":"Move the start to June 20, 2026 and keep the existing end date.","filters":{"dateFrom":"2026-06-01","dateTo":"2026-06-10"},"expected":{"outcome":"clarify"}}
+  ]
+}

@@ -44,6 +44,8 @@ jobs:
           cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass
           cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass --product-regression
           cargo run --quiet --locked --manifest-path backend/Cargo.toml --bin eval -- --require-pass --filter-wording
+      - name: Verify the model-first filter contract without Azure
+        run: node --test e2e/inference/filter-decisions.test.mjs
       - name: Install locked frontend dependencies
         run: npm --prefix frontend ci
       - name: TypeScript unit tests

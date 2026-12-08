@@ -1,0 +1,11 @@
+{
+  "version": "model-first-filter-robustness-v1",
+  "cases": [
+    {"id":"misspelled-weekday","message":"Same group, Mondays only please. Actually I meant Wednsdays.","filters":{"station":"market","dayOfWeek":"monday"},"page":2,"expected":{"outcome":"actions","patch":{"dayOfWeek":"wednesday"}},"critical":true},
+    {"id":"misspelled-arrival","message":"can we make the end stop riversde instead","filters":{"station":"central","destinationStation":"market"},"expected":{"outcome":"actions","patch":{"destinationStation":"riverside"}},"critical":true},
+    {"id":"bike-paraphrase","message":"Keep the same route but give me the bikes that give your legs a little help.","filters":{"station":"union","destinationStation":"lakeside"},"expected":{"outcome":"actions","patch":{"bikeType":"e-bike"}},"critical":true},
+    {"id":"keep-with-negation","message":"Leave Thursday alone. Scratch the requirement that they finish at Union.","filters":{"dayOfWeek":"thursday","destinationStation":"union","station":"west-park"},"expected":{"outcome":"actions","patch":{"destinationStation":null}},"critical":true},
+    {"id":"indeterminate-station","message":"Have them start at the station by my office.","filters":{"destinationStation":"market"},"expected":{"outcome":"clarify"},"critical":true},
+    {"id":"ambiguous-correction","message":"Dropoffs at either Unon or Markte are fine.","filters":{"station":"central"},"expected":{"outcome":"clarify"},"critical":true}
+  ]
+}
