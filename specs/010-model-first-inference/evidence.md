@@ -59,3 +59,36 @@ on the merged experimental revision. Decision reproduced 10/12 on shared
 prompts, including the same two misses. The structured read-only count
 miss from the direct verification passed on this repeat. A single 22/22
 run does not establish that this case is stable. [GitHub Actions reports](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47954059351)
+
+## Expanded live coverage
+
+The same 96 generated prompts went directly to both models with the same
+categorical catalog and chat state. The structured model also received 32
+prompts with the extended catalog. No provider request failed. The 252
+deterministic checks each supplied an already-labelled plan and verified its
+application separately. [Live GitHub Actions results and per-case reports](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47955604040)
+
+| Candidate and suite | Exact | Critical | Unintended edits | Interpretation p95 | Estimated token cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Decision 1.1, shared | 82/96 | 14/19 | 1 | 319 ms | $0.002745 |
+| GPT-5.4-nano, shared | 92/96 | 16/19 | 1 | 1769 ms | $0.024988 |
+| GPT-5.4-nano, extended | 32/32 | 2/2 | 0 | 2260 ms | $0.012754 |
+
+Decision was consistently faster and got all 14 arrival and 14 route
+reversal cases right. It got 6/12 shared clear requests and 2/6 already-selected
+requests right. In one case, “Where they pick up the bike should be Riverside”
+produced edits to both the departure and arrival stations.
+
+The structured model got all 14 departure and 12 shared clear requests
+right. It also passed all 32 extended cases across category, date, duration,
+text, and clear operations. With Monday already selected, “Only the Monday
+rides” should have been a no-op. The model proposed clearing both station
+filters. Two read-only questions were classified as no-ops instead of being
+recognised as questions outside the filter experiment. The misspelled
+“Laksde” prompted a clarification once.
+
+These runs support keeping a structured plan as the leading candidate for
+extensible filters. Neither model cleared the shared critical gate. A further
+candidate should be checked on no-ops, preservation of omitted fields, and
+read-only routing before it can serve pilot traffic. No regex rules were
+added in response to these examples.
