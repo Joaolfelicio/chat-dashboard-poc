@@ -15,6 +15,8 @@ on:
           - dotnet-decision
           - model-first-filters
           - model-first-filter-coverage
+          - model-first-hybrid
+          - model-first-conversations
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -29,7 +31,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -207,6 +209,65 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: model-first-filters-${{ matrix.provider }}
+          path: reports/
+          if-no-files-found: error
+          retention-days: 14
+
+  model-first-hybrid:
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations')
+    name: Compare Decision routing with model-only baselines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EVAL_SUITE: ${{ inputs.suite }}
+      AZURE_CORE_OUTPUT: none
+      FOUNDRY_PREFLIGHT: verified
+      FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
+      DECISION_ENDPOINT: ${{ vars.DECISION_ENDPOINT }}
+      DECISION_DEPLOYMENT: ${{ vars.DECISION_DEPLOYMENT }}
+      DECISION_INPUT_USD_PER_MILLION: ${{ vars.DECISION_INPUT_USD_PER_MILLION }}
+      DECISION_OUTPUT_USD_PER_MILLION: ${{ vars.DECISION_OUTPUT_USD_PER_MILLION }}
+      STRUCTURED_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
+      STRUCTURED_DEPLOYMENT: ${{ vars.STRUCTURED_DEPLOYMENT }}
+      STRUCTURED_INPUT_USD_PER_MILLION: ${{ vars.STRUCTURED_INPUT_USD_PER_MILLION }}
+      STRUCTURED_OUTPUT_USD_PER_MILLION: ${{ vars.STRUCTURED_OUTPUT_USD_PER_MILLION }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Score all three paths across the same requests
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          printf '%s\n' "$GITHUB_SHA" > reports/revision.txt
+          DECISION_ENTRA_TOKEN="$(az account get-access-token --resource https://cognitiveservices.azure.com/ --query accessToken --output tsv)"
+          STRUCTURED_ENTRA_TOKEN="$(az account get-access-token --resource https://ai.azure.com/ --query accessToken --output tsv)"
+          test -n "$DECISION_ENTRA_TOKEN"
+          test -n "$STRUCTURED_ENTRA_TOKEN"
+          echo "::add-mask::$DECISION_ENTRA_TOKEN"
+          echo "::add-mask::$STRUCTURED_ENTRA_TOKEN"
+          export DECISION_ENTRA_TOKEN STRUCTURED_ENTRA_TOKEN
+          if [[ "$EVAL_SUITE" == model-first-conversations ]]; then
+            node e2e/inference/score-conversations.mjs > reports/routing.json
+          else
+            node e2e/inference/score-hybrid.mjs > reports/routing.json
+          fi
+          jq -e '[.summary[] | .transportFailures // .failures] | all(. == 0)' reports/routing.json >/dev/null
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ inputs.suite }}
           path: reports/
           if-no-files-found: error
           retention-days: 14

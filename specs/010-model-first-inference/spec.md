@@ -76,3 +76,61 @@ structured job also receives 32 sampled date, numeric, text, or day-category
 cases. Live reports preserve the prompt, initial state, proposed edits,
 expected result, and quality and latency by capability. The smaller frozen
 suite remains separately available for follow-up tests and spot checks.
+
+## Decision-first routing experiment
+
+The hybrid asks Decision for a route and categorical field choices in one
+request. It can commit a validated bounded edit, ask for clarification,
+decline an operation outside the filter slice, or hand off to a model
+that extracts dates, durations, and literal search values. The second
+model receives the original user request, dashboard state, and complete
+catalog. During a handoff the app discards initial categorical choices
+and validates the complete structured plan as a single operation.
+
+The 39 paired cases exercise 14 bounded requests, 13 extraction requests,
+6 clarification requests, and 6 out-of-scope or read-only requests. They
+include mixed categorical and numeric edits, reversals, existing filters and
+no-ops, station typos, ambiguity, and a literal search containing a command.
+A read-only question remains outside this filter-only experiment and should
+preserve the view. The experiment does not score answering that question.
+
+Select `model-first-hybrid` in the Foundry workflow. The direct model
+receives every request. Decision alone and the hybrid use the same
+initial response. The Decision-only baseline reports an unsupported result
+for a handoff rather than calling the second model. This controls for
+variation in the first response when measuring the value of handoff.
+Reports preserve per-case route and final outcome, unintended changes,
+critical cases, end-to-end inference timing, calls, and estimated cost per
+successful request. Inference timing includes both model calls on handoffs
+and excludes pacing, dashboard fetch, and rendering. The quality gate is
+reported separately from the completion of the experiment.
+
+## Binary router and messy conversations
+
+The second experiment compares direct GPT structured output with a narrow
+Decision short circuit. Decision can complete a request only when it
+produces a validated plan made entirely of categorical sets. A requested
+clear, failed categorical choice, unclear request, unspecified field, or
+any operation that needs dates, numeric extraction, sorting, paging,
+charts, or trip details goes to the same GPT deployment used by the direct
+baseline. The delegated call starts from the original context and uses
+the same output contract as direct GPT.
+
+Eight synthetic conversations run three to four turns each, with
+shorthand, typos, date corrections, no-ops, compound actions, and read-only
+guards. Each path advances its own dashboard state using the first
+attempt, so earlier mistakes can carry forward. Every critical or guard
+turn gets three trials on that path's exact pre-turn snapshot. The two
+replays never advance the state. Exact trajectory results and
+turn-local correctness are reported separately.
+
+The fixture executor resolves numbered and relative pages, sorting,
+chart changes, trip IDs, and unique trip lookups. It uses synthetic trip
+data and applies ordered steps atomically. It is a focused eval
+executor, separate from the production C# endpoints. Reports include
+first-pass results, complete conversations, unintended changes,
+critical case stability, routing accuracy, end-to-end inference p95,
+handoff rate, and estimated cost per successful turn.
+
+Run this suite with `model-first-conversations` in the Foundry workflow.
+Neither experimental path changes pilot traffic.

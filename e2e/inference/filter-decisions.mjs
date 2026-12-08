@@ -108,20 +108,26 @@ export function structuredRequest(model, catalog, current) {
   };
 }
 
-export function interpretChoices(questions, response) {
+export function readChoices(questions, response) {
   const entries = Object.entries(questions);
   const { answers } = response ?? {};
   if (!answers || Array.isArray(answers) || Object.keys(answers).length !== entries.length) {
     throw new Error('invalid_model_output');
   }
-  const selected = Object.fromEntries(entries.map(([name, question]) => {
+  return Object.fromEntries(entries.map(([name, question]) => {
     const answer = answers[name];
     if (answer?.type !== 'choice' || typeof answer.choice !== 'string' || !Object.hasOwn(question.criteria, answer.choice)) {
       throw new Error('invalid_model_output');
     }
     return [name, answer.choice];
   }));
-  const { intent, ...fields } = selected;
+}
+
+export function interpretChoices(questions, response) {
+  return choicePlan(readChoices(questions, response));
+}
+
+export function choicePlan({ intent, ...fields }) {
   const plan = { outcome: intent, set: [], clear: [] };
   if (intent === 'unsupported') return plan;
   if (Object.values(fields).includes(unclear)) return { ...plan, outcome: 'clarify' };
