@@ -28,6 +28,7 @@ export function filterCatalog(stations, extended = false) {
     dayOfWeek: categorical('Named weekday', Object.fromEntries(days.map(day => [day.toLowerCase(), day]))),
     bikeType: categorical('Bike type', { classic: 'Classic, pedal-only bikes', 'e-bike': 'Electric or motor-assisted bikes' }),
     ...(extended && {
+      dayType: categorical('Whole weekday or weekend category', { weekday: 'Monday through Friday', weekend: 'Saturday and Sunday' }),
       dateFrom: date('Inclusive start date, as YYYY-MM-DD'),
       dateTo: date('Inclusive end date, as YYYY-MM-DD'),
       text: {

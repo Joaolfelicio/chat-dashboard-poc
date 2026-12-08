@@ -51,3 +51,11 @@ experiment in this sample. Its 21/22 combined result still misses the
 critical gate. Neither model replaces the pilot interpreter based on these
 results. Use fresh intent examples and score read-only behavior before
 a cutover.
+
+## Federated repeat on GitHub
+
+The structured model scored 12/12 shared, 4/4 extended, and 6/6 held out
+on the merged experimental revision. Decision reproduced 10/12 on shared
+prompts, including the same two misses. The structured read-only count
+miss from the direct verification passed on this repeat. A single 22/22
+run does not establish that this case is stable. [GitHub Actions reports](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/47954059351)

@@ -14,6 +14,7 @@ on:
           - filter-wording
           - dotnet-decision
           - model-first-filters
+          - model-first-filter-coverage
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -146,10 +147,10 @@ jobs:
           retention-days: 7
 
   model-first-filters:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite == 'model-first-filters'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-filters' || inputs.suite == 'model-first-filter-coverage')
     name: Evaluate model-first filters with ${{ matrix.provider }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 22
     permissions:
       contents: read
       id-token: write
@@ -165,6 +166,7 @@ jobs:
             audience: https://ai.azure.com/
     env:
       PROVIDER: ${{ matrix.provider }}
+      EVAL_SUITE: ${{ inputs.suite }}
       TOKEN_AUDIENCE: ${{ matrix.audience }}
       AZURE_CORE_OUTPUT: none
       FOUNDRY_PREFLIGHT: verified
@@ -195,7 +197,9 @@ jobs:
           echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
           export FOUNDRY_ENTRA_TOKEN
           flags=()
-          if [[ "$PROVIDER" == structured ]]; then
+          if [[ "$EVAL_SUITE" == model-first-filter-coverage ]]; then
+            flags+=(--coverage)
+          elif [[ "$PROVIDER" == structured ]]; then
             flags+=(--extended --holdout)
           fi
           node e2e/inference/score-filters.mjs "$PROVIDER" "${flags[@]}" --require-pass > "reports/$PROVIDER.json"
