@@ -189,3 +189,27 @@ To preview the synthetic request offline, run:
 ```sh
 node e2e/inference/score-intents.mjs --messy-follow-ups --show-request correct-open-trip
 ```
+
+## Nano follow-up contract
+
+The `model-first-follow-up-contract` workflow uses the same GPT nano
+deployment. It replays all 60 messy follow-up trials and adds 20 trials
+across four fresh conversations. Each final guard runs three times.
+
+The experimental schema returns `trip_lookup` with an ID or with an exact
+departure, arrival, and duration. This result can open a unique trip or
+request clarification while preserving the dashboard inputs and currently
+open trip. Edits use explicit `next_page` and `previous_page` actions. A
+specific page number remains a separate action. The executor resolves
+relative paging after any preceding sort or filter in the same plan.
+
+Each subsequent turn receives the observed assistant reply and dashboard
+from the first trial of the preceding turn. The evaluator renders replies
+from the actual outcomes and never feeds gold labels into the transcript.
+These are simulated replies and may differ from production phrasing. The
+existing quality gate is unchanged. The report identifies recovery edits
+separately so readers can interpret the raw turn-local edit flags.
+
+```sh
+node e2e/inference/score-intents.mjs --follow-up-contract --show-request clarify-then-open
+```

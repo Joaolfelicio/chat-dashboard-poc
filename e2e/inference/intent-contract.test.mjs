@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { messyFollowUps } from './intent-cases.mjs';
+import { assistantReply } from './intent-replies.mjs';
+import { followUpHoldout, messyFollowUps } from './intent-cases.mjs';
 import { initialDashboard } from './conversation-cases.mjs';
 import { filterCatalog } from './filter-decisions.mjs';
 import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './intent-contract.mjs';
@@ -85,4 +86,60 @@ test('every messy conversation has four turns under a 60-call suite cap', () => 
   }
   assert.equal(messyFollowUps.flatMap(chat => chat.turns)
     .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0), 60);
+});
+
+test('trip lookup is distinct from dashboard edits and an ambiguous match preserves the open trip', () => {
+  const state = { ...initialDashboard, filters: { station: 'union', destinationStation: 'market' } };
+  const lookup = minutes => ({ type: 'trip_lookup',
+    selector: { kind: 'lookup', departure: 'union', arrival: 'market', minutes } });
+  const opened = applyIntent(catalog, dataset, state, lookup(15), [], true);
+  assert.deepEqual(opened, { outcome: 'actions', state: { ...state, selectedTripId: 76 } });
+  assert.equal(assistantReply(dataset, state, opened, lookup(15)), 'Opened trip #76.');
+  const ambiguous = applyIntent(catalog, dataset, opened.state, lookup(12), [], true);
+  assert.deepEqual(ambiguous, { outcome: 'clarify', state: opened.state });
+  assert.match(assistantReply(dataset, opened.state, ambiguous, lookup(12)), /Which trip ID/);
+  assert.throws(() => applyIntent(catalog, dataset, state, {
+    type: 'edit', steps: [lookup(12).selector],
+  }, [], true), /invalid_model_output/);
+  assert.throws(() => applyIntent(catalog, dataset, state, {
+    ...lookup(15), steps: [{ kind: 'chart', mode: 'bar' }],
+  }, [], true), /invalid_model_output/);
+});
+
+test('new relative paging actions execute against the page after preceding operations', () => {
+  const state = { ...initialDashboard, page: 4 };
+  const sorted = applyIntent(catalog, dataset, state, { type: 'edit', steps: [
+    { kind: 'sort', sort: 'duration_asc' }, { kind: 'next_page' },
+  ] }, [], true);
+  assert.deepEqual(sorted, { outcome: 'actions', state: { ...state, sort: 'duration_asc', page: 2 } });
+  const previous = applyIntent(catalog, dataset, sorted.state, { type: 'edit', steps: [
+    { kind: 'previous_page' },
+  ] }, [], true);
+  assert.equal(previous.state.page, 1);
+  assert.throws(() => applyIntent(catalog, dataset, state, {
+    type: 'edit', steps: [{ kind: 'next_page', page: 5 }],
+  }, [], true), /invalid_model_output/);
+  assert.throws(() => applyIntent(catalog, dataset, state, {
+    type: 'edit', steps: [{ kind: 'page_offset', offset: 1 }],
+  }, [], true), /invalid_model_output/);
+});
+
+test('the new request includes assistant replies and limits dashboard edits to the new action schema', () => {
+  const turn = { message: 'actually the 12 min one', dashboard: current,
+    recentMessages: [{ role: 'assistant', text: 'Opened trip #76.' }] };
+  const request = intentRequest('configured-nano', catalog, turn, protectLiterals(turn.message), true);
+  assert.deepEqual(JSON.parse(request.input).recentMessages, turn.recentMessages);
+  const [edit, lookup] = request.text.format.schema.properties.plan.anyOf;
+  assert.deepEqual(lookup.properties.type.enum, ['trip_lookup']);
+  const actions = edit.properties.steps.items.anyOf.map(action => action.properties.kind.enum[0]);
+  assert.ok(actions.includes('next_page') && actions.includes('previous_page'));
+  assert.ok(!actions.includes('lookup') && !actions.includes('trip') && !actions.includes('page_offset'));
+});
+
+test('the follow-up contract holdout stays within its additional 20 calls', () => {
+  assert.equal(followUpHoldout.length, 4);
+  const allCases = [...messyFollowUps, ...followUpHoldout];
+  assert.equal(new Set(allCases.map(chat => chat.id)).size, allCases.length);
+  assert.equal(followUpHoldout.flatMap(chat => chat.turns)
+    .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0), 20);
 });
