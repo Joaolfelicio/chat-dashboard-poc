@@ -309,3 +309,47 @@ was slightly lower in this run. Timing and token costs are observations
 from the synthetic suite rather than production estimates. Neither
 arm passed the quality gate, and the pilot continues to use its current
 inference path.
+
+## GPT nano with structured previous count context
+
+The two paths each reran all 53 trials from the paired routing suite
+and added 20 new trials. Both extraction paths received the previous
+successful count's effective filters. The deployment and first-stage
+router request stayed the same. Exact scoring in this run also checked
+the effective count filters, which makes it stricter than the prior
+run's count and state comparison. [Live run and per-trial artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48482315071)
+
+| Measure | Single call | Two stage |
+| --- | ---: | ---: |
+| Exact across all trials | 31/73 | 62/73 |
+| Exact on the 53 replayed trials | 25/53 | 46/53 |
+| Exact on new count context cases | 6/20 | 16/20 |
+| Correct given incoming state | 40/73 | 68/73 |
+| Critical trials correct | 12/42 | 35/42 |
+| Read-only trials correct end to end | 12/33 | 25/33 |
+| Wrong edits | 17 | 1 |
+| Wrong edits on new count context cases | 6 | 0 |
+| Invalid plans | 1 | 0 |
+| Provider or transport failures | 0 | 0 |
+| Model calls | 73 | 146 |
+| Inference p95, excluding pacing | 2838 ms | 4228 ms |
+| Estimated token cost for the run | USD 0.04859 | USD 0.04547 |
+
+In the original regression, the user raised the minimum for a
+hypothetical Market drop-off count. The two-stage path chose
+`previous_count` on two of three trials. It returned 10 and preserved the
+dashboard's Union destination. On the other trial the router chose edit
+and changed the duration filter on the dashboard. The earlier run had
+returned 12 under the wrong destination on all three trials.
+
+The router matched the expected intent on 71/73 trials. Its other
+routing miss turned “all the bikes that left Central” into a read-only
+count, which affected subsequent turns. The added context also created
+a choice the extractor can get wrong. In one replay, a question asking
+for Tuesday used the previous Friday count as its basis and left the
+Friday condition in place.
+
+Two-stage nano remains the stronger candidate in this sample. It added
+1391 ms at p95 and doubled request count. Its estimated token cost was
+slightly lower in this run. Neither arm passed the rollout gate. The
+pilot continues to use its existing inference path.
