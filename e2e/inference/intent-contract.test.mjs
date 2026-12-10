@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { messyFollowUps } from './intent-cases.mjs';
 import { initialDashboard } from './conversation-cases.mjs';
 import { filterCatalog } from './filter-decisions.mjs';
 import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './intent-contract.mjs';
@@ -66,4 +67,22 @@ test('invalid provider responses are rejected before execution', () => {
   assert.throws(() => decodeIntent({ status: 'completed', output: [{ content: [
     { type: 'output_text', text: '{"plan":{},"unexpected":true}' },
   ] }] }));
+});
+
+test('the messy trip correction fixture has one initial match and multiple corrected matches', () => {
+  const route = dataset.trips.filter(trip =>
+    trip.originStationId === 'union' && trip.destinationStationId === 'market');
+  assert.deepEqual(route.filter(trip => trip.durationMinutes === 15).map(trip => trip.id), [76]);
+  assert.deepEqual(route.filter(trip => trip.durationMinutes === 12).map(trip => trip.id), [300, 459]);
+});
+
+test('every messy conversation has four turns under a 60-call suite cap', () => {
+  assert.equal(new Set(messyFollowUps.map(chat => chat.id)).size, messyFollowUps.length);
+  for (const conversation of messyFollowUps) {
+    assert.equal(conversation.turns.length, 4, conversation.id);
+    assert.equal(conversation.turns.filter(turn => turn.critical).length, 1, conversation.id);
+    assert.equal(conversation.turns.at(-1).critical, true, conversation.id);
+  }
+  assert.equal(messyFollowUps.flatMap(chat => chat.turns)
+    .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0), 60);
 });

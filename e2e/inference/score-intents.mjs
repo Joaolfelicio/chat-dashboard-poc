@@ -6,11 +6,12 @@ import { filterCatalog } from './filter-decisions.mjs';
 import { executePlan } from './conversation-actions.mjs';
 import { initialDashboard } from './conversation-cases.mjs';
 import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './intent-contract.mjs';
-import { heldOut, replay } from './intent-cases.mjs';
+import { heldOut, messyFollowUps, replay } from './intent-cases.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
-const groups = { replay, heldOut };
+const messy = process.argv.includes('--messy-follow-ups');
+const groups = messy ? { messyFollowUps } : { replay, heldOut };
 const showIndex = process.argv.indexOf('--show-request');
 if (showIndex >= 0) {
   const id = process.argv[showIndex + 1];
@@ -100,7 +101,7 @@ function summarize(entries) {
 }
 
 console.log(JSON.stringify({
-  fixture: 'model-first-intent-contract-v1',
+  fixture: messy ? 'model-first-messy-follow-ups-v1' : 'model-first-intent-contract-v1',
   model: process.env.STRUCTURED_DEPLOYMENT,
   summary: summarize(results),
   groups: Object.fromEntries([...Map.groupBy(results, entry => entry.group)].map(([name, entries]) => [name, summarize(entries)])),
