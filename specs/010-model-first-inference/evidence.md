@@ -265,3 +265,47 @@ of the intended 115 for the original view.
 The combined suite missed the quality gate. Keep GPT nano as the
 experimental candidate and retain the deployed pilot behavior. The
 evaluator used simulated assistant reply wording and synthetic data.
+
+## Single-call versus two-stage GPT nano
+
+The comparison ran the same 53 trials in each arm, using GPT-5.4-nano
+for every call. Each arm advanced its own dashboard and transcript from
+its first trials. The two-stage arm classified intent first and then
+limited extraction to that intent or clarification. [Live GitHub run and per-trial artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48468811218)
+
+| Measure | Single call | Two stage |
+| --- | ---: | ---: |
+| Exact across all trials | 32/53 | 44/53 |
+| Exact on replay trials | 14/23 | 17/23 |
+| Exact on fresh trials | 18/30 | 27/30 |
+| Correct given incoming state | 38/53 | 49/53 |
+| Critical trials correct | 16/30 | 24/30 |
+| Read-only trials correct end to end | 12/15 | 12/15 |
+| Wrong edits | 4 | 0 |
+| Invalid plans | 1 | 0 |
+| Provider or transport failures | 0 | 0 |
+| Model calls | 53 | 106 |
+| Inference p95, excluding pacing | 3417 ms | 4457 ms |
+| Estimated token cost for the run | USD 0.03348 | USD 0.03171 |
+
+The first-stage classifier matched the expected intent on all 53
+trials in this sample. The two-stage arm correctly treated the
+12-minute trip correction as a lookup and asked for clarification
+after finding multiple matches. It applied a duration filter when asked
+explicitly in the paired conversation.
+
+The remaining read-only problem was carrying temporary query context
+forward. The user asked to raise the minimum on a prior hypothetical
+count that used Market dropoffs. The two-stage arm selected read-only
+correctly on all three repeats, then counted with the dashboard
+destination, Union. It answered 12 rather than the expected 10 and
+preserved the dashboard throughout. In an earlier replay turn, it also
+asked for clarification on the misspelling “unon,” even though the
+router correctly chose edit.
+
+Two-stage nano is the stronger candidate from this experiment. It
+doubled request count and added 1040 ms at p95. Estimated token spend
+was slightly lower in this run. Timing and token costs are observations
+from the synthetic suite rather than production estimates. Neither
+arm passed the quality gate, and the pilot continues to use its current
+inference path.
