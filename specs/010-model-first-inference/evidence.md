@@ -183,3 +183,46 @@ The candidate did not pass the rollout gate. The existing pilot C#
 implementation still handles production traffic. Run the
 `model-first-intents` suite in the Model evaluation workflow to produce
 a revision-bound report with per-case outcomes.
+
+## GPT nano on ten new messy conversations
+
+The GPT-5.4-nano deployment ran 40 turns across ten new four-turn
+conversations. Each final turn ran three times against the same incoming
+state for 60 total trials. This run used the existing prompt and schema.
+The replay supplied recent user messages and dashboard state without
+prior assistant replies. [Live GitHub run and per-case artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48459179778)
+
+| Measure | Result |
+| --- | ---: |
+| Exact, including repeats | 42/60 |
+| Exact on first trials | 26/40 |
+| Fully correct conversations | 4/10 |
+| Correct relative to incoming live state | 46/60 |
+| Correct result type | 51/60 |
+| Critical trials correct | 24/30 |
+| Read-only trials correct | 11/11 |
+| Invalid plan outputs | 1 |
+| Provider or transport failures | 0 |
+| Inference p95, excluding request pacing | 9701 ms |
+
+The scorer flagged six edits that differed from the expected outcome
+for their incoming live state. Three also disagreed with the intended
+conversation outcome. Two repeats of “wait no the 12 min one” added a
+minimum duration filter even though the user was correcting a trip
+lookup. The other trial asked for clarification. In a sort and
+next-page request starting from page 3, the model sorted correctly but
+jumped to page 4 instead of advancing from the reset page to page 2.
+
+The remaining three flags were repeats of the same recovery. Nano had
+failed to apply the e-bike filter at the beginning of a month
+correction conversation. When the user said “take off the month, still
+elec,” nano set the missing e-bike filter on every trial. That matched
+the intended result, while the turn-local oracle expected the
+view to have no filters because the e-bike filter had never been set. The artifact retains the
+original six flags.
+
+One quoted search used the literal identifier as free text in the wrong
+operation. Validation rejected it before changing the dashboard. The
+candidate missed the existing quality gate even after accounting for the
+three recoveries. GPT nano remains the only candidate in this suite, and
+the run did not change pilot inference.
