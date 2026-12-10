@@ -213,3 +213,31 @@ separately so readers can interpret the raw turn-local edit flags.
 ```sh
 node e2e/inference/score-intents.mjs --follow-up-contract --show-request clarify-then-open
 ```
+
+## Single-call versus two-stage GPT nano
+
+The `model-first-nano-intent-routing` workflow compares the existing
+full-schema request with a GPT nano classification call followed by
+GPT nano extraction. The classifier returns only an intent label.
+Extraction is limited to that intent, with clarification available
+for unresolved values. The executor checks the returned intent before
+applying the existing validation. A wrong routing decision can still
+result in a wrong edit.
+
+The comparison replays 23 trials from four earlier conversations and
+adds 30 trials from six fresh conversations. The fresh prompts share
+opening turns in pairs, then diverge on a count versus a station edit,
+a trip lookup versus a duration filter, or a hypothetical count versus
+an arrival filter. Each arm starts from the same initial state and
+advances its own dashboard and transcript from its first trials.
+Both arms use the same nano deployment and call pacing, with a maximum
+of 159 calls in total.
+
+The report separates exact and turn-local scores, read-only success,
+wrong edits and recovery, classifier accuracy, inference latency
+excluding pacing, call count, and estimated token cost when available.
+The eval does not change the deployed assistant.
+
+```sh
+node e2e/inference/score-intents.mjs --compare-routing --show-request station-count-contrast
+```

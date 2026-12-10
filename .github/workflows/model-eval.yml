@@ -20,6 +20,7 @@ on:
           - model-first-intents
           - model-first-messy-follow-ups
           - model-first-follow-up-contract
+          - model-first-nano-intent-routing
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -34,7 +35,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -217,10 +218,10 @@ jobs:
           retention-days: 14
 
   model-first-hybrid:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations' || inputs.suite == 'model-first-intents' || inputs.suite == 'model-first-messy-follow-ups' || inputs.suite == 'model-first-follow-up-contract')
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations' || inputs.suite == 'model-first-intents' || inputs.suite == 'model-first-messy-follow-ups' || inputs.suite == 'model-first-follow-up-contract' || inputs.suite == 'model-first-nano-intent-routing')
     name: Evaluate conversation inference
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -258,13 +259,16 @@ jobs:
           test -n "$STRUCTURED_ENTRA_TOKEN"
           echo "::add-mask::$STRUCTURED_ENTRA_TOKEN"
           export STRUCTURED_ENTRA_TOKEN
-          if [[ "$EVAL_SUITE" == model-first-intents || "$EVAL_SUITE" == model-first-messy-follow-ups || "$EVAL_SUITE" == model-first-follow-up-contract ]]; then
+          if [[ "$EVAL_SUITE" == model-first-intents || "$EVAL_SUITE" == model-first-messy-follow-ups || "$EVAL_SUITE" == model-first-follow-up-contract || "$EVAL_SUITE" == model-first-nano-intent-routing ]]; then
             args=()
             if [[ "$EVAL_SUITE" == model-first-messy-follow-ups ]]; then
               args+=(--messy-follow-ups)
             elif [[ "$EVAL_SUITE" == model-first-follow-up-contract ]]; then
               test "$STRUCTURED_DEPLOYMENT" = structured-nano
               args+=(--follow-up-contract)
+            elif [[ "$EVAL_SUITE" == model-first-nano-intent-routing ]]; then
+              test "$STRUCTURED_DEPLOYMENT" = structured-nano
+              args+=(--compare-routing)
             fi
             node e2e/inference/score-intents.mjs "${args[@]}" > reports/intents.json
             jq -e '.results | all((.failure // "invalid_model_output") == "invalid_model_output")' reports/intents.json >/dev/null
