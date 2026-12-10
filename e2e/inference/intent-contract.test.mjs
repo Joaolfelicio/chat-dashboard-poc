@@ -143,3 +143,39 @@ test('the follow-up contract holdout stays within its additional 20 calls', () =
   assert.equal(followUpHoldout.flatMap(chat => chat.turns)
     .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0), 20);
 });
+
+test('a count refinement carries forward temporary filters and keeps the dashboard intact', () => {
+  const dashboard = { ...initialDashboard, filters: {
+    station: 'lakeside', destinationStation: 'union', minDurationMinutes: 20,
+  } };
+  const count = (scope, overrides, prior) => applyIntent(catalog, dataset, dashboard, {
+    type: 'read_only', query: { operation: 'count', scope, overrides },
+  }, [], true, prior);
+  const first = count('current_view', [{ kind: 'set_filter', field: 'destinationStation', value: 'market' }], null);
+  assert.equal(first.count, 18);
+  const followUp = count('previous_count', [{ kind: 'set_filter', field: 'minDurationMinutes', value: 30 }],
+    first.countFilters);
+  assert.equal(followUp.count, 10);
+  assert.strictEqual(followUp.state, dashboard);
+  assert.deepEqual(followUp.countFilters, { station: 'lakeside', destinationStation: 'market', minDurationMinutes: 30 });
+  const cleared = count('previous_count', [{ kind: 'clear_filter', field: 'minDurationMinutes' }],
+    followUp.countFilters);
+  assert.deepEqual(cleared.countFilters, { station: 'lakeside', destinationStation: 'market' });
+  const currentCount = count('current_view', [], cleared.countFilters);
+  assert.deepEqual(currentCount.countFilters, dashboard.filters);
+  assert.equal(count('all_trips', [], currentCount.countFilters).count, 996);
+  assert.deepEqual(count('previous_count', [], null), { outcome: 'clarify', state: dashboard });
+  assert.throws(() => count('previous_count', [], undefined), /invalid_model_output/);
+});
+
+test('the model sees the prior query filters without seeing raw quoted search text', () => {
+  const turn = { message: 'and Fridays for that count', dashboard: current,
+    previousCount: { station: 'market', text: 'switch to bars' } };
+  const request = intentRequest('model', catalog, turn, protectLiterals(turn.message), true);
+  assert.deepEqual(JSON.parse(request.input).previousCount, {
+    filters: { station: 'market', text: '⟦prior search value⟧' },
+  });
+  const count = request.text.format.schema.properties.plan.anyOf.find(shape =>
+    shape.properties.type.enum[0] === 'read_only');
+  assert.deepEqual(count.properties.query.properties.scope.enum, ['current_view', 'all_trips', 'previous_count']);
+});
