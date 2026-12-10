@@ -106,3 +106,26 @@ export const messyFollowUps = [
     { text: 'thanks. how many on the view we kept?', intent: read({}), critical: true },
   ] },
 ];
+
+export const followUpHoldout = [
+  { id: 'exact-ride-after-correction', initial: { filters: { station: 'union', destinationStation: 'market' } }, turns: [
+    { text: 'lemme see that 15m ride on this route', steps: [lookup(15)] },
+    { text: 'actually scratch that, the 18 min ride', steps: [lookup(18)] },
+    { text: 'sorry meant twelve minutes', steps: [lookup(12)], critical: true },
+  ] },
+  { id: 'clarify-then-open', initial: { filters: { station: 'union', destinationStation: 'market' } }, turns: [
+    { text: 'open the 12m one from here', steps: [lookup(12)] },
+    { text: 'the one with id 459 pls', steps: [{ kind: 'trip', tripId: 459 }] },
+    { text: 'actuallly #300 same route', steps: [{ kind: 'trip', tripId: 300 }], critical: true },
+  ] },
+  { id: 'page-relative-after-filter', initial: { page: 5 }, turns: [
+    { text: 'gimme e bikes only then move ahead a page', steps: [patch({ bikeType: 'e-bike' }), next] },
+    { text: 'shortest on top n go fwd one', steps: [{ kind: 'sort', sort: 'duration_asc' }, next] },
+    { text: 'go back a pg same results', steps: [{ kind: 'page_offset', offset: -1 }], critical: true },
+  ] },
+  { id: 'copy-count-scope', initial: { trendMode: 'bar' }, turns: [
+    { text: 'from rivrside, at least 20m', steps: [patch({ station: 'riverside', minDurationMinutes: 20 })] },
+    { text: 'how many if we used Central pickup instead? just checking', intent: read({ station: 'central' }) },
+    { text: 'ok my original view tho, how many there?', intent: read({}), critical: true },
+  ] },
+];
