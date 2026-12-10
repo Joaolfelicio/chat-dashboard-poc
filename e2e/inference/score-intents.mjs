@@ -7,13 +7,16 @@ import { executePlan } from './conversation-actions.mjs';
 import { initialDashboard } from './conversation-cases.mjs';
 import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './intent-contract.mjs';
 import { assistantReply } from './intent-replies.mjs';
-import { followUpHoldout, heldOut, messyFollowUps, replay } from './intent-cases.mjs';
+import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest } from './intent-routing.mjs';
+import { followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay } from './intent-cases.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const followUp = process.argv.includes('--follow-up-contract');
-const groups = followUp ? { messyFollowUps, followUpHoldout } : messy ? { messyFollowUps } : { replay, heldOut };
+const comparison = process.argv.includes('--compare-routing');
+const followUp = comparison || process.argv.includes('--follow-up-contract');
+const groups = comparison ? { routingReplay, routingHoldout }
+  : followUp ? { messyFollowUps, followUpHoldout } : messy ? { messyFollowUps } : { replay, heldOut };
 const showIndex = process.argv.indexOf('--show-request');
 if (showIndex >= 0) {
   const id = process.argv[showIndex + 1];
@@ -21,20 +24,26 @@ if (showIndex >= 0) {
   if (!conversation) throw new Error('Choose a conversation ID, such as literal-compound or read-then-edit.');
   const turn = { message: conversation.turns[0].text, dashboard: { ...initialDashboard, ...conversation.initial } };
   const request = intentRequest('configured-azure-model', catalog, turn, protectLiterals(turn.message), followUp);
-  console.log(JSON.stringify({ ...request, input: JSON.parse(request.input) }, null, 2));
+  const preview = built => ({ ...built, input: JSON.parse(built.input) });
+  const output = comparison ? {
+    single: preview(request), route: preview(routeRequest(request)),
+    extractionExample: preview(routedRequest(request, 'read_only')),
+  } : preview(request);
+  await new Promise(resolve => process.stdout.write(JSON.stringify(output, null, 2) + '\n', resolve));
   process.exit(0);
 }
 
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = followUp ? 80 : 60;
-if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap > callLimit) {
+const callLimit = comparison ? 159 : followUp ? 80 : 60;
+if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
 
 const gpt = client('STRUCTURED', '/openai/v1/responses');
 const results = [];
+let hasSentRequest = false;
 function expected(entry, state) {
   return entry.intent
     ? applyIntent(catalog, dataset, state, entry.intent)
@@ -49,7 +58,12 @@ function typeOf(entry, outcome) {
 }
 
 for (const [group, conversations] of Object.entries(groups)) {
-  for (const chat of conversations) {
+  const runs = conversations.flatMap((chat, index) => {
+    if (!comparison) return [{ chat, arm: 'single' }];
+    const order = index % 2 === 0 ? ['single', 'two_stage'] : ['two_stage', 'single'];
+    return order.map(arm => ({ chat, arm }));
+  });
+  for (const { chat, arm } of runs) {
     let gold = { ...initialDashboard, ...chat.initial };
     let live = gold;
     const history = [];
@@ -60,15 +74,38 @@ for (const [group, conversations] of Object.entries(groups)) {
       let reply;
       const protectedInput = protectLiterals(turn.message);
       for (let repeat = 1; repeat <= (entry.critical ? 3 : 1); repeat++) {
-        if (results.length) await delay(3200);
         let plan;
+        let route;
         let usage;
+        let inferenceMs = 0;
+        const calls = [];
+        async function request(stage, build) {
+          if (hasSentRequest) await delay(3200);
+          hasSentRequest = true;
+          const started = performance.now();
+          let stageUsage;
+          try {
+            const response = await gpt(build);
+            stageUsage = response.usage;
+            return response;
+          } finally {
+            const elapsedMs = performance.now() - started;
+            inferenceMs += elapsedMs;
+            calls.push({ stage, elapsedMs, usage: stageUsage });
+          }
+        }
+        const build = model => intentRequest(model, catalog, turn, protectedInput, followUp);
         const sample = await measure(async () => {
-          const response = await gpt(model => intentRequest(model, catalog, turn, protectedInput, followUp));
+          if (arm === 'two_stage') {
+            const classification = await request('route', model => routeRequest(build(model)));
+            route = decodeRoute(classification.payload);
+          }
+          const response = await request('plan', model => route ? routedRequest(build(model), route) : build(model));
           usage = response.usage;
-          plan = decodeIntent(response.payload);
+          plan = route ? decodeRoutedPlan(response.payload, route) : decodeIntent(response.payload);
           return { observed: applyIntent(catalog, dataset, turn.dashboard, plan, protectedInput.literals, followUp) };
         });
+        sample.elapsedMs = inferenceMs;
         const exact = isDeepStrictEqual(sample.observed, baseline);
         const locallyCorrect = isDeepStrictEqual(sample.observed, contextual);
         const differentEdit = sample.observed?.outcome === 'actions' &&
@@ -78,6 +115,7 @@ for (const [group, conversations] of Object.entries(groups)) {
           message: entry.text, incoming: turn.dashboard, expected: baseline, expectedLocal: contextual,
           ...(followUp ? { recentMessages: turn.recentMessages } : {}),
           plan, usage, ...sample,
+          ...(comparison ? { arm, route, calls, expectedRoute: typeOf(entry, contextual.outcome) } : {}),
           correctType: plan?.type === typeOf(entry, contextual.outcome),
           exact, locallyCorrect, unintended: differentEdit,
           ...(followUp ? { recovered: differentEdit && exact } : {}),
@@ -98,10 +136,19 @@ function summarize(entries) {
   const count = property => entries.filter(entry => entry[property]).length;
   const times = entries.map(entry => entry.elapsedMs).sort((left, right) => left - right);
   const critical = entries.filter(entry => entry.critical);
+  const calls = comparison ? entries.flatMap(entry => entry.calls) : [];
+  const routed = comparison ? entries.filter(entry => entry.arm === 'two_stage') : [];
   return {
     total: entries.length, exact: count('exact'), locallyCorrect: count('locallyCorrect'),
     correctType: count('correctType'), unintended: count('unintended'), failures: count('failure'),
     ...(followUp ? { recovered: count('recovered') } : {}),
+    ...(comparison ? {
+      wrongEdits: count('unintended') - count('recovered'),
+      modelCalls: calls.length,
+      tokenCostUsd: calls.every(call => typeof call.usage?.estimatedUsd === 'number')
+        ? calls.reduce((total, call) => total + call.usage.estimatedUsd, 0) : null,
+      ...(routed.length ? { routerCorrect: routed.filter(entry => entry.route === entry.expectedRoute).length } : {}),
+    } : {}),
     critical: { passed: critical.filter(entry => entry.exact).length, total: critical.length },
     readOnly: {
       passed: entries.filter(entry => entry.expected.outcome === 'read_only' && entry.exact).length,
@@ -110,6 +157,21 @@ function summarize(entries) {
     p95Ms: times[Math.ceil(times.length * 0.95) - 1],
     gate: count('exact') / entries.length >= 0.9 && critical.every(entry => entry.exact) && !count('unintended'),
   };
+}
+
+if (comparison) {
+  const output = {
+    fixture: 'model-first-nano-intent-routing-v1',
+    model: process.env.STRUCTURED_DEPLOYMENT,
+    arms: Object.fromEntries([...Map.groupBy(results, entry => entry.arm)].map(([arm, entries]) => [arm, {
+      summary: summarize(entries),
+      groups: Object.fromEntries([...Map.groupBy(entries, entry => entry.group)]
+        .map(([group, trials]) => [group, summarize(trials)])),
+    }])),
+    results,
+  };
+  await new Promise(resolve => process.stdout.write(JSON.stringify(output, null, 2) + '\n', resolve));
+  process.exit(0);
 }
 
 console.log(JSON.stringify({

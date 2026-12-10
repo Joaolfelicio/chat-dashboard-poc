@@ -129,3 +129,42 @@ export const followUpHoldout = [
     { text: 'ok my original view tho, how many there?', intent: read({}), critical: true },
   ] },
 ];
+
+export const routingReplay = [
+  ...messyFollowUps.filter(chat =>
+    ['correct-open-trip', 'answer-without-moving', 'keep-sort-on-page'].includes(chat.id)),
+  followUpHoldout.find(chat => chat.id === 'clarify-then-open'),
+];
+
+export const routingHoldout = [
+  { id: 'station-count-contrast', initial: { filters: { station: 'market' } }, turns: [
+    { text: 'fri only yeah', steps: [patch({ dayOfWeek: 'friday' })] },
+    { text: 'hypothetically Central pickups instead, what would the count be?', intent: read({ station: 'central' }) },
+    { text: 'leave my view. how many here again?', intent: read({}), critical: true },
+  ] },
+  { id: 'station-edit-contrast', initial: { filters: { station: 'market' } }, turns: [
+    { text: 'fri only yeah', steps: [patch({ dayOfWeek: 'friday' })] },
+    { text: 'Central pickups instead, put them in the view', steps: [patch({ station: 'central' })] },
+    { text: 'leave my view. how many here again?', intent: read({}), critical: true },
+  ] },
+  { id: 'trip-duration-contrast', initial: { filters: { station: 'union', destinationStation: 'market' } }, turns: [
+    { text: 'can u open the 15 min one here', steps: [lookup(15)] },
+    { text: 'no, open the one that took twelve', steps: [lookup(12)] },
+    { text: 'oh then use id 300', steps: [{ kind: 'trip', tripId: 300 }], critical: true },
+  ] },
+  { id: 'filter-duration-contrast', initial: { filters: { station: 'union', destinationStation: 'market' } }, turns: [
+    { text: 'can u open the 15 min one here', steps: [lookup(15)] },
+    { text: 'no, filter this view to twelve min and up', steps: [patch({ minDurationMinutes: 12 })] },
+    { text: 'actually min half an hr, leave the trip open', steps: [patch({ minDurationMinutes: 30 })], critical: true },
+  ] },
+  { id: 'destination-read-contrast', initial: { filters: { station: 'lakeside', destinationStation: 'union' } }, turns: [
+    { text: 'minimum 20 minutes pls', steps: [patch({ minDurationMinutes: 20 })] },
+    { text: 'what if dropoff was Market, just need a count', intent: read({ destinationStation: 'market' }) },
+    { text: 'actually for that count make it a half hour min', intent: read({ destinationStation: 'market', minDurationMinutes: 30 }), critical: true },
+  ] },
+  { id: 'destination-edit-contrast', initial: { filters: { station: 'lakeside', destinationStation: 'union' } }, turns: [
+    { text: 'minimum 20 minutes pls', steps: [patch({ minDurationMinutes: 20 })] },
+    { text: 'make dropoff Market on the dashboard pls', steps: [patch({ destinationStation: 'market' })] },
+    { text: 'actually make it half an hour min', steps: [patch({ minDurationMinutes: 30 })], critical: true },
+  ] },
+];

@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { initialDashboard } from './conversation-cases.mjs';
+import { routingHoldout, routingReplay } from './intent-cases.mjs';
+import { intentRequest } from './intent-contract.mjs';
+import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest } from './intent-routing.mjs';
+import { filterCatalog } from './filter-decisions.mjs';
+
+const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
+const catalog = filterCatalog(dataset.stations, true);
+const request = intentRequest('structured-nano', catalog, {
+  message: 'what if pickup was Central?', dashboard: initialDashboard,
+}, undefined, true);
+const response = plan => ({ status: 'completed', output: [{ content: [
+  { type: 'output_text', text: JSON.stringify({ plan }) },
+] }] });
+const types = extraction => {
+  const schema = extraction.text.format.schema.properties.plan;
+  return (schema.anyOf ?? [schema]).map(shape => shape.properties.type.enum[0]).sort();
+};
+
+test('the classifier can return only an intent label with no actions', () => {
+  const schema = routeRequest(request).text.format.schema.properties.plan;
+  assert.deepEqual(Object.keys(schema.properties), ['type']);
+  assert.equal(decodeRoute(response({ type: 'read_only' })), 'read_only');
+  assert.throws(() => decodeRoute(response({ type: 'edit', steps: [] })), /invalid_model_output/);
+  assert.throws(() => decodeRoute(response({ type: 'unknown' })), /invalid_model_output/);
+});
+
+test('routing constrains extraction and validates the returned intent independently', () => {
+  for (const route of ['read_only', 'trip_lookup', 'edit']) {
+    assert.deepEqual(types(routedRequest(request, route)), ['clarify', route].sort());
+  }
+  assert.deepEqual(types(routedRequest(request, 'clarify')), ['clarify']);
+  assert.throws(() => decodeRoutedPlan(response({ type: 'edit', steps: [] }), 'read_only'), /invalid_model_output/);
+  assert.throws(() => decodeRoutedPlan(response({ type: 'edit', steps: [] }), 'trip_lookup'), /invalid_model_output/);
+  const clarify = { type: 'clarify', reason: 'ambiguous', question: 'Which station?' };
+  assert.deepEqual(decodeRoutedPlan(response(clarify), 'read_only'), clarify);
+  assert.deepEqual(types(request), ['clarify', 'edit', 'read_only', 'trip_lookup']);
+});
+
+test('fresh contrast pairs share their opening turn and the paired run fits its call cap', () => {
+  for (let index = 0; index < routingHoldout.length; index += 2) {
+    const [first, second] = routingHoldout.slice(index, index + 2);
+    assert.deepEqual(first.initial, second.initial);
+    assert.deepEqual(first.turns[0], second.turns[0]);
+  }
+  const totalTrials = [...routingReplay, ...routingHoldout].flatMap(chat => chat.turns)
+    .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0);
+  assert.equal(totalTrials, 53);
+  assert.equal(totalTrials * 3, 159);
+});
