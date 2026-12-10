@@ -241,3 +241,27 @@ The eval does not change the deployed assistant.
 ```sh
 node e2e/inference/score-intents.mjs --compare-routing --show-request station-count-contrast
 ```
+
+## Structured previous count context
+
+The `model-first-nano-previous-count` workflow reruns all 53 paired
+routing trials and adds 20 trials covering clearing a temporary filter,
+using the dashboard view, refining a count after a dashboard edit,
+starting a new conversation, and replacing the previous count.
+
+The full-schema request and the routed extraction request receive the
+effective filters of the most recent successful count in the same
+conversation. The first-stage router request is unchanged. Count plans
+can choose `previous_count`, `current_view`, or `all_trips` and apply
+sparse set or clear overrides. An unavailable previous count requests
+clarification. Count execution preserves dashboard state and records its
+effective filters for the next turn. The evaluator checks both the
+count and the effective filters, so coincidental counts do not pass.
+
+The workflow uses the same deployed GPT nano model in both arms. It
+allows up to 219 model calls for 73 paired trials and preserves the
+previous 53-trial comparison workflow for reproduction.
+
+```sh
+node e2e/inference/score-intents.mjs --previous-count-context --show-request previous-count-in-new-chat
+```

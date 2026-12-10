@@ -8,25 +8,33 @@ import { initialDashboard } from './conversation-cases.mjs';
 import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './intent-contract.mjs';
 import { assistantReply } from './intent-replies.mjs';
 import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest } from './intent-routing.mjs';
-import { followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay } from './intent-cases.mjs';
+import {
+  countContextHoldout, countContextReplay, followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay,
+} from './intent-cases.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const comparison = process.argv.includes('--compare-routing');
+const countContext = process.argv.includes('--previous-count-context');
+const comparison = countContext || process.argv.includes('--compare-routing');
 const followUp = comparison || process.argv.includes('--follow-up-contract');
-const groups = comparison ? { routingReplay, routingHoldout }
+const groups = countContext ? { routingReplay, routingHoldout: countContextReplay, countContextHoldout }
+  : comparison ? { routingReplay, routingHoldout }
   : followUp ? { messyFollowUps, followUpHoldout } : messy ? { messyFollowUps } : { replay, heldOut };
 const showIndex = process.argv.indexOf('--show-request');
 if (showIndex >= 0) {
   const id = process.argv[showIndex + 1];
   const conversation = Object.values(groups).flat().find(chat => chat.id === id);
   if (!conversation) throw new Error('Choose a conversation ID, such as literal-compound or read-then-edit.');
-  const turn = { message: conversation.turns[0].text, dashboard: { ...initialDashboard, ...conversation.initial } };
+  const turn = {
+    message: conversation.turns[0].text, dashboard: { ...initialDashboard, ...conversation.initial },
+    ...(countContext ? { previousCount: null } : {}),
+  };
   const request = intentRequest('configured-azure-model', catalog, turn, protectLiterals(turn.message), followUp);
   const preview = built => ({ ...built, input: JSON.parse(built.input) });
   const output = comparison ? {
-    single: preview(request), route: preview(routeRequest(request)),
+    single: preview(request),
+    route: preview(routeRequest(intentRequest('configured-azure-model', catalog, { ...turn, previousCount: undefined }, undefined, followUp))),
     extractionExample: preview(routedRequest(request, 'read_only')),
   } : preview(request);
   await new Promise(resolve => process.stdout.write(JSON.stringify(output, null, 2) + '\n', resolve));
@@ -36,7 +44,7 @@ if (showIndex >= 0) {
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = comparison ? 159 : followUp ? 80 : 60;
+const callLimit = countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
 if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
@@ -44,13 +52,14 @@ if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <
 const gpt = client('STRUCTURED', '/openai/v1/responses');
 const results = [];
 let hasSentRequest = false;
-function expected(entry, state) {
+function expected(entry, state, previousCount) {
   return entry.intent
-    ? applyIntent(catalog, dataset, state, entry.intent)
+    ? applyIntent(catalog, dataset, state, entry.intent, [], followUp, previousCount)
     : executePlan(catalog, dataset, state, { outcome: entry.outcome ?? 'actions', steps: entry.steps ?? [] });
 }
 
 function typeOf(entry, outcome) {
+  if (countContext && entry.intent?.type === 'read_only') return 'read_only';
   if (followUp && entry.steps?.some(step => ['trip', 'lookup'].includes(step.kind))) return 'trip_lookup';
   if (['actions', 'no_change'].includes(outcome)) return 'edit';
   if (outcome === 'unsupported') return 'clarify';
@@ -66,11 +75,16 @@ for (const [group, conversations] of Object.entries(groups)) {
   for (const { chat, arm } of runs) {
     let gold = { ...initialDashboard, ...chat.initial };
     let live = gold;
+    let previousGoldCount = countContext ? null : undefined;
+    let previousLiveCount = previousGoldCount;
     const history = [];
     for (const [index, entry] of chat.turns.entries()) {
-      const baseline = expected(entry, gold);
-      const contextual = expected(entry, live);
-      const turn = { message: entry.text, recentMessages: history.slice(followUp ? -8 : -4), dashboard: live };
+      const baseline = expected(entry, gold, previousGoldCount);
+      const contextual = expected(entry, live, previousLiveCount);
+      const turn = {
+        message: entry.text, recentMessages: history.slice(followUp ? -8 : -4), dashboard: live,
+        previousCount: previousLiveCount,
+      };
       let reply;
       const protectedInput = protectLiterals(turn.message);
       for (let repeat = 1; repeat <= (entry.critical ? 3 : 1); repeat++) {
@@ -94,16 +108,20 @@ for (const [group, conversations] of Object.entries(groups)) {
             calls.push({ stage, elapsedMs, usage: stageUsage });
           }
         }
-        const build = model => intentRequest(model, catalog, turn, protectedInput, followUp);
+        const build = (model, includeCount = true) => intentRequest(
+          model, catalog, includeCount ? turn : { ...turn, previousCount: undefined }, protectedInput, followUp,
+        );
         const sample = await measure(async () => {
           if (arm === 'two_stage') {
-            const classification = await request('route', model => routeRequest(build(model)));
+            const classification = await request('route', model => routeRequest(build(model, false)));
             route = decodeRoute(classification.payload);
           }
           const response = await request('plan', model => route ? routedRequest(build(model), route) : build(model));
           usage = response.usage;
           plan = route ? decodeRoutedPlan(response.payload, route) : decodeIntent(response.payload);
-          return { observed: applyIntent(catalog, dataset, turn.dashboard, plan, protectedInput.literals, followUp) };
+          return { observed: applyIntent(
+            catalog, dataset, turn.dashboard, plan, protectedInput.literals, followUp, turn.previousCount,
+          ) };
         });
         sample.elapsedMs = inferenceMs;
         const exact = isDeepStrictEqual(sample.observed, baseline);
@@ -114,6 +132,7 @@ for (const [group, conversations] of Object.entries(groups)) {
           caseId: `${chat.id}-${index + 1}`, group, critical: !!entry.critical, repeat,
           message: entry.text, incoming: turn.dashboard, expected: baseline, expectedLocal: contextual,
           ...(followUp ? { recentMessages: turn.recentMessages } : {}),
+          ...(countContext ? { previousCount: turn.previousCount } : {}),
           plan, usage, ...sample,
           ...(comparison ? { arm, route, calls, expectedRoute: typeOf(entry, contextual.outcome) } : {}),
           correctType: plan?.type === typeOf(entry, contextual.outcome),
@@ -122,10 +141,12 @@ for (const [group, conversations] of Object.entries(groups)) {
         });
         if (repeat === 1 && sample.observed) {
           live = sample.observed.state;
+          if (countContext && sample.observed.outcome === 'read_only') previousLiveCount = sample.observed.countFilters;
           if (followUp) reply = assistantReply(dataset, turn.dashboard, sample.observed, plan);
         }
       }
       gold = baseline.state;
+      if (countContext && baseline.outcome === 'read_only') previousGoldCount = baseline.countFilters;
       history.push({ role: 'user', text: entry.text });
       if (reply) history.push({ role: 'assistant', text: reply });
     }
@@ -161,7 +182,7 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: 'model-first-nano-intent-routing-v1',
+    fixture: countContext ? 'model-first-nano-previous-count-v1' : 'model-first-nano-intent-routing-v1',
     model: process.env.STRUCTURED_DEPLOYMENT,
     arms: Object.fromEntries([...Map.groupBy(results, entry => entry.arm)].map(([arm, entries]) => [arm, {
       summary: summarize(entries),

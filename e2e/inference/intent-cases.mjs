@@ -2,9 +2,9 @@ import { conversations } from './conversation-cases.mjs';
 
 const patch = values => ({ kind: 'patch', patch: values });
 const chart = mode => ({ kind: 'chart', mode });
-const read = overrides => ({
+const read = (overrides, scope = 'current_view') => ({
   type: 'read_only', query: {
-    operation: 'count', scope: 'current_view',
+    operation: 'count', scope,
     overrides: Object.entries(overrides).map(([field, value]) => ({ kind: 'set_filter', field, value })),
   },
 });
@@ -166,5 +166,41 @@ export const routingHoldout = [
     { text: 'minimum 20 minutes pls', steps: [patch({ minDurationMinutes: 20 })] },
     { text: 'make dropoff Market on the dashboard pls', steps: [patch({ destinationStation: 'market' })] },
     { text: 'actually make it half an hour min', steps: [patch({ minDurationMinutes: 30 })], critical: true },
+  ] },
+];
+
+const previousCount = overrides => read(overrides, 'previous_count');
+const continueDestinationCount = routingHoldout.find(chat => chat.id === 'destination-read-contrast');
+export const countContextReplay = routingHoldout.map(chat => chat === continueDestinationCount ? {
+  ...chat,
+  turns: chat.turns.map((turn, index) => index === 2 ? {
+    ...turn, intent: previousCount({ minDurationMinutes: 30 }),
+  } : turn),
+} : chat);
+
+export const countContextHoldout = [
+  { id: 'clear-temporary-minimum', initial: { filters: { station: 'market', destinationStation: 'union' } }, turns: [
+    { text: 'how many if they ended at lakeside and rode 20 mins or more? just checking',
+      intent: read({ destinationStation: 'lakeside', minDurationMinutes: 20 }) },
+    { text: 'for that count, drop the minimum only',
+      intent: { type: 'read_only', query: { operation: 'count', scope: 'previous_count',
+        overrides: [{ kind: 'clear_filter', field: 'minDurationMinutes' }] } } },
+    { text: 'ok now how many in the actual dashboard?', intent: read({}), critical: true },
+  ] },
+  { id: 'same-count-after-edit', initial: { filters: { station: 'market' } }, turns: [
+    { text: 'if pickup was Union how many trips? leave the dashboard', intent: read({ station: 'union' }) },
+    { text: 'make the dashboard show Riverside starts now', steps: [patch({ station: 'riverside' })] },
+    { text: 'go back to that count you gave me, but just Fridays this time',
+      intent: previousCount({ dayOfWeek: 'friday' }), critical: true },
+  ] },
+  { id: 'previous-count-in-new-chat', initial: { filters: { station: 'riverside' } }, turns: [
+    { text: 'and for that last count just Fridays', intent: previousCount({ dayOfWeek: 'friday' }) },
+    { text: 'i mean count whats on this dashboard now', intent: read({}) },
+    { text: 'thx, for that count do Fri only', intent: previousCount({ dayOfWeek: 'friday' }), critical: true },
+  ] },
+  { id: 'replace-previous-count-context', initial: { filters: { station: 'central' } }, turns: [
+    { text: 'if pickup was Market, whats the count?', intent: read({ station: 'market' }) },
+    { text: 'now count trips on my dashboard only', intent: read({}) },
+    { text: 'make that last count Wednesdays', intent: previousCount({ dayOfWeek: 'wednesday' }), critical: true },
   ] },
 ];
