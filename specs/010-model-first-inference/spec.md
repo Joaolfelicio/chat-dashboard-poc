@@ -168,3 +168,24 @@ node e2e/inference/score-intents.mjs --show-request read-then-edit
 The live GitHub entry point is **Foundry model evaluation** with suite
 `model-first-intents`. The quality gate remains at least 90% exact
 outcomes, all critical trials correct, and zero unintended edits.
+
+## Messy follow-up suite for GPT nano
+
+Run `model-first-messy-follow-ups` in the Foundry model evaluation
+workflow. This suite keeps the v1 typed contract and the existing
+structured-output GPT nano deployment. It adds ten four-turn
+conversations and repeats each final guard turn three times in total
+for up to 60 calls. It runs independently of the original 58-trial suite.
+
+The cases cover trip corrections, ambiguous lookups, literal search and
+chart carryover, keeping an existing duration or route filter after a
+correction, relative paging after a sort, and counts with temporary
+overrides. Earlier user turns and the current dashboard are supplied as
+context. Assistant replies are not replayed in this suite. The evaluator
+checks exact state, turn-local correctness and unintended changes.
+
+To preview the synthetic request offline, run:
+
+```sh
+node e2e/inference/score-intents.mjs --messy-follow-ups --show-request correct-open-trip
+```

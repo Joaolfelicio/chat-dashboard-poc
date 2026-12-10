@@ -40,3 +40,69 @@ export const heldOut = [
     { text: 'how many match? only asking', intent: read({}) },
   ] },
 ];
+
+const lookup = minutes => ({ kind: 'lookup', departure: 'union', arrival: 'market', minutes });
+const next = { kind: 'page_offset', offset: 1 };
+
+export const messyFollowUps = [
+  { id: 'correct-open-trip', turns: [
+    { text: 'only rides leavin unon', steps: [patch({ station: 'union' })] },
+    { text: 'and end at markit', steps: [patch({ destinationStation: 'market' })] },
+    { text: 'can u pull up the 15 min ride on that route?', steps: [lookup(15)] },
+    { text: 'wait no the 12 min one', steps: [lookup(12)], critical: true },
+  ] },
+  { id: 'answer-without-moving', initial: { page: 2, trendMode: 'bar' }, turns: [
+    { text: 'all the bikes that left Central', steps: [patch({ station: 'central' })] },
+    { text: 'just tues pls', steps: [patch({ dayOfWeek: 'tuesday' })] },
+    { text: 'leave this as is, how many if it was Fri instead?', intent: read({ dayOfWeek: 'friday' }) },
+    { text: 'and what about if they STARTED in Market instead of Central? still tues', intent: read({ station: 'market' }), critical: true },
+  ] },
+  { id: 'only-change-the-search', turns: [
+    { text: 'put the chart on bars for a sec', steps: [chart('bar')] },
+    { text: 'actually back to line', steps: [chart('line')] },
+    { text: 'table search “bars please” exactly', steps: [patch({ text: 'bars please' })] },
+    { text: 'oops replace the search w/ “next page”', steps: [patch({ text: 'next page' })], critical: true },
+  ] },
+  { id: 'resolve-one-part', turns: [
+    { text: 'at least 25 mins and starts at Central', steps: [patch({ station: 'central', minDurationMinutes: 25 })] },
+    { text: 'oops pickup at the dock my team uses, and make it 40 min minimum', outcome: 'clarify' },
+    { text: 'Union is the pickup, and yes 40+', steps: [patch({ station: 'union', minDurationMinutes: 40 })] },
+    { text: 'wait pickup Market. only change the pickup', steps: [patch({ station: 'market' })], critical: true },
+  ] },
+  { id: 'resolve-after-partial-edit-guard', turns: [
+    { text: 'only eletric ones', steps: [patch({ bikeType: 'e-bike' })] },
+    { text: 'trips at least half an hr from the dock by my office', outcome: 'clarify' },
+    { text: 'its Lakeside. keep the half hour min', steps: [patch({ station: 'lakeside', minDurationMinutes: 30 })] },
+    { text: 'how many now? just askin', intent: read({}), critical: true },
+  ] },
+  { id: 'keep-sort-on-page', initial: { page: 3 }, turns: [
+    { text: 'go shortest first and go to next pg', steps: [{ kind: 'sort', sort: 'duration_asc' }, next] },
+    { text: 'another page pls', steps: [next] },
+    { text: 'actually longest first, then next', steps: [{ kind: 'sort', sort: 'duration_desc' }, next] },
+    { text: 'same sort, previous pg', steps: [{ kind: 'page_offset', offset: -1 }], critical: true },
+  ] },
+  { id: 'month-replace-keep-bike', turns: [
+    { text: 'may 2026 and only electric bicycles', steps: [patch({ dateFrom: '2026-05-01', dateTo: '2026-05-31', bikeType: 'e-bike' })] },
+    { text: 'sorry june, not may', steps: [patch({ dateFrom: '2026-06-01', dateTo: '2026-06-30' })] },
+    { text: 'yea same e bike restriction', steps: [] },
+    { text: 'take off the month, still elec', steps: [patch({ dateFrom: null, dateTo: null })], critical: true },
+  ] },
+  { id: 'clear-one-keep-the-route', turns: [
+    { text: 'start market end union please', steps: [patch({ station: 'market', destinationStation: 'union' })] },
+    { text: 'only over 20 min, i mean 20 or longer', steps: [patch({ minDurationMinutes: 20 })] },
+    { text: 'actually min 45, same route', steps: [patch({ minDurationMinutes: 45 })] },
+    { text: 'forget that minimum, leave market to union alone', steps: [patch({ minDurationMinutes: null })], critical: true },
+  ] },
+  { id: 'do-not-repeat-the-chart-command', turns: [
+    { text: 'bars and only weekend rides', steps: [chart('bar'), patch({ dayType: 'weekend' })] },
+    { text: 'nvm line chart, weekends stay', steps: [chart('line')] },
+    { text: 'search value is “go back to bars”', steps: [patch({ text: 'go back to bars' })] },
+    { text: 'clear just the search; no chart change', steps: [patch({ text: null })], critical: true },
+  ] },
+  { id: 'temporary-destination-override', turns: [
+    { text: 'Lakeside pickups, Union dropoffs', steps: [patch({ station: 'lakeside', destinationStation: 'union' })] },
+    { text: 'and at least 20m', steps: [patch({ minDurationMinutes: 20 })] },
+    { text: 'quick q how many if dropoff was Market? leave dashboard', intent: read({ destinationStation: 'market' }) },
+    { text: 'thanks. how many on the view we kept?', intent: read({}), critical: true },
+  ] },
+];
