@@ -226,3 +226,42 @@ operation. Validation rejected it before changing the dashboard. The
 candidate missed the existing quality gate even after accounting for the
 three recoveries. GPT nano remains the only candidate in this suite, and
 the run did not change pilot inference.
+
+## Nano follow-up contract results
+
+The same GPT-5.4-nano deployment replayed the 60 messy trials and ran 20
+trials from four new conversations. The new contract groups trip lookup
+separately from edits, introduces explicit next and previous page
+actions, and replays the observed assistant reply between turns. This
+run tests those three changes together. The table compares distinct live
+runs, so it cannot isolate the effect of any one change. [Live run and per-trial artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48464171849)
+
+| Measure | Prior messy replay | Revised messy replay | Revised fresh cases |
+| --- | ---: | ---: | ---: |
+| Exact | 42/60 | 53/60 | 10/20 |
+| Correct given incoming state | 46/60 | 56/60 | 13/20 |
+| Critical trials correct | 24/30 | 26/30 | 5/12 |
+| Read-only trials correct end to end | 11/11 | 10/11 | 0/4 |
+| Wrong state changes, excluding recoveries | 3 | 2 | 6 |
+| Invalid plans or provider failures | 1 | 0 | 0 |
+| Inference p95, excluding request pacing | 9701 ms | 2675 ms | 2383 ms |
+
+The exact score across the revised groups was 63/80. “Go shortest first
+and go to next pg” produced sort followed by next-page and landed on
+page 2. In the replay trip correction, one trial ran the exact lookup
+and correctly asked for clarification on the live state. The chat
+still missed the end-to-end result because nano had skipped the original
+pickup filter. Another repeat made a route filter edit when the user
+was correcting the trip.
+
+The fresh cases expose the main remaining issue. Nano applied a
+duration filter for an ambiguous trip lookup and later paged when
+the user supplied a trip ID. In the fresh count conversation, nano
+changed the pickup to Central when the user asked for a temporary
+count. The subsequent three read-only trials counted the altered
+view correctly given their incoming state, but answered 111 instead
+of the intended 115 for the original view.
+
+The combined suite missed the quality gate. Keep GPT nano as the
+experimental candidate and retain the deployed pilot behavior. The
+evaluator used simulated assistant reply wording and synthetic data.
