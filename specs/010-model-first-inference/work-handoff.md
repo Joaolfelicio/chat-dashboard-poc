@@ -153,3 +153,12 @@ as much in estimated model tokens. The two-call nano control scored
 13/17 in that run and 17/17 in the router run. The single-call result
 needs a broader replay and a fresh blind holdout before adoption.
 [Single-call screening results](evidence.md#single-call-luna-screening)
+
+The full paired run extended the screen to 105 trials per path. On the
+original attempts, one-call GPT-5.6 Luna scored 91/105 versus 93/105 for
+two-call GPT-5.4-nano, with one wrong edit each. Median inference was
+1.72 seconds versus 2.83 seconds. Luna was throttled eight times. A
+separate fixed-input retry recovered seven exact outcomes, and both
+paths still missed the rollout gate. The smaller screen's perfect
+accuracy did not carry over to the broader cases.
+[Full evaluation and retry findings](evidence.md#full-single-call-gpt-56-luna-evaluation)

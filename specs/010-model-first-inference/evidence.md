@@ -520,3 +520,68 @@ The pilot continues on its existing path.
 The two benchmarks used 170 model calls and an estimated USD 0.05342
 in model tokens combined. The Azure budget remained EUR 10. Azure
 reported EUR 1.21 of subscription spend before the tests.
+
+## Full single-call GPT-5.6 Luna evaluation
+
+Each path ran the full 88-trial comparison and the separate 17-trial
+independent fixture. That is 105 trials per path across 21
+conversations and 63 distinct turns. The provider returned throttling
+and server errors, so the workflow failed its provider-health check
+after collecting all attempts. The uploaded report preserves those
+failures as incorrect outcomes. [Full live run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49008502452)
+
+| Measure | Two-call GPT-5.4-nano | One-call GPT-5.6 Luna |
+| --- | ---: | ---: |
+| Exact, all trials | 93/105 | 91/105 |
+| Correct given incoming live state | 100/105 | 91/105 |
+| Exact on the 88 broader trials | 76/88 | 74/88 |
+| Exact on the 17 independent trials | 17/17 | 17/17 |
+| First attempts correct | 55/63 | 59/63 |
+| Conversations correct on every first attempt | 18/21 | 18/21 |
+| Read-only trials correct end to end | 44/45 | 36/45 |
+| Critical trials correct | 58/63 | 51/63 |
+| Wrong edits | 1 | 1 |
+| Provider failures | 1 HTTP 500 | 8 HTTP 429 |
+| Invalid plans | 1 | 0 |
+| Model calls | 210 | 105 |
+| Inference p50 / p95, all attempts | 2834 / 3651 ms | 1724 / 2553 ms |
+| Estimated USD for calls with usage | 0.06517 | 0.06047 |
+
+The cost totals cover 209 of 210 nano calls and 97 of 105 Luna calls,
+because the providers did not return usage on the failed requests.
+Luna's median inference was about 1.11 seconds faster despite using
+the full schema in its single request. These timings cover provider
+calls and exclude benchmark pacing, data serving, and rendering.
+
+The broader suite uncovered issues the independent screen did not.
+Luna selected the previous count twice when no previous count was
+available and asked for clarification on other explicit count
+requests. On one repeat of “same sort, previous pg,” it returned
+next-page and moved the dashboard from page 2 to page 3. The nano
+control also made one wrong edit by turning a count refinement into a
+weekday filter change. Neither arm cleared the rollout gate.
+
+### Provider-error diagnostic
+
+Only the nine provider errors were retried, once each, with 20 seconds
+between requests and the original incoming dashboard, previous count,
+and chat history. The failed nano extraction reused its original
+successful route. All nine requests returned successfully. Luna
+returned seven exact outcomes and one unnecessary clarification.
+Nano returned one exact outcome. None of these retries caused a
+wrong edit.
+
+Replacing only the failed trials on those fixed inputs would give
+98/105 for Luna and 94/105 for nano. This is a diagnostic rather than
+a new end-to-end score because later turns still reflect the original
+run and the retries were selectively paced. Keep 91/105 and 93/105 as
+the as-run scores. On valid-plan turns, omitting provider failures and
+rejected plans, Luna inference p50/p95 was 1738/2635 ms, versus
+2839/3651 ms for nano.
+
+The main run and diagnostic used 324 calls and reported approximately
+USD 0.1315 in estimated model tokens, including USD 0.00585 for the
+diagnostic. The EUR 10 budget was unchanged. GPT-5.6 Luna remains a
+promising latency candidate. Address count-scope errors and
+wrong-direction paging, and measure throttling on the intended serving
+setup before promotion.
