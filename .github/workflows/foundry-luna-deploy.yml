@@ -1,0 +1,64 @@
+name: Provision Foundry Luna eval deployments
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-evaluation
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: pilot-deploy
+    timeout-minutes: 12
+    permissions:
+      id-token: write
+    env:
+      FOUNDRY_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
+      FOUNDRY_GROUP: rg-chat-dashboard-eval
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.PILOT_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ vars.PILOT_TENANT_ID }}
+          subscription-id: ${{ vars.PILOT_SUBSCRIPTION_ID }}
+      - name: Provision the two Global Standard evaluation models
+        run: |
+          set -euo pipefail
+          host="${FOUNDRY_ENDPOINT#https://}"
+          host="${host%/}"
+          account="${host%%.*}"
+          [[ "$account" =~ ^[a-zA-Z0-9-]+$ ]]
+          case "${host#*.}" in
+            services.ai.azure.com|cognitiveservices.azure.com|openai.azure.com) ;;
+            *) exit 1 ;;
+          esac
+
+          provision() {
+            local name="$1" model="$2" version="$3"
+            local deployment
+            deployment=$(az cognitiveservices account deployment list \
+              --resource-group "$FOUNDRY_GROUP" --name "$account" -o json |
+              jq -c --arg name "$name" '[.[] | select(.name==$name)][0]')
+            if [[ "$deployment" == null ]]; then
+              az cognitiveservices account deployment create \
+                --resource-group "$FOUNDRY_GROUP" --name "$account" \
+                --deployment-name "$name" --model-name "$model" \
+                --model-version "$version" --model-format OpenAI \
+                --sku-name GlobalStandard --sku-capacity 5 \
+                --only-show-errors -o none
+            fi
+            az cognitiveservices account deployment show --resource-group "$FOUNDRY_GROUP" \
+              --name "$account" --deployment-name "$name" -o json |
+              jq -e --arg model "$model" --arg version "$version" '
+                .properties.model.name==$model and .properties.model.version==$version
+                and .properties.provisioningState=="Succeeded" and .sku.name=="GlobalStandard"'
+          }
+
+          provision router-gpt-6-luna gpt-6-luna 2026-09-22
+          provision router-gpt-5-6-luna gpt-5.6-luna 2026-07-09
