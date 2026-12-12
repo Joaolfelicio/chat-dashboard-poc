@@ -57,13 +57,20 @@ evidence](evidence.md) for the other revisions, case details and reports.
    assistant, measure time to acknowledgement and time to final result,
    with individual spans for routing, extraction, data fetch, and
    rendering. Include warm and cold data-service calls.
-2. **Keep both calls and shrink what the router receives.** Its only
-   output is the intent. Test whether the latest message, recent turns,
-   and structured context are enough, with the full dashboard catalog
-   reserved for extraction. Keep the current two-stage path as a
-   control. Rerun the 73 cases, add fresh filters and larger catalogs,
-   and check exactness, wrong edits, and p50/p95. Keep reasoning and
-   extraction fixed for this first comparison.
+2. **Keep routing first and benchmark a faster classifier.** Removing
+   the filter catalog reduced router input tokens, but the median
+   router latency moved by only 14 ms in the paired experiment and the
+   compact path made more wrong edits. Keep full-catalog nano as the
+   control. Test lower reasoning effort on the router or GPT-6 Luna as
+   the router, one change per run, with the current nano extraction
+   fixed. Measure routing accuracy, exact outcomes, wrong edits, and
+   stage latency. Azure lists Luna for structured Responses and for
+   the separate Decisions API. Confirm availability and quota before
+   comparing the two interfaces. Neither alternative has been
+   benchmarked here.
+   [Compact router evidence](evidence.md#full-catalog-versus-compact-gpt-nano-routing)
+   · [Azure model catalog](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure?view=foundry)
+   · [Azure Decisions API](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/decisions)
 3. **Tune extraction one variable at a time.** Measure prompt size and
    reasoning/output tokens before reducing the budget or effort. Measure
    cached versus uncached requests once the stable per-dashboard
@@ -101,3 +108,11 @@ For an initial integration, use one business dashboard, one filter,
 one chart and one read-only follow-up with the existing assistant and
 approved data interface. Measure that end to end before deciding whether
 to split services or change inference paths.
+
+
+## Lower-priority UI backlog
+
+- Prototype server-sent events (SSE) to expose progress from the
+  server. Evaluate a small chat status for interpreting a request and
+  a syncing status while refreshing the dashboard. Measure time to
+  acknowledgement and time to the completed result separately.

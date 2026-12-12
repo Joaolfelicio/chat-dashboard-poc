@@ -391,3 +391,73 @@ Keep always routing first as the leading candidate. Its exact score
 was 71/73 here and 62/73 in the previous run of the same suite.
 Neither path cleared the overall rollout gate. The pilot continues
 to use its existing inference path.
+
+## Full-catalog versus compact GPT nano routing
+
+Both paths used two calls to the same deployment. The compact router
+dropped the catalog from stage one. Stage two retained the full
+catalog and count context. Each path ran 73 replay trials and 15 trials
+from nine fresh turns written alongside the implementation. [Live run
+and per-trial artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48998180268)
+
+| Measure | Full catalog | Compact router |
+| --- | ---: | ---: |
+| Exact | 76/88 | 72/88 |
+| Exact on the 73 replay trials | 67/73 | 60/73 |
+| Exact on the 15 fresh trials | 9/15 | 12/15 |
+| Correct router decisions | 84/88 | 82/88 |
+| Critical trials correct | 44/51 | 40/51 |
+| Wrong edits | 1 | 3 |
+| Invalid plans | 0 | 2 |
+| Model calls | 176 | 176 |
+| Router median input tokens | 578 | 311 |
+| Router p50 / p95 | 1103 / 1581 ms | 1089 / 1498 ms |
+| Extraction p50 / p95 | 1643 / 2425 ms | 1677 / 2511 ms |
+| Combined inference p50 / p95 | 2760 / 3893 ms | 2817 / 3609 ms |
+| Estimated token cost for the run | USD 0.05572 | USD 0.05128 |
+
+The smaller request saved 267 median input tokens on the router.
+Median router time changed by 14 ms. On the 39 first attempts where
+both arms had identical dialogue and dashboard input, both routed
+35/39 correctly and their median routing times were about 1.1 seconds.
+The overall p95 fell by 284 ms, while the combined median rose by
+58 ms. These results do not establish a reliable speed gain. Timing
+covers provider calls and excludes benchmark pacing, data serving,
+and rendering.
+
+Both routers sometimes mistook “for that same number, weekdays instead
+of sunday” for a dashboard edit. Recomputing exact, turn-local, and
+wrong-edit results using the corrected no-op oracle below changed no
+grades from the primary run. Neither arm passed the release gate.
+
+### Independent audit and blind holdout
+
+A separate reviewer wrote and labeled four conversations before
+seeing the implementation, existing cases, model, or results. It
+chose a unique route-duration fixture match before the run and then
+audited the source without seeing any scores. The four conversations
+cover a count/edit wording pair with different subsequent page
+positions, a count refinement after a chart change, and a trip
+clarification followed by an exact lookup.
+
+The audit found that the expected-state executor could reset the page
+on a same-value filter patch, while the actual plan executor correctly
+preserved it. The harness now uses the same no-op semantics. It also
+found that the exact score ignores whether clarification wording is
+helpful, repeated trials are correlated, and the two paths can see
+different histories after an earlier error. Report the blind results
+separately and use first-attempt and matched-input slices to interpret
+the aggregate. The audit found no direct gold-label leak. It did flag
+that a prior quoted search can reappear in the dashboard state sent to
+the model. That is still an open eval item.
+
+Both paths got 9/9 distinct turns and 17/17 trials with no wrong edits.
+The count/edit pair ended on pages 4 and 2 respectively, and counts
+remained read-only. In the ambiguous trip case, both paths asked for
+the duration and opened trip #555 after the user supplied it. The full
+router's clarification also offered to pick the first matching ride.
+Router p50 was 1081 ms full versus 1071 ms compact. Combined p50 was
+2692 ms full versus 2788 ms compact. The p95 on 17 trials is the largest
+observed value, so this small holdout is a quality spot check and not
+strong evidence for tail latency. Keep the full-catalog router as the
+control. [Independent blind run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49001024020)
