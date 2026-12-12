@@ -58,3 +58,19 @@ export function decodeRoutedPlan(payload, route) {
   if (!plan || ![route, 'clarify'].includes(plan.type)) throw new Error('invalid_model_output');
   return plan;
 }
+
+export async function verifyProposedEdit(plan, classify) {
+  if (plan?.type !== 'edit' || !Array.isArray(plan.steps) || plan.steps.length === 0) return { plan };
+
+  const verificationRoute = await classify();
+  if (verificationRoute === 'edit') return { plan, verificationRoute };
+
+  return {
+    plan: {
+      type: 'clarify',
+      reason: 'ambiguous',
+      question: 'Should I change the dashboard or keep the current view?',
+    },
+    verificationRoute,
+  };
+}

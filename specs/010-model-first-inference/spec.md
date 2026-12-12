@@ -265,3 +265,19 @@ previous 53-trial comparison workflow for reproduction.
 ```sh
 node e2e/inference/score-intents.mjs --previous-count-context --show-request previous-count-in-new-chat
 ```
+
+## Selective dashboard edit verification
+
+The `model-first-nano-selective-verification` workflow reruns the same
+73 previous-count trials per arm. Both paths use the same nano deployment,
+structured count context, and intent router. The always-two-call arm
+routes before extracting. The selective arm extracts a full plan first,
+then calls the intent router only for a nonempty edit proposal. The
+router sees the usual dashboard and transcript without the proposed
+plan. If it disagrees, the assistant asks for clarification and preserves
+the dashboard. A verification failure also prevents execution. The
+experiment does not add a third model call.
+
+The report compares exact and turn-local results, wrong edits, request
+counts, vetoes, and inference p95 overall and on expected read-only
+turns. The upper bound is 292 model calls. The pilot path is separate.
