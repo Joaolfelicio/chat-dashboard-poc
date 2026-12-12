@@ -45,3 +45,6 @@ See the [developer quickstart](specs/001-chat-dashboard/quickstart.md) for setup
 the [evaluation index](specs/001-chat-dashboard/evals.md) for suites and results,
 and the [Decision tree](specs/001-chat-dashboard/decision-tree.md) for the chat
 request flow.
+
+For the model and routing comparisons, latency measurements, and integration
+recommendations, see the [dashboard inference handoff](specs/010-model-first-inference/work-handoff.md).
