@@ -26,6 +26,7 @@ on:
           - model-first-nano-compact-router
           - model-first-nano-blind-router
           - model-first-luna-routers
+          - model-first-luna-single-call
       preflight:
         description: Verified region, access, quota, data handling, and evaluation-month budget
         required: true
@@ -40,7 +41,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers' && inputs.suite != 'model-first-luna-single-call'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -223,7 +224,7 @@ jobs:
           retention-days: 14
 
   model-first-hybrid:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations' || inputs.suite == 'model-first-intents' || inputs.suite == 'model-first-messy-follow-ups' || inputs.suite == 'model-first-follow-up-contract' || inputs.suite == 'model-first-nano-intent-routing' || inputs.suite == 'model-first-nano-previous-count' || inputs.suite == 'model-first-nano-selective-verification' || inputs.suite == 'model-first-nano-compact-router' || inputs.suite == 'model-first-nano-blind-router' || inputs.suite == 'model-first-luna-routers')
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'model-first-hybrid' || inputs.suite == 'model-first-conversations' || inputs.suite == 'model-first-intents' || inputs.suite == 'model-first-messy-follow-ups' || inputs.suite == 'model-first-follow-up-contract' || inputs.suite == 'model-first-nano-intent-routing' || inputs.suite == 'model-first-nano-previous-count' || inputs.suite == 'model-first-nano-selective-verification' || inputs.suite == 'model-first-nano-compact-router' || inputs.suite == 'model-first-nano-blind-router' || inputs.suite == 'model-first-luna-routers' || inputs.suite == 'model-first-luna-single-call')
     name: Evaluate conversation inference
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -270,7 +271,7 @@ jobs:
           test -n "$STRUCTURED_ENTRA_TOKEN"
           echo "::add-mask::$STRUCTURED_ENTRA_TOKEN"
           export STRUCTURED_ENTRA_TOKEN
-          if [[ "$EVAL_SUITE" == model-first-intents || "$EVAL_SUITE" == model-first-messy-follow-ups || "$EVAL_SUITE" == model-first-follow-up-contract || "$EVAL_SUITE" == model-first-nano-intent-routing || "$EVAL_SUITE" == model-first-nano-previous-count || "$EVAL_SUITE" == model-first-nano-selective-verification || "$EVAL_SUITE" == model-first-nano-compact-router || "$EVAL_SUITE" == model-first-nano-blind-router || "$EVAL_SUITE" == model-first-luna-routers ]]; then
+          if [[ "$EVAL_SUITE" == model-first-intents || "$EVAL_SUITE" == model-first-messy-follow-ups || "$EVAL_SUITE" == model-first-follow-up-contract || "$EVAL_SUITE" == model-first-nano-intent-routing || "$EVAL_SUITE" == model-first-nano-previous-count || "$EVAL_SUITE" == model-first-nano-selective-verification || "$EVAL_SUITE" == model-first-nano-compact-router || "$EVAL_SUITE" == model-first-nano-blind-router || "$EVAL_SUITE" == model-first-luna-routers || "$EVAL_SUITE" == model-first-luna-single-call ]]; then
             args=()
             if [[ "$EVAL_SUITE" == model-first-messy-follow-ups ]]; then
               args+=(--messy-follow-ups)
@@ -292,11 +293,15 @@ jobs:
             elif [[ "$EVAL_SUITE" == model-first-nano-blind-router ]]; then
               test "$STRUCTURED_DEPLOYMENT" = structured-nano
               args+=(--blind-router-holdout)
-            elif [[ "$EVAL_SUITE" == model-first-luna-routers ]]; then
+            elif [[ "$EVAL_SUITE" == model-first-luna-routers || "$EVAL_SUITE" == model-first-luna-single-call ]]; then
               test "$STRUCTURED_DEPLOYMENT" = structured-nano
               : "${LUNA6_ROUTER_DEPLOYMENT:?Configure the GPT-6 Luna deployment}"
               : "${LUNA56_ROUTER_DEPLOYMENT:?Configure the GPT-5.6 Luna deployment}"
-              args+=(--compare-luna-routers)
+              if [[ "$EVAL_SUITE" == model-first-luna-single-call ]]; then
+                args+=(--compare-luna-single-call)
+              else
+                args+=(--compare-luna-routers)
+              fi
             fi
             node e2e/inference/score-intents.mjs "${args[@]}" > reports/intents.json
             jq -e '.results | all((.failure // "invalid_model_output") == "invalid_model_output")' reports/intents.json >/dev/null

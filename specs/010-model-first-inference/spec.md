@@ -329,3 +329,11 @@ the verified Luna deployment names in `LUNA6_ROUTER_DEPLOYMENT` and
 `LUNA56_ROUTER_DEPLOYMENT`. Set each corresponding input and output
 price variable if reporting token cost. Confirm quota and request
 routing availability for the configured resource before dispatch.
+
+The `model-first-luna-single-call` workflow reuses both deployed Luna
+models and the frozen 17-trial screening set. GPT-6 Luna and GPT-5.6
+Luna each receive the full typed extraction request as one call.
+The control still classifies and extracts with two nano calls. The
+same schema, data fixture, and read-only state assertions apply. No
+new deployment is needed. The total cap is 68 requests. Use a fresh
+independent holdout before promoting any candidate from this screen.
