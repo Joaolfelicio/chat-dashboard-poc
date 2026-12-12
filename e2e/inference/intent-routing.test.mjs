@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { countTrips, executePlan } from './conversation-actions.mjs';
 import { initialDashboard } from './conversation-cases.mjs';
-import { compactRouterHoldout, routingHoldout, routingReplay } from './intent-cases.mjs';
+import { blindRouterHoldout, compactRouterHoldout, routingHoldout, routingReplay } from './intent-cases.mjs';
 import { intentRequest } from './intent-contract.mjs';
 import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest, verifyProposedEdit } from './intent-routing.mjs';
 import { filterCatalog } from './filter-decisions.mjs';
@@ -79,4 +80,24 @@ test('compact routing removes only the catalog and leaves extraction context int
   assert.deepEqual(JSON.parse(routedRequest(request, 'read_only').input).filterCatalog, filterCatalog);
   assert.equal(compactRouterHoldout.flatMap(chat => chat.turns)
     .reduce((total, turn) => total + (turn.critical ? 3 : 1), 0), 15);
+});
+
+test('the blind fixture has enough trips for both page paths and a unique exact lookup', () => {
+  const [first, second] = blindRouterHoldout;
+  assert.deepEqual(first.initial, second.initial);
+  assert.equal(countTrips(dataset, first.initial.filters), 33);
+  assert.equal(countTrips(dataset, { ...first.initial.filters, bikeType: 'e-bike' }), 11);
+  const lookup = blindRouterHoldout.at(-1).turns.at(-1).steps[0];
+  const outcome = executePlan(catalog, dataset, initialDashboard, { outcome: 'actions', steps: [lookup] });
+  assert.equal(outcome.state.selectedTripId, 555);
+  assert.equal(blindRouterHoldout.flatMap(chat => chat.turns)
+    .reduce((total, turn) => total + (turn.critical ? 3 : 1), 0), 17);
+});
+
+test('a same-value expected filter patch leaves the page where the actual executor would', () => {
+  const state = { ...initialDashboard, filters: { station: 'market' }, page: 3 };
+  const plan = { outcome: 'actions', steps: [
+    { kind: 'patch', patch: { station: 'market' } }, { kind: 'page_offset', offset: 1 },
+  ] };
+  assert.equal(executePlan(catalog, dataset, state, plan).state.page, 4);
 });
