@@ -15,7 +15,8 @@ import {
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const lunaComparison = process.argv.includes('--compare-luna-routers');
+const lunaSingleComparison = process.argv.includes('--compare-luna-single-call');
+const lunaComparison = lunaSingleComparison || process.argv.includes('--compare-luna-routers');
 const blindComparison = lunaComparison || process.argv.includes('--blind-router-holdout');
 const compactComparison = blindComparison || process.argv.includes('--compare-compact-router');
 const selectiveComparison = process.argv.includes('--verify-edits-only');
@@ -53,17 +54,17 @@ if (showIndex >= 0) {
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = lunaComparison ? 102 : blindComparison ? 68 : compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
-if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (lunaComparison ? 6 : compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
+const callLimit = lunaSingleComparison ? 68 : lunaComparison ? 102 : blindComparison ? 68 : compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
+if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (lunaSingleComparison ? 4 : lunaComparison ? 6 : compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
 
 const gpt = client('STRUCTURED', '/openai/v1/responses');
-const lunaRouters = lunaComparison ? {
+const lunaClients = lunaComparison ? {
   gpt6_luna: client('LUNA6_ROUTER', '/openai/v1/responses', 'STRUCTURED'),
   gpt56_luna: client('LUNA56_ROUTER', '/openai/v1/responses', 'STRUCTURED'),
 } : {};
-const armNames = ['two_stage', ...Object.keys(lunaRouters)];
+const armNames = ['two_stage', ...Object.keys(lunaClients)];
 const results = [];
 let hasSentRequest = false;
 function expected(entry, state, previousCount) {
@@ -135,12 +136,15 @@ for (const [group, conversations] of Object.entries(groups)) {
         async function classify(stage) {
           const response = await request(stage, model => routeRequest(build(model, false), {
             includeCatalog: arm !== 'compact_router',
-          }), lunaRouters[arm] ?? gpt);
+          }), lunaClients[arm] ?? gpt);
           return decodeRoute(response.payload);
         }
         const sample = await measure(async () => {
-          if (arm === 'two_stage' || arm === 'compact_router' || lunaRouters[arm]) route = await classify('route');
-          const response = await request('plan', model => route ? routedRequest(build(model), route) : build(model));
+          if (arm === 'two_stage' || arm === 'compact_router' || (!lunaSingleComparison && lunaClients[arm])) {
+            route = await classify('route');
+          }
+          const sendPlan = lunaSingleComparison ? lunaClients[arm] ?? gpt : gpt;
+          const response = await request('plan', model => route ? routedRequest(build(model), route) : build(model), sendPlan);
           usage = response.usage;
           plan = route ? decodeRoutedPlan(response.payload, route) : decodeIntent(response.payload);
           if (arm === 'selective') {
@@ -235,13 +239,14 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: lunaComparison ? 'model-first-luna-router-comparison-v1'
+    fixture: lunaSingleComparison ? 'model-first-luna-single-call-v1'
+      : lunaComparison ? 'model-first-luna-router-comparison-v1'
       : blindComparison ? 'model-first-nano-blind-router-v1'
       : compactComparison ? 'model-first-nano-compact-router-v1'
       : selectiveComparison ? 'model-first-nano-selective-edit-verification-v1'
       : countContext ? 'model-first-nano-previous-count-v1' : 'model-first-nano-intent-routing-v1',
     model: process.env.STRUCTURED_DEPLOYMENT,
-    ...(lunaComparison ? { routerDeployments: {
+    ...(lunaComparison ? { [lunaSingleComparison ? 'planDeployments' : 'routerDeployments']: {
       two_stage: process.env.STRUCTURED_DEPLOYMENT,
       gpt6_luna: process.env.LUNA6_ROUTER_DEPLOYMENT,
       gpt56_luna: process.env.LUNA56_ROUTER_DEPLOYMENT,
