@@ -4,7 +4,7 @@ import test from 'node:test';
 import { initialDashboard } from './conversation-cases.mjs';
 import { routingHoldout, routingReplay } from './intent-cases.mjs';
 import { intentRequest } from './intent-contract.mjs';
-import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest } from './intent-routing.mjs';
+import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest, verifyProposedEdit } from './intent-routing.mjs';
 import { filterCatalog } from './filter-decisions.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
@@ -50,4 +50,21 @@ test('fresh contrast pairs share their opening turn and the paired run fits its 
     .reduce((calls, turn) => calls + (turn.critical ? 3 : 1), 0);
   assert.equal(totalTrials, 53);
   assert.equal(totalTrials * 3, 159);
+});
+
+test('selective verification calls the router only for actionable edit proposals', async () => {
+  for (const plan of [{ type: 'read_only' }, { type: 'trip_lookup' }, { type: 'clarify' }, { type: 'edit', steps: [] }]) {
+    assert.deepEqual(await verifyProposedEdit(plan, () => assert.fail('Unexpected model call')), { plan });
+  }
+
+  const plan = { type: 'edit', steps: [{ kind: 'next_page' }] };
+  assert.deepEqual(await verifyProposedEdit(plan, async () => 'edit'), { plan, verificationRoute: 'edit' });
+  for (const route of ['read_only', 'trip_lookup', 'clarify']) {
+    const rejected = await verifyProposedEdit(plan, async () => route);
+    assert.equal(rejected.plan.type, 'clarify');
+    assert.equal(rejected.verificationRoute, route);
+    assert.ok(!('steps' in rejected.plan));
+  }
+  await assert.rejects(verifyProposedEdit(plan, async () => { throw new Error('provider_transport'); }),
+    /provider_transport/);
 });
