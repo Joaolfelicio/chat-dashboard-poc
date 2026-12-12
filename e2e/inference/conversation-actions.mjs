@@ -138,10 +138,11 @@ export function executePlan(catalog, dataset, current, plan) {
         }
         if (edit.outcome === 'actions') {
           for (const [field, value] of Object.entries(edit.patch)) {
+            if (draft.filters[field] === (value ?? undefined)) continue;
             if (value === null) delete draft.filters[field];
             else draft.filters[field] = value;
+            draft.page = 1;
           }
-          draft.page = 1;
         }
         break;
       }

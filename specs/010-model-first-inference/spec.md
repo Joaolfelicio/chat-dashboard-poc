@@ -301,3 +301,13 @@ data access, and rendering.
 ```sh
 node e2e/inference/score-intents.mjs --compare-compact-router --show-request router-lookup-to-edit
 ```
+
+The separate `model-first-nano-blind-router` workflow runs the same
+router comparison on four conversations authored and labeled before an
+independent reviewer saw cases, prompts, code, deployment, or results.
+The exact-lookup duration was checked against the fixture before running.
+There are nine distinct turns and 17 trials per arm after repeats.
+Report those results separately from both the original cases and the 15
+trials authored alongside the implementation. Outcome scoring currently
+checks whether clarification occurred and preserves state. Read the
+clarification text separately to assess whether it actually helps.

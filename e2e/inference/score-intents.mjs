@@ -9,18 +9,19 @@ import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './int
 import { assistantReply } from './intent-replies.mjs';
 import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest, verifyProposedEdit } from './intent-routing.mjs';
 import {
-  compactRouterHoldout, countContextHoldout, countContextReplay, followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay,
+  blindRouterHoldout, compactRouterHoldout, countContextHoldout, countContextReplay, followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay,
 } from './intent-cases.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const compactComparison = process.argv.includes('--compare-compact-router');
+const blindComparison = process.argv.includes('--blind-router-holdout');
+const compactComparison = blindComparison || process.argv.includes('--compare-compact-router');
 const selectiveComparison = process.argv.includes('--verify-edits-only');
 const countContext = compactComparison || selectiveComparison || process.argv.includes('--previous-count-context');
 const comparison = countContext || process.argv.includes('--compare-routing');
 const followUp = comparison || process.argv.includes('--follow-up-contract');
-const groups = countContext ? {
+const groups = blindComparison ? { blindRouterHoldout } : countContext ? {
   routingReplay, routingHoldout: countContextReplay, countContextHoldout,
   ...(compactComparison ? { compactRouterHoldout } : {}),
 }
@@ -51,7 +52,7 @@ if (showIndex >= 0) {
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
+const callLimit = blindComparison ? 68 : compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
 if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
@@ -224,7 +225,8 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: compactComparison ? 'model-first-nano-compact-router-v1'
+    fixture: blindComparison ? 'model-first-nano-blind-router-v1'
+      : compactComparison ? 'model-first-nano-compact-router-v1'
       : selectiveComparison ? 'model-first-nano-selective-edit-verification-v1'
       : countContext ? 'model-first-nano-previous-count-v1' : 'model-first-nano-intent-routing-v1',
     model: process.env.STRUCTURED_DEPLOYMENT,

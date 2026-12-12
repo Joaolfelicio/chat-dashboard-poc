@@ -227,3 +227,30 @@ export const compactRouterHoldout = [
     { text: 'same view but how many would it be if they were classic?', intent: read({ bikeType: 'classic' }), critical: true },
   ] },
 ];
+
+const blindRoute = { filters: { station: 'market', destinationStation: 'central' }, page: 3, sort: 'duration_desc' };
+
+// The prompts and labels were fixed by an independent reviewer before
+// access to the experiment. The lookup duration was checked against the fixture.
+export const blindRouterHoldout = [
+  { id: 'blind-edit-then-page', initial: blindRoute, turns: [
+    { text: 'Show me only e-bike rides on this route.', steps: [patch({ bikeType: 'e-bike' })] },
+    { text: 'Next page, please.', steps: [next], critical: true },
+  ] },
+  { id: 'blind-count-then-page', initial: blindRoute, turns: [
+    { text: 'How many e-bike rides are on this route?', intent: read({ bikeType: 'e-bike' }) },
+    { text: 'Next page, please.', steps: [next], critical: true },
+  ] },
+  { id: 'blind-count-after-chart', initial: { filters: { station: 'lakeside', bikeType: 'classic' }, page: 2 }, turns: [
+    { text: 'Across all trips, how many weekend rides left Union?',
+      intent: read({ station: 'union', dayType: 'weekend' }, 'all_trips') },
+    { text: 'Switch the chart to bars.', steps: [chart('bar')] },
+    { text: 'Of that count, how many lasted at least 25 minutes?',
+      intent: previousCount({ minDurationMinutes: 25 }), critical: true },
+  ] },
+  { id: 'blind-open-after-clarification', initial: { filters: { station: 'riverside', destinationStation: 'union' } }, turns: [
+    { text: 'Open the ride from Riverside to Union.', outcome: 'clarify', routeIntent: 'trip_lookup' },
+    { text: 'The 14-minute one.', steps: [{ kind: 'lookup', departure: 'riverside', arrival: 'union', minutes: 14 }],
+      critical: true },
+  ] },
+];
