@@ -337,3 +337,12 @@ The control still classifies and extracts with two nano calls. The
 same schema, data fixture, and read-only state assertions apply. No
 new deployment is needed. The total cap is 68 requests. Use a fresh
 independent holdout before promoting any candidate from this screen.
+
+The `model-first-gpt56-luna-full` workflow compares one-call GPT-5.6
+Luna with the two-call GPT-5.4-nano control. Each arm replays the 88
+trials from the full-catalog router comparison and the separate 17
+independently authored trials, for 105 per arm and up to 315 model
+calls. The independently authored group is reported separately.
+Both paths use the same typed plan contract, fixtures, conversational
+state, reasoning effort, and limit of 1,200 output tokens per request.
+Neither path is promoted by this workflow.
