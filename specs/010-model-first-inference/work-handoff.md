@@ -66,8 +66,10 @@ evidence](evidence.md) for the other revisions, case details and reports.
    fixed. Measure routing accuracy, exact outcomes, wrong edits, and
    stage latency. Azure lists Luna for structured Responses and for
    the separate Decisions API. Confirm availability and quota before
-   comparing the two interfaces. Neither alternative has been
-   benchmarked here.
+   comparing the two interfaces. The Responses API router comparison
+   found similar median routing time for GPT-5.6 Luna and nano, and
+   slower median routing for GPT-6 Luna. The Decisions API and lower
+   reasoning effort are still untested.
    [Compact router evidence](evidence.md#full-catalog-versus-compact-gpt-nano-routing)
    · [Azure model catalog](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure?view=foundry)
    · [Azure Decisions API](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/decisions)
@@ -142,5 +144,12 @@ Use the same strict output schema and executor, retain typed intent
 boundaries, and record an independently written holdout. Compare
 accuracy and wrong edits first, successful turn p50/p95 second, and
 estimated cost per correct turn third. Measure timeout and invalid-plan
-rates alongside the successful timings. This single-call comparison has
-not been run.
+rates alongside the successful timings.
+
+In the 17-trial screen, one-call GPT-5.6 Luna and GPT-6 Luna both
+finished 17/17 exact with zero wrong edits. GPT-5.6 Luna had the lowest
+median inference latency at 1.47 seconds. GPT-6 Luna cost about half
+as much in estimated model tokens. The two-call nano control scored
+13/17 in that run and 17/17 in the router run. The single-call result
+needs a broader replay and a fresh blind holdout before adoption.
+[Single-call screening results](evidence.md#single-call-luna-screening)

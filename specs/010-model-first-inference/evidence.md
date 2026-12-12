@@ -461,3 +461,62 @@ Router p50 was 1081 ms full versus 1071 ms compact. Combined p50 was
 observed value, so this small holdout is a quality spot check and not
 strong evidence for tail latency. Keep the full-catalog router as the
 control. [Independent blind run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49001024020)
+
+## Foundry Luna router screening
+
+Three paths used the same full-catalog classification request and the
+same GPT-5.4-nano extraction step. The router in each path was
+GPT-5.4-nano, GPT-6 Luna, or GPT-5.6 Luna. Each used 17 trials from the
+four independently authored conversations, comprising nine distinct
+turns and eight repeats. [Live router run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49005229489)
+
+| Router | Correct route | Exact result | Wrong edits | Router p50 | Combined p50 / p95 | Estimated USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPT-5.4-nano | 17/17 | 17/17 | 0 | 1079 ms | 2647 / 4100 ms | 0.01009 |
+| GPT-6 Luna | 17/17 | 16/17 | 0 | 1660 ms | 3304 / 4109 ms | 0.00856 |
+| GPT-5.6 Luna | 17/17 | 17/17 | 0 | 1080 ms | 2685 / 3445 ms | 0.00953 |
+
+GPT-6 Luna correctly routed “How many e-bike rides are on this route?”
+to read-only. Nano extraction then counted 400 e-bike rides across all
+routes, while the current route contained 11. The error was in query
+scope. Neither router replacement showed a median routing speedup. The
+observed GPT-5.6 Luna combined p95 was lower, but the p95 of 17 trials
+is the slowest sample and includes the shared extraction stage. The run
+made 102 calls and cost an estimated USD 0.02818 in model tokens.
+
+The two pinned Luna versions were provisioned through CI on the existing
+Foundry evaluation resource. The temporary management grant was removed
+before scoring. [Provisioning run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49005122415)
+
+## Single-call Luna screening
+
+Both Luna models received the full schema, catalog, and previous-count
+context in one request. The control routed and extracted using two nano
+requests. Each path ran the same frozen 17 trials as the router screen.
+[Live single-call run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49006325596)
+
+| Path | Exact | Wrong edits | Calls | Inference p50 / p95 | Estimated USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two-call GPT-5.4-nano | 13/17 | 0 | 34 | 2667 / 4858 ms | 0.01023 |
+| One-call GPT-6 Luna | 17/17 | 0 | 17 | 2335 / 4215 ms | 0.00499 |
+| One-call GPT-5.6 Luna | 17/17 | 0 | 17 | 1469 / 1780 ms | 0.01002 |
+
+Both single-call models answered all five read-only trials correctly
+and passed the screening gate. In the control, the router chose
+read-only for the all-trips count, but the extraction attempted both
+to clear and set the departure filter. The validator rejected it.
+All three repeats of a later refinement asked for clarification because
+there was no successful previous count. That was one invalid result
+and three downstream misses. The same nano control went 17/17 in the
+router screen.
+
+GPT-5.6 Luna was the latency leader in this run. GPT-6 Luna tied on
+quality and cost about half as much in model tokens. With 17 trials,
+p95 is the maximum observed latency. The fixture has already been
+used in earlier comparisons. Run the broader regression suite and
+an independently authored fresh holdout before any rollout decision.
+The pilot continues on its existing path.
+
+The two benchmarks used 170 model calls and an estimated USD 0.05342
+in model tokens combined. The Azure budget remained EUR 10. Azure
+reported EUR 1.21 of subscription spend before the tests.
