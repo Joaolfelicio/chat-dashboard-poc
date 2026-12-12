@@ -116,3 +116,31 @@ to split services or change inference paths.
   server. Evaluate a small chat status for interpreting a request and
   a syncing status while refreshing the dashboard. Measure time to
   acknowledgement and time to the completed result separately.
+
+## A stronger model in one call
+
+One model call can classify the turn and return the complete typed plan.
+The API still validates the plan and performs data access. Compare this
+against always routing before extracting. Time per completed turn is
+what matters. A single request can take longer than either of two
+sequential requests and still finish sooner than their combined time.
+
+Start with GPT-6 Luna in one call, using the same deployment as the
+router experiment. GPT-6.1 Terra is a stronger candidate for the same
+schema. Its exact model version and available Global Standard quota were
+confirmed on the existing Central US Foundry account. As of the pricing
+reference, short-context Global Standard lists Terra at USD 1 per
+million input tokens and USD 5 per million output tokens. GPT-6 Luna
+is USD 0.10 and USD 0.50 respectively. Rate estimates exclude cache
+discounts and actual billing can vary. [Azure Terra pricing](https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/gpt-6-1-terra-now-generally-available-in-microsoft-foundry-build-agents-that-see/4567769)
+· [Azure Luna pricing](https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/)
+· [Structured output support](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning)
+
+Use paired fixed-input cases to compare interpretation and timing, plus
+complete conversations to measure the consequences of a wrong turn.
+Use the same strict output schema and executor, retain typed intent
+boundaries, and record an independently written holdout. Compare
+accuracy and wrong edits first, successful turn p50/p95 second, and
+estimated cost per correct turn third. Measure timeout and invalid-plan
+rates alongside the successful timings. This single-call comparison has
+not been run.
