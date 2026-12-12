@@ -353,3 +353,41 @@ Two-stage nano remains the stronger candidate in this sample. It added
 1391 ms at p95 and doubled request count. Its estimated token cost was
 slightly lower in this run. Neither arm passed the rollout gate. The
 pilot continues to use its existing inference path.
+
+## Selective edit verification versus always routing first
+
+Both GPT-5.4-nano paths replayed the same 73 trials from the structured
+previous-count experiment. Both received structured count context in
+extraction and used the same intent classifier. The selective path
+called it only after a nonempty edit proposal. The classifier did not
+see that proposal. When it disagreed, the assistant requested
+clarification without applying the edit. [Live run and per-trial artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/48988885615)
+
+| Measure | Verify only proposed edits | Always route first |
+| --- | ---: | ---: |
+| Exact | 38/73 | 71/73 |
+| Correct given incoming state | 49/73 | 71/73 |
+| Critical trials correct | 18/42 | 41/42 |
+| Read-only trials correct end to end | 11/33 | 31/33 |
+| Wrong edits | 2 | 1 |
+| Invalid plans or provider failures | 0 | 0 |
+| Model calls | 121 | 146 |
+| Trials with one call | 25/73 | 0/73 |
+| Inference p95, excluding pacing | 4121 ms | 4893 ms |
+| Inference p95 on expected read-only turns | 4121 ms | 5581 ms |
+| Estimated token cost for the run | USD 0.05793 | USD 0.04503 |
+
+Selective verification vetoed 23 edit proposals. The expected intent
+was a count in 12 of those trials and a trip lookup in 11. The veto
+preserved state but did not complete either operation. On two repeats
+of “make that last count Wednesdays,” both calls agreed to change the
+dashboard filter. Always routing first also made one wrong edit when
+“for that count do Fri only” was routed as an edit on the first
+trial. Its two repeats passed.
+
+Selective verification saved 25 calls and 772 ms at p95, but had
+lower exact accuracy and higher estimated token spend in this run.
+Keep always routing first as the leading candidate. Its exact score
+was 71/73 here and 62/73 in the previous run of the same suite.
+Neither path cleared the overall rollout gate. The pilot continues
+to use its existing inference path.
