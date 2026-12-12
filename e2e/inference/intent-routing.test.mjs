@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { initialDashboard } from './conversation-cases.mjs';
-import { routingHoldout, routingReplay } from './intent-cases.mjs';
+import { compactRouterHoldout, routingHoldout, routingReplay } from './intent-cases.mjs';
 import { intentRequest } from './intent-contract.mjs';
 import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest, verifyProposedEdit } from './intent-routing.mjs';
 import { filterCatalog } from './filter-decisions.mjs';
@@ -67,4 +67,16 @@ test('selective verification calls the router only for actionable edit proposals
   }
   await assert.rejects(verifyProposedEdit(plan, async () => { throw new Error('provider_transport'); }),
     /provider_transport/);
+});
+
+test('compact routing removes only the catalog and leaves extraction context intact', () => {
+  const full = routeRequest(request);
+  const compact = routeRequest(request, { includeCatalog: false });
+  const { filterCatalog, ...routingContext } = JSON.parse(full.input);
+  assert.ok(Object.keys(filterCatalog).length > 0);
+  assert.deepEqual(JSON.parse(compact.input), routingContext);
+  assert.deepEqual({ ...compact, input: full.input }, full);
+  assert.deepEqual(JSON.parse(routedRequest(request, 'read_only').input).filterCatalog, filterCatalog);
+  assert.equal(compactRouterHoldout.flatMap(chat => chat.turns)
+    .reduce((total, turn) => total + (turn.critical ? 3 : 1), 0), 15);
 });

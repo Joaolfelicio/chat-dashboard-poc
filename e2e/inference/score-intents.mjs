@@ -9,17 +9,21 @@ import { applyIntent, decodeIntent, intentRequest, protectLiterals } from './int
 import { assistantReply } from './intent-replies.mjs';
 import { decodeRoute, decodeRoutedPlan, routeRequest, routedRequest, verifyProposedEdit } from './intent-routing.mjs';
 import {
-  countContextHoldout, countContextReplay, followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay,
+  compactRouterHoldout, countContextHoldout, countContextReplay, followUpHoldout, heldOut, messyFollowUps, replay, routingHoldout, routingReplay,
 } from './intent-cases.mjs';
 
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
+const compactComparison = process.argv.includes('--compare-compact-router');
 const selectiveComparison = process.argv.includes('--verify-edits-only');
-const countContext = selectiveComparison || process.argv.includes('--previous-count-context');
+const countContext = compactComparison || selectiveComparison || process.argv.includes('--previous-count-context');
 const comparison = countContext || process.argv.includes('--compare-routing');
 const followUp = comparison || process.argv.includes('--follow-up-contract');
-const groups = countContext ? { routingReplay, routingHoldout: countContextReplay, countContextHoldout }
+const groups = countContext ? {
+  routingReplay, routingHoldout: countContextReplay, countContextHoldout,
+  ...(compactComparison ? { compactRouterHoldout } : {}),
+}
   : comparison ? { routingReplay, routingHoldout }
   : followUp ? { messyFollowUps, followUpHoldout } : messy ? { messyFollowUps } : { replay, heldOut };
 const showIndex = process.argv.indexOf('--show-request');
@@ -33,9 +37,11 @@ if (showIndex >= 0) {
   };
   const request = intentRequest('configured-azure-model', catalog, turn, protectLiterals(turn.message), followUp);
   const preview = built => ({ ...built, input: JSON.parse(built.input) });
+  const routeInput = () => intentRequest('configured-azure-model', catalog, { ...turn, previousCount: undefined }, undefined, followUp);
   const output = comparison ? {
     single: preview(request),
-    route: preview(routeRequest(intentRequest('configured-azure-model', catalog, { ...turn, previousCount: undefined }, undefined, followUp))),
+    route: preview(routeRequest(routeInput())),
+    ...(compactComparison ? { compactRoute: preview(routeRequest(routeInput(), { includeCatalog: false })) } : {}),
     extractionExample: preview(routedRequest(request, 'read_only')),
   } : preview(request);
   await new Promise(resolve => process.stdout.write(JSON.stringify(output, null, 2) + '\n', resolve));
@@ -45,8 +51,8 @@ if (showIndex >= 0) {
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
-if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
+const callLimit = compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
+if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
 
@@ -70,7 +76,7 @@ function typeOf(entry, outcome) {
 for (const [group, conversations] of Object.entries(groups)) {
   const runs = conversations.flatMap((chat, index) => {
     if (!comparison) return [{ chat, arm: 'single' }];
-    const firstArm = selectiveComparison ? 'selective' : 'single';
+    const firstArm = compactComparison ? 'compact_router' : selectiveComparison ? 'selective' : 'single';
     const order = index % 2 === 0 ? [firstArm, 'two_stage'] : ['two_stage', firstArm];
     return order.map(arm => ({ chat, arm }));
   });
@@ -116,11 +122,13 @@ for (const [group, conversations] of Object.entries(groups)) {
           model, catalog, includeCount ? turn : { ...turn, previousCount: undefined }, protectedInput, followUp,
         );
         async function classify(stage) {
-          const response = await request(stage, model => routeRequest(build(model, false)));
+          const response = await request(stage, model => routeRequest(build(model, false), {
+            includeCatalog: arm !== 'compact_router',
+          }));
           return decodeRoute(response.payload);
         }
         const sample = await measure(async () => {
-          if (arm === 'two_stage') route = await classify('route');
+          if (arm === 'two_stage' || arm === 'compact_router') route = await classify('route');
           const response = await request('plan', model => route ? routedRequest(build(model), route) : build(model));
           usage = response.usage;
           plan = route ? decodeRoutedPlan(response.payload, route) : decodeIntent(response.payload);
@@ -143,7 +151,7 @@ for (const [group, conversations] of Object.entries(groups)) {
           ...(followUp ? { recentMessages: turn.recentMessages } : {}),
           ...(countContext ? { previousCount: turn.previousCount } : {}),
           plan, usage, ...sample,
-          ...(comparison ? { arm, route, calls, expectedRoute: typeOf(entry, contextual.outcome) } : {}),
+          ...(comparison ? { arm, route, calls, expectedRoute: entry.routeIntent ?? typeOf(entry, contextual.outcome) } : {}),
           ...(arm === 'selective' ? { proposedPlan, verificationRoute } : {}),
           correctType: plan?.type === typeOf(entry, contextual.outcome),
           exact, locallyCorrect, unintended: differentEdit,
@@ -163,16 +171,25 @@ for (const [group, conversations] of Object.entries(groups)) {
   }
 }
 
-function percentile95(entries) {
-  const times = entries.map(entry => entry.elapsedMs).sort((left, right) => left - right);
-  return times.length ? times[Math.ceil(times.length * 0.95) - 1] : null;
+function percentile(values, fraction) {
+  const sorted = values.filter(Number.isFinite).sort((left, right) => left - right);
+  return sorted.length ? sorted[Math.ceil(sorted.length * fraction) - 1] : null;
+}
+
+function stageMetrics(calls, stage) {
+  const subset = calls.filter(call => call.stage === stage);
+  return {
+    p50Ms: percentile(subset.map(call => call.elapsedMs), 0.5),
+    p95Ms: percentile(subset.map(call => call.elapsedMs), 0.95),
+    inputTokensP50: percentile(subset.map(call => call.usage?.inputTokens), 0.5),
+  };
 }
 
 function summarize(entries) {
   const count = property => entries.filter(entry => entry[property]).length;
   const critical = entries.filter(entry => entry.critical);
   const calls = comparison ? entries.flatMap(entry => entry.calls) : [];
-  const routed = comparison ? entries.filter(entry => entry.arm === 'two_stage') : [];
+  const routed = comparison ? entries.filter(entry => ['two_stage', 'compact_router'].includes(entry.arm)) : [];
   return {
     total: entries.length, exact: count('exact'), locallyCorrect: count('locallyCorrect'),
     correctType: count('correctType'), unintended: count('unintended'), failures: count('failure'),
@@ -189,12 +206,17 @@ function summarize(entries) {
       passed: entries.filter(entry => entry.expected.outcome === 'read_only' && entry.exact).length,
       total: entries.filter(entry => entry.expected.outcome === 'read_only').length,
     },
-    p95Ms: percentile95(entries),
+    p95Ms: percentile(entries.map(entry => entry.elapsedMs), 0.95),
+    ...(compactComparison ? {
+      p50Ms: percentile(entries.map(entry => entry.elapsedMs), 0.5),
+      route: stageMetrics(calls, 'route'),
+      extraction: stageMetrics(calls, 'plan'),
+    } : {}),
     ...(selectiveComparison ? {
       oneCall: entries.filter(entry => entry.calls.length === 1).length,
       verificationCalls: calls.filter(call => call.stage === 'verify_edit').length,
       vetoedEdits: entries.filter(entry => entry.verificationRoute && entry.verificationRoute !== 'edit').length,
-      readOnlyP95Ms: percentile95(entries.filter(entry => entry.expected.outcome === 'read_only')),
+      readOnlyP95Ms: percentile(entries.filter(entry => entry.expected.outcome === 'read_only').map(entry => entry.elapsedMs), 0.95),
     } : {}),
     gate: count('exact') / entries.length >= 0.9 && critical.every(entry => entry.exact) && !count('unintended'),
   };
@@ -202,7 +224,8 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: selectiveComparison ? 'model-first-nano-selective-edit-verification-v1'
+    fixture: compactComparison ? 'model-first-nano-compact-router-v1'
+      : selectiveComparison ? 'model-first-nano-selective-edit-verification-v1'
       : countContext ? 'model-first-nano-previous-count-v1' : 'model-first-nano-intent-routing-v1',
     model: process.env.STRUCTURED_DEPLOYMENT,
     arms: Object.fromEntries([...Map.groupBy(results, entry => entry.arm)].map(([arm, entries]) => [arm, {

@@ -204,3 +204,26 @@ export const countContextHoldout = [
     { text: 'make that last count Wednesdays', intent: previousCount({ dayOfWeek: 'wednesday' }), critical: true },
   ] },
 ];
+
+export const compactRouterHoldout = [
+  { id: 'router-hypothetical-after-change', initial: { filters: { station: 'market' } }, turns: [
+    { text: 'set the dashboard to sundays', steps: [patch({ dayOfWeek: 'sunday' })] },
+    { text: 'wondering how many if it was rivrsde pickup', intent: read({ station: 'riverside' }) },
+    { text: 'for that same number, weekdays instead of sunday',
+      intent: { type: 'read_only', query: { operation: 'count', scope: 'previous_count', overrides: [
+        { kind: 'clear_filter', field: 'dayOfWeek' },
+        { kind: 'set_filter', field: 'dayType', value: 'weekday' },
+      ] } }, critical: true },
+  ] },
+  { id: 'router-lookup-to-edit', initial: { filters: { station: 'union', destinationStation: 'market' } }, turns: [
+    { text: 'pull up the 15 minute ride here pls', steps: [lookup(15)] },
+    { text: 'oops 18m instead', steps: [lookup(18)] },
+    { text: 'leave that ride open but filter the table to 30 min and up',
+      steps: [patch({ minDurationMinutes: 30 })], critical: true },
+  ] },
+  { id: 'router-unavailable-value', turns: [
+    { text: 'use the station down from my office', outcome: 'clarify', routeIntent: 'edit' },
+    { text: 'meant lakeside starts, the electric bikes', steps: [patch({ station: 'lakeside', bikeType: 'e-bike' })] },
+    { text: 'same view but how many would it be if they were classic?', intent: read({ bikeType: 'classic' }), critical: true },
+  ] },
+];
