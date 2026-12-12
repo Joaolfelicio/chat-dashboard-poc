@@ -15,10 +15,11 @@ import {
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const lunaSingleComparison = process.argv.includes('--compare-luna-single-call');
+const lunaFullComparison = process.argv.includes('--compare-gpt56-luna-full');
+const lunaSingleComparison = lunaFullComparison || process.argv.includes('--compare-luna-single-call');
 const lunaComparison = lunaSingleComparison || process.argv.includes('--compare-luna-routers');
-const blindComparison = lunaComparison || process.argv.includes('--blind-router-holdout');
-const compactComparison = blindComparison || process.argv.includes('--compare-compact-router');
+const blindComparison = (lunaComparison && !lunaFullComparison) || process.argv.includes('--blind-router-holdout');
+const compactComparison = lunaFullComparison || blindComparison || process.argv.includes('--compare-compact-router');
 const selectiveComparison = process.argv.includes('--verify-edits-only');
 const countContext = compactComparison || selectiveComparison || process.argv.includes('--previous-count-context');
 const comparison = countContext || process.argv.includes('--compare-routing');
@@ -26,6 +27,7 @@ const followUp = comparison || process.argv.includes('--follow-up-contract');
 const groups = blindComparison ? { blindRouterHoldout } : countContext ? {
   routingReplay, routingHoldout: countContextReplay, countContextHoldout,
   ...(compactComparison ? { compactRouterHoldout } : {}),
+  ...(lunaFullComparison ? { blindRouterHoldout } : {}),
 }
   : comparison ? { routingReplay, routingHoldout }
   : followUp ? { messyFollowUps, followUpHoldout } : messy ? { messyFollowUps } : { replay, heldOut };
@@ -54,14 +56,14 @@ if (showIndex >= 0) {
 const estimate = Number(process.env.FOUNDRY_EVAL_MONTH_USD);
 const cap = Object.values(groups).flat().flatMap(chat => chat.turns)
   .reduce((total, entry) => total + (entry.critical ? 3 : 1), 0);
-const callLimit = lunaSingleComparison ? 68 : lunaComparison ? 102 : blindComparison ? 68 : compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
-if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (lunaSingleComparison ? 4 : lunaComparison ? 6 : compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
+const callLimit = lunaFullComparison ? 315 : lunaSingleComparison ? 68 : lunaComparison ? 102 : blindComparison ? 68 : compactComparison ? 352 : selectiveComparison ? 292 : countContext ? 219 : comparison ? 159 : followUp ? 80 : 60;
+if (process.env.FOUNDRY_PREFLIGHT !== 'verified' || !(estimate > 0 && estimate <= 10) || cap * (lunaFullComparison ? 3 : lunaSingleComparison ? 4 : lunaComparison ? 6 : compactComparison || selectiveComparison ? 4 : comparison ? 3 : 1) > callLimit) {
   throw new Error(`Confirm the evaluation budget before running up to ${callLimit} calls.`);
 }
 
 const gpt = client('STRUCTURED', '/openai/v1/responses');
 const lunaClients = lunaComparison ? {
-  gpt6_luna: client('LUNA6_ROUTER', '/openai/v1/responses', 'STRUCTURED'),
+  ...(!lunaFullComparison ? { gpt6_luna: client('LUNA6_ROUTER', '/openai/v1/responses', 'STRUCTURED') } : {}),
   gpt56_luna: client('LUNA56_ROUTER', '/openai/v1/responses', 'STRUCTURED'),
 } : {};
 const armNames = ['two_stage', ...Object.keys(lunaClients)];
@@ -239,7 +241,8 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: lunaSingleComparison ? 'model-first-luna-single-call-v1'
+    fixture: lunaFullComparison ? 'model-first-gpt56-luna-full-v1'
+      : lunaSingleComparison ? 'model-first-luna-single-call-v1'
       : lunaComparison ? 'model-first-luna-router-comparison-v1'
       : blindComparison ? 'model-first-nano-blind-router-v1'
       : compactComparison ? 'model-first-nano-compact-router-v1'
@@ -248,7 +251,7 @@ if (comparison) {
     model: process.env.STRUCTURED_DEPLOYMENT,
     ...(lunaComparison ? { [lunaSingleComparison ? 'planDeployments' : 'routerDeployments']: {
       two_stage: process.env.STRUCTURED_DEPLOYMENT,
-      gpt6_luna: process.env.LUNA6_ROUTER_DEPLOYMENT,
+      ...(!lunaFullComparison ? { gpt6_luna: process.env.LUNA6_ROUTER_DEPLOYMENT } : {}),
       gpt56_luna: process.env.LUNA56_ROUTER_DEPLOYMENT,
     } } : {}),
     arms: Object.fromEntries([...Map.groupBy(results, entry => entry.arm)].map(([arm, entries]) => [arm, {
