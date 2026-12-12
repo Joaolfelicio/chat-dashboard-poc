@@ -6,9 +6,12 @@ function assertRoute(route) {
   if (!routes.includes(route)) throw new Error('invalid_model_output');
 }
 
-export function routeRequest(request) {
+export function routeRequest(request, { includeCatalog = true } = {}) {
+  const input = JSON.parse(request.input);
+  if (!includeCatalog) delete input.filterCatalog;
   return {
     ...request,
+    input: includeCatalog ? request.input : JSON.stringify(input),
     instructions: [
       'Classify the latest request in dashboard context. Use recent user and assistant turns to resolve elliptical follow-ups.',
       'Choose read_only for a count, including a hypothetical count under different filters. A follow-up specifying criteria for a prior count keeps that read-only intent unless the user asks for a dashboard change.',

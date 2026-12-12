@@ -281,3 +281,23 @@ experiment does not add a third model call.
 The report compares exact and turn-local results, wrong edits, request
 counts, vetoes, and inference p95 overall and on expected read-only
 turns. The upper bound is 292 model calls. The pilot path is separate.
+
+## Compact GPT nano router
+
+The `model-first-nano-compact-router` workflow compares two GPT nano
+calls per turn in both arms. The compact arm removes the filter catalog
+from the router request. The prompt instructions, schema, reasoning
+settings, dialogue and dashboard state stay the same. Extraction still
+receives the full catalog and structured previous count context.
+
+Both arms run all 73 previous-count trials plus 15 trials on fresh
+follow-ups covering hypothetical counts, a switch from trip lookup to
+edit, and a clarification with an unavailable station. The comparison
+allows up to 352 requests. It reports exact results, wrong edits,
+critical results, and p50/p95 for routing, extraction and their
+combined inference time. Provider timing excludes request pacing,
+data access, and rendering.
+
+```sh
+node e2e/inference/score-intents.mjs --compare-compact-router --show-request router-lookup-to-edit
+```
