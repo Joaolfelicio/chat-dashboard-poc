@@ -1,8 +1,9 @@
-export function client(prefix, path) {
+export function client(prefix, path, sharedPrefix = prefix) {
   const config = name => process.env[`${prefix}_${name}`];
-  const endpoint = new URL(config('ENDPOINT'));
+  const shared = name => process.env[`${sharedPrefix}_${name}`];
+  const endpoint = new URL(shared('ENDPOINT'));
   const deployment = config('DEPLOYMENT');
-  const token = config('ENTRA_TOKEN');
+  const token = shared('ENTRA_TOKEN');
   if (!token || !deployment || endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
       endpoint.port || endpoint.pathname !== '/' || endpoint.search || endpoint.hash ||
       !['.services.ai.azure.com', '.cognitiveservices.azure.com', '.openai.azure.com']

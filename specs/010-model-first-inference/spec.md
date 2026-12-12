@@ -311,3 +311,21 @@ Report those results separately from both the original cases and the 15
 trials authored alongside the implementation. Outcome scoring currently
 checks whether clarification occurred and preserves state. Read the
 clarification text separately to assess whether it actually helps.
+
+## Foundry Luna router comparison
+
+The `model-first-luna-routers` workflow compares the full-catalog
+GPT-5.4-nano router with GPT-6 Luna and GPT-5.6 Luna using the same
+strict Responses API route request. Each arm still uses the existing
+nano extraction deployment and count context. The first comparison
+reuses the frozen 17-trial independent holdout as a bounded screening
+run. The workflow rotates arm order by conversation, caps the run at
+102 provider calls, and reports routing accuracy, exact outcomes,
+wrong edits, and stage p50/p95. Test a new independent holdout before
+adopting a candidate.
+
+The workflow uses the existing Foundry endpoint and identity. It needs
+the verified Luna deployment names in `LUNA6_ROUTER_DEPLOYMENT` and
+`LUNA56_ROUTER_DEPLOYMENT`. Set each corresponding input and output
+price variable if reporting token cost. Confirm quota and request
+routing availability for the configured resource before dispatch.
