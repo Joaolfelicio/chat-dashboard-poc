@@ -1,0 +1,121 @@
+{
+  "conversations": [
+    {
+      "id": "station-direction",
+      "filters": {
+        "dateFrom": "2026-05-21",
+        "dateTo": "2026-05-24",
+        "bikeType": "classic"
+      },
+      "turns": [
+        {
+          "prompt": "For what's already in view, did more rides start at Market or at West Park? Give me both totals please.",
+          "counts": ["Market had 4 trips.", "West Park had 6 trips."]
+        },
+        {
+          "prompt": "Other end of the ride this time. How many finished at each of those two?",
+          "counts": ["Market had 6 trips.", "West Park had 6 trips."]
+        },
+        {
+          "prompt": "Actually just the rides between those two, how many from one to the other?",
+          "clarify": true
+        },
+        {
+          "prompt": "I mean Market out to West Park. Same dates, same bikes. Just tell me how many.",
+          "count": 1,
+          "countFilters": {
+            "dateFrom": "2026-05-21",
+            "dateTo": "2026-05-24",
+            "bikeType": "classic",
+            "station": "market",
+            "destinationStation": "west-park"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ranking-boundary",
+      "filters": {
+        "dateFrom": "2026-06-20",
+        "dateTo": "2026-06-20",
+        "bikeType": "classic"
+      },
+      "turns": [
+        {
+          "prompt": "Leave my table where it is. Could you list the eight rides that took the most time in this set, longest first?",
+          "ranked": [863, 878, 865, 871, 861, 875, 876, 868]
+        },
+        {
+          "prompt": "Open the very last ride in the list you just gave me.",
+          "trip": 868
+        },
+        {
+          "prompt": "And how big was the whole set those came from? I mean the trip count before you picked the eight.",
+          "count": 12,
+          "countFilters": {
+            "dateFrom": "2026-06-20",
+            "dateTo": "2026-06-20",
+            "bikeType": "classic"
+          }
+        },
+        {
+          "prompt": "Open the ninth entry from your eight-ride list.",
+          "clarify": true
+        }
+      ]
+    },
+    {
+      "id": "route-lookup",
+      "filters": {
+        "dateFrom": "2026-06-12",
+        "dateTo": "2026-06-12",
+        "station": "market",
+        "bikeType": "classic"
+      },
+      "turns": [
+        {
+          "prompt": "Can you pull up the classic ride from Market to Central on June 12?",
+          "clarify": true
+        },
+        {
+          "prompt": "The one that clocked exactly 13 minutes.",
+          "trip": 761
+        },
+        {
+          "prompt": "Could you open the longer ride on that same route, still June 12 and classic?",
+          "trip": 751
+        },
+        {
+          "prompt": "I have a trip number for the next one: 764. Open that one.",
+          "trip": 764
+        }
+      ]
+    },
+    {
+      "id": "extremum-tie",
+      "filters": {
+        "dateFrom": "2026-06-07",
+        "dateTo": "2026-06-07",
+        "bikeType": "classic"
+      },
+      "turns": [
+        {
+          "prompt": "Open whichever of these rides lasted the longest.",
+          "clarify": true
+        },
+        {
+          "prompt": "The 40-minute one that ended at Riverside, please open that.",
+          "trip": 692
+        },
+        {
+          "prompt": "Now go to the other end of the scale. Open the shortest classic ride that day.",
+          "trip": 685
+        },
+        {
+          "prompt": "Before I go, what were the three quickest by ride time across all the June 7 classics? Just list them here.",
+          "ranked": [685, 702, 700]
+        }
+      ]
+    }
+  ]
+}
