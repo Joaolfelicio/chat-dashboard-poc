@@ -284,3 +284,37 @@ export const lunaFocusBlind = [
     { text: 'What comes immediately after this batch?', steps: [next], critical: true },
   ] },
 ];
+
+export const lunaPagingReplay = [
+  lunaFocusReplay.find(chat => chat.id === 'keep-sort-on-page'),
+  ...lunaFocusBlind.slice(0, 2),
+];
+
+// Independent author supplied the paired prompts and expected pages before seeing either contract.
+const blindPageStart = { page: 2, sort: 'duration_asc', trendMode: 'bar' };
+const blindSortStart = { page: 3, sort: 'duration_asc' };
+const blindChartOpening = { text: 'Could you switch the chart to a line chart?', steps: [chart('line')] };
+const blindSortOpening = {
+  text: 'Sort the trips by longest ride first, then go to the next page of the results.',
+  steps: [{ kind: 'sort', sort: 'duration_desc' }, next],
+};
+const previousPage = { kind: 'page_offset', offset: -1 };
+
+export const lunaPagingBlind = [
+  { id: 'page-blind-chart-back', initial: blindPageStart, turns: [
+    blindChartOpening,
+    { text: 'Go to the previous page of the trips table.', steps: [previousPage], critical: true },
+  ] },
+  { id: 'page-blind-chart-forward', initial: blindPageStart, turns: [
+    blindChartOpening,
+    { text: 'Go to the next page of the trips table.', steps: [next], critical: true },
+  ] },
+  { id: 'page-blind-sort-back', initial: blindSortStart, turns: [
+    blindSortOpening,
+    { text: 'One page back, please.', steps: [previousPage], critical: true },
+  ] },
+  { id: 'page-blind-sort-forward', initial: blindSortStart, turns: [
+    blindSortOpening,
+    { text: 'One page forward, please.', steps: [next], critical: true },
+  ] },
+];
