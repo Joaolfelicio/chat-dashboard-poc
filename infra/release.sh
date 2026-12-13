@@ -6,6 +6,7 @@ group="${PILOT_RESOURCE_GROUP:?Set PILOT_RESOURCE_GROUP}"
 app="${PILOT_PREFIX:?Set PILOT_PREFIX}"
 [[ "$app" =~ ^[a-z][a-z0-9]{1,10}$ ]]
 location="${PILOT_LOCATION:-centralus}"
+owner_stage_label=luna-stage
 
 app_state() {
   az containerapp show --name "$app" --resource-group "$group" --only-show-errors -o json
@@ -43,7 +44,7 @@ apply_revision() {
   az deployment group create --name "dashboard-$suffix" --resource-group "$group" \
     --template-file infra/app.bicep --only-show-errors -o none --parameters \
     "name=$app" "location=$location" "mode=$mode" "revisionSuffix=$suffix" \
-    "primaryRevision=$previous" "environmentId=$(foundation_value environmentId)" \
+    "primaryRevision=$previous" "lunaStageRevision=$luna_stage_revision" "environmentId=$(foundation_value environmentId)" \
     "registryServer=$registry_server" "image=$image" \
     "runtimeIdentityId=$(foundation_value runtimeIdentityId)" \
     "runtimeClientId=$(foundation_value runtimeClientId)" \
@@ -111,7 +112,7 @@ stage() {
   seed_report="$(retry infra/seed-trips.sh)"
   jq -e '.datasetId == "bike-share-v1" and .verified == 996' <<< "$seed_report" >/dev/null
 
-  local apps state previous fqdn revision label candidate
+  local apps state previous fqdn revision label candidate luna_stage_revision=""
   apps="$(az containerapp list --resource-group "$group" --only-show-errors -o json)"
   if [[ "$(jq --arg app "$app" '[.[] | select(.name == $app)] | length' <<< "$apps")" == 0 ]]; then
     retry apply_revision hold "hold-$suffix" "$app--hold-$suffix"
@@ -119,6 +120,13 @@ stage() {
   state="$(app_state)"
   previous="$(primary "$state")"
   fqdn="$(jq -er '.properties.configuration.ingress.fqdn' <<< "$state")"
+  luna_stage_revision="$(jq -er --arg label "$owner_stage_label" '
+    [.properties.configuration.ingress.traffic[] | select(.label == $label)] |
+    if length == 0 then ""
+    elif length == 1 and .[0].weight == 0 then .[0].revisionName
+    else error("Expected one zero-weight Luna staging revision") end
+  ' <<< "$state")"
+  [[ -z "$luna_stage_revision" || "$luna_stage_revision" == "$app--"* ]]
   revision="$app--$suffix"
   [[ "$previous" != "$revision" ]] || return 1
   label="$suffix"
@@ -170,6 +178,37 @@ promote() {
   route_to "$revision"
 }
 
+publish_luna_stage() {
+  local release="$1" timing="$2" revision previous state status label fqdn
+  read_release "$release" || return 1
+  jq -e '.assistantProvider == "structured" and .runtime == "dotnet" and .label == ("r" + .runId + "-" + .attempt)' "$release" >/dev/null || return 1
+  python3 infra/verify-browser-timing.py "$release" "$timing" --stage >&2 || return 1
+  state="$(app_state)"
+  [[ "$(primary "$state")" == "$previous" ]] || return 1
+  label="$(jq -er .label "$release")"
+  jq -e --arg revision "$revision" --arg label "$label" '
+    .properties.configuration.ingress.traffic | any(.revisionName == $revision and .label == $label and .weight == 0)
+  ' <<< "$state" >/dev/null || return 1
+  status="$(az containerapp revision show --name "$app" --resource-group "$group" \
+    --revision "$revision" --only-show-errors -o json)"
+  jq -e --arg image "$(jq -er .image "$release")" '
+    .properties.active and .properties.provisioningState == "Provisioned" and
+    (.properties.template.containers | any(.name == "dashboard" and .image == $image and
+      (.env // [] | any(.name == "PILOT_ASSISTANT_PROVIDER" and .value == "structured"))))
+  ' <<< "$status" >/dev/null || return 1
+
+  az containerapp revision label add --resource-group "$group" --name "$app" \
+    --revision "$revision" --label "$owner_stage_label" --yes --only-show-errors -o none
+  state="$(app_state)"
+  [[ "$(primary "$state")" == "$previous" ]] || return 1
+  jq -e --arg revision "$revision" --arg label "$owner_stage_label" '
+    [.properties.configuration.ingress.traffic[] | select(.label == $label)] |
+    length == 1 and .[0].revisionName == $revision and .[0].weight == 0
+  ' <<< "$state" >/dev/null || return 1
+  fqdn="$(jq -er '.properties.configuration.ingress.fqdn' <<< "$state")"
+  printf 'https://%s---%s.%s\n' "$app" "$owner_stage_label" "${fqdn#*.}"
+}
+
 rollback() {
   local release="$1" revision previous current
   read_release "$release" || return 1
@@ -182,6 +221,7 @@ rollback() {
 case "${1:-}" in
   stage) if (( $# != 2 )); then exit 2; fi; stage "$2" ;;
   promote) if (( $# != 3 )); then exit 2; fi; promote "$2" "$3" ;;
+  publish-luna-stage) if (( $# != 3 )); then exit 2; fi; publish_luna_stage "$2" "$3" ;;
   rollback) if (( $# != 2 )); then exit 2; fi; rollback "$2" ;;
-  *) printf '%s\n' 'Use stage <manifest>, promote <manifest> <timing>, or rollback <manifest>.' >&2; exit 2 ;;
+  *) printf '%s\n' 'Use stage <manifest>, publish-luna-stage <manifest> <timing>, promote <manifest> <timing>, or rollback <manifest>.' >&2; exit 2 ;;
 esac

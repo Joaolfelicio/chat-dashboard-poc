@@ -27,6 +27,8 @@ param revisionSuffix string
 param mode string
 @description('The exact revision that keeps receiving the default hostname traffic.')
 param primaryRevision string
+@description('The last verified Luna revision at the stable owner staging URL.')
+param lunaStageRevision string = ''
 
 resource app 'Microsoft.App/containerApps@2025-07-01' = {
   name: name
@@ -55,9 +57,11 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
         allowInsecure: false
         traffic: mode == 'hold' ? [
           { latestRevision: true, weight: 100 }
-        ] : [
+        ] : concat([
           { revisionName: primaryRevision, weight: 100 }
-        ]
+        ], empty(lunaStageRevision) ? [] : [
+          { revisionName: lunaStageRevision, weight: 0, label: 'luna-stage' }
+        ])
       }
       registries: [{ server: registryServer, identity: pullIdentityId }]
     }
