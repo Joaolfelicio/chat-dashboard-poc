@@ -16,6 +16,7 @@
 - Q: Which comes first when the recorded order priority and the job deadline point to different work? → A: In My priorities, the earlier deadline takes precedence. The recorded priority breaks ties between equally urgent actions.
 - Q: When does an outstanding dependency make a job Blocked? → A: Only when the dependency prevents further required work. If work can still proceed and the deadline is threatened, use At risk. Waiting on me is an editable chat suggestion for work that needs the current person's action.
 - Q: How should a job that is both blocked and overdue appear in the dashboard? → A: Count it under Blocked only, add an Overdue badge to its row, and include it when the user filters for overdue work.
+- Q: How many rows should My priorities show for a job with multiple personal actions? → A: Show one row per job, led by its highest-ranked action. The slideout shows the other actions.
 
 ## User Scenarios & Testing
 
@@ -36,6 +37,7 @@ Attach Fleet maintenance to a new chat as Alex Rivera. Check the status cards an
 5. Given Alex owns a job and the only remaining action is an order assigned to Morgan, when Alex opens the dashboard, then the job appears in All accessible work and shows who it is waiting on. It appears in My priorities only if Alex has a separate unfinished action that can prevent or resolve a delay.
 6. Given Alex's last actionable assignment on a job is completed, when the dashboard refreshes, then the job drops out of My priorities and remains in All accessible work.
 7. Given two unfinished parts orders assigned to Alex can each hold up their job, when Alex uses the default My priorities order, then the Normal order for the job due tomorrow appears ahead of the High order for the job due next week, assuming neither order has an earlier deadline. If their effective deadlines are the same, the High order appears first.
+8. Given two actions on Bike 42 could hold up the job and are assigned to Alex, when Alex opens My priorities, then Bike 42 occupies one slot. The row shows the highest-ranked action, and the slideout shows both.
 
 ### User story 2. Filter or sort the work from the dashboard or chat (P1)
 
@@ -52,6 +54,8 @@ Apply identical filters and sort order first through dashboard controls and then
 5. Given an ordered queue and a chat request to reverse the sort by assignee, when the request succeeds, then the queue and its visible controls reflect the descending order.
 6. Given the same status filter is applied once through a dashboard control and once through chat, when an operator reviews adoption events, then both events identify the status field and distinguish the source. A successful due-date sort identifies the field and direction. No event contains the user's prompt or typed filter value.
 7. Given accessible jobs have parts orders with different recorded priorities, when the user filters to High and sorts by parts-order priority, then both sections include only eligible jobs with a matching High order. The slideout displays each order's recorded priority.
+8. Given Morgan Lee is assigned to a checklist step on one accessible job and owns another, when the user says "Show work assigned to Morgan Lee" or selects Morgan Lee from the Assignee control, then both paths return the same two jobs. A request for “parts orders assigned to Morgan Lee” matches only assignments on parts orders.
+9. Given two eligible people share a display name, when the user asks in chat to filter by that name, then the assistant asks the user to choose using approved labels. The existing filter stays in place until the user chooses.
 
 ### User story 3. Understand why a job is blocked (P1)
 
@@ -86,7 +90,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - An unassigned job or a job without a due date remains visible in All accessible work. Both missing values can be filtered and sort after known values in either direction.
 - Jobs with the same sort value keep a stable order across pages. A due date of today counts as due soon until the date changes in the dashboard's time zone.
 - A job can be blocked and overdue at the same time. It contributes only to the Blocked status card, displays an Overdue badge, and matches the Overdue deadline filter.
-- When names are shared by two fictional people, chat asks for clarification when it cannot distinguish them. Applied filters stay in place.
+- A shared display name, an unknown name, or a failed assignee lookup leaves applied filters in place. Chat asks for clarification when it can offer eligible matches and otherwise explains that it could not resolve the name.
 - When a lookup fails or a newer change supersedes the current request, keep the last successful view and explain what happened.
 - A job with multiple qualifying actions appears once in My priorities and identifies the actions that qualify it. A completed assignment or an action that the assignee cannot start yet does not qualify on its own.
 
@@ -96,7 +100,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 
 - **FR-001** Users can choose Fleet maintenance from the existing Dashboards picker. A new chat starts without a dashboard. Each chat owns one attached dashboard and its filters, sort, and selected job. Bike-share trips remains available in the same picker.
 - **FR-002** The dashboard shows status cards above **My priorities** and **All accessible work**. My priorities lists accessible jobs with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on a service job, checklist step, or parts order. All accessible work includes every job the person can view, including other people's work, unassigned jobs, and completed jobs, subject to the active filters.
-- **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. My priorities names the qualifying action and its due date when available. The slideout shows each child's type, title, status, assignee, due date, and whether it is required. A parts order also shows its recorded priority. These fields are available for filtering and sorting where displayed.
+- **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. My priorities shows one row per job and names its highest-ranked qualifying action and due date when available. The slideout shows the remaining actions, each child's type, title, status, assignee, due date, and whether it is required. A parts order also shows its recorded priority. These fields are available for filtering and sorting where displayed.
 - **FR-004** Every stated data field in the queues and child lists supports a type-appropriate filter. Text supports a text search, categorical fields support value selection, dates support ranges, counts support numeric comparisons, and optional values support a missing-value filter. The main queues can also filter by child fields. Multiple conditions on one child type must match the same child record.
 - **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities shows the first five matching jobs with qualifying personal actions, using the active sort when it applies to both sections.
 - **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its headline status filter. Counts cover all accessible matching jobs regardless of table page or sort order. The Overdue deadline filter includes all unfinished jobs past their due date, including jobs whose headline status is Blocked.
@@ -106,6 +110,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - **FR-010** Users can move between chat, the queues, and the slideout on a narrow screen. Wide screens support split view and full-width views. Closing the slideout returns focus to its opener when available.
 - **FR-011** The product records an adoption event after a filter or sort change takes effect. Each event identifies the dashboard, the source (`ui` or `chat`), the operation, the affected field identifiers, and the applicable filter operators or sort direction. An interaction that fails, asks for clarification, or leaves the view as it was contributes zero applied-change events. Retrying event delivery counts the original interaction once.
 - **FR-012** Adoption events contain only approved structured metadata. User prompts, conversation history, model replies, request and response bodies, and raw filter values stay out of collected logs, traces, and reports. A text search contributes the field and operator without its search terms. Live user prompts are excluded from stored evaluation traces and datasets. Replay uses synthetic cases.
+- **FR-013** Users can choose a person by display name in the UI or ask for that person by name in chat. Both paths apply the same resolved, stable person identifier. The general Assignee filter matches assignments on the job or either child type and shows each matching job once. Filters scoped to checklist steps or parts orders match only the named type. Suggestions and clarification choices use a permitted set of people and approved display labels. An unknown or ambiguous match cannot change the active view. Adoption events record the assignee field without names or person identifiers.
 
 ### Key Entities
 
@@ -115,7 +120,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 | Checklist step | Child record for work on one job, such as inspection or repair. Has a status, assignee, due date, and required flag. |
 | Parts order | Child record for something the job is waiting to receive, such as a battery. Has a status, assignee or supplier, due date, recorded priority, and required flag. |
 
-A service job can have zero or more checklist steps and parts orders. Each child belongs to exactly one job. Assignees can differ across the parent and children.
+A service job can have zero or more checklist steps and parts orders. Each child belongs to exactly one job. Assignees can differ across the parent and children. Each fictional person has a stable identifier and a display name. Two people may share a name. Use an approved distinguishing label, such as a fictional team name, when the user needs to choose between them.
 
 ### Draft status and priority rules
 
@@ -142,7 +147,7 @@ My priorities defaults to the earliest deadline that the action needs to meet. U
 
 - **SC-001** In the reference fixture, every service job contributes to exactly one status card. A blocked job past its due date counts only under Blocked, shows an Overdue badge, and matches the Overdue deadline filter. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
 - **SC-002** In a comparison covering at least one ordinary and one boundary case per supported field type, equivalent dashboard and chat filters return the same job IDs. Ascending and descending sorts for every listed column produce the expected full result order.
-- **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, an at-risk job becoming blocked when further work stops, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
+- **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, an at-risk job becoming blocked when further work stops, overdue blocked work, duplicate assignee names, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
 - **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
 - **SC-005** The demo “Show my blocked jobs due this week, sort by due date, and open the first one” ends on the expected job. The cards, queues, and slideout remain consistent with its filters.
 - **SC-006** A verification run applies a filter and a sort through each source, tries a failed change, and retries event delivery. Exactly four applied-change events are recorded with the expected fields and sources. A unique synthetic marker entered both in chat and as a direct text filter is absent from the collected events, logs, traces, and evaluation artifacts.

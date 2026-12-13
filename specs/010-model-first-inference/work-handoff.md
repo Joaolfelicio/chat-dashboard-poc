@@ -20,6 +20,8 @@ For example, after a user asks for the count of trips ending at Market, “and o
 
 Declare each dashboard's field IDs, types, operators, and value-resolution rules in a versioned catalog. A new field using supported operators can be a catalog change. New operators and data interfaces can require executor changes. Put business-specific permissions and field mappings in the API.
 
+For an assignee filter, use the approved people directory or data product to resolve a display name to a stable person ID. Share that lookup with the UI picker. The assistant can send the name and the assignment scope for the API to resolve. Ask the user to choose when multiple permitted people share a name. Keep names and IDs out of the adoption event.
+
 ## What the model comparisons showed
 
 | Comparison | Result | What to reuse |
