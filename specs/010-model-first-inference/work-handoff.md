@@ -51,3 +51,9 @@ Use representative work filters and permissions. Evaluate exact outcomes, wrong 
 Pair fixed-input comparisons with complete conversations. Include independently written prompts, messy follow-ups, typos, repeated critical cases, and counts that temporarily use different filters. Use the same executor across model arms. Report provider errors and rejected plans in the as-run results and show held-out outcomes separately.
 
 The PoC timing covers inference. For the work dashboard, measure acknowledgement, inference, data retrieval, and time until the result renders. Track usage by model and cost per correct turn. Progress updates while inference or data sync runs can be tested later once the team has measured where users wait.
+
+## Adoption telemetry
+
+Record a structured event when a filter or sort takes effect. Include the dashboard identifier, whether the user acted through the UI or chat, the operation, the field identifier, and the filter operator or sort direction. This lets the team answer questions such as how often people filter the due-date field through chat. Use Application Insights custom events where it is already the approved telemetry destination. [Application Insights custom events](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events)
+
+Process user prompts to answer the turn and keep them out of stored telemetry and evaluation traces. Keep raw filter values, conversation history, model replies, and request and response bodies out of those records too. A text filter can be counted without saving its search terms. Use synthetic prompts for MLflow evals, and check transcript storage, automatic tracing, and request logging against the applicable rules before rollout.

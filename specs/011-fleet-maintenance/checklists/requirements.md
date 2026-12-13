@@ -16,6 +16,7 @@
 - [x] Specifies which jobs appear in each queue and how access affects counts and results.
 - [x] Defines the filterable fields, sort direction, tie order, and child matching.
 - [x] Defines the parent and two child entities and their relationships.
+- [x] Defines adoption event fields and verifies the exclusion of user text.
 - [x] Covers missing values, ties, ambiguity, combined statuses, and failed updates.
 - [x] Records draft decisions and assumptions for the clarification step.
 - [x] Includes measurable outcomes for dashboard, chat, and access parity.

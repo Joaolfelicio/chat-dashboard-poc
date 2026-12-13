@@ -38,6 +38,7 @@ Apply identical filters and sort order first through dashboard controls and then
 3. Given no matching jobs, when the user clears one filter, then only that filter is cleared and any remaining filters and sort still apply.
 4. Given a job with an open battery order assigned to Morgan and a completed checklist step assigned to Casey, when the user filters for open parts orders assigned to Casey, then the job is excluded. Both conditions must match the same parts order.
 5. Given an ordered queue and a chat request to reverse the sort by assignee, when the request succeeds, then the queue and its visible controls reflect the descending order.
+6. Given the same status filter is applied once through a dashboard control and once through chat, when an operator reviews adoption events, then both events identify the status field and distinguish the source. A successful due-date sort identifies the field and direction. No event contains the user's prompt or typed filter value.
 
 ### User story 3. Understand why a job is blocked (P1)
 
@@ -86,6 +87,8 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect.
 - **FR-009** The dashboard uses fictional bikes, people, and service records. Users can inspect the records and their dependencies. Changes to job ownership, deadlines, checklist completion, and parts orders are outside this feature.
 - **FR-010** Users can move between chat, the queues, and the slideout on a narrow screen. Wide screens support split view and full-width views. Closing the slideout returns focus to its opener when available.
+- **FR-011** The product records an adoption event after a filter or sort change takes effect. Each event identifies the dashboard, the source (`ui` or `chat`), the operation, the affected field identifiers, and the applicable filter operators or sort direction. An interaction that fails, asks for clarification, or leaves the view as it was contributes zero applied-change events. Retrying event delivery counts the original interaction once.
+- **FR-012** Adoption events contain only approved structured metadata. User prompts, conversation history, model replies, request and response bodies, and raw filter values stay out of collected logs, traces, and reports. A text search contributes the field and operator without its search terms. Live user prompts are excluded from stored evaluation traces and datasets. Replay uses synthetic cases.
 
 ### Key Entities
 
@@ -121,6 +124,7 @@ The default queue order is Overdue, Blocked, At risk, Due soon, On track, then C
 - **SC-003** Every critical evaluation case passes. These include access boundaries, a required part preventing completion, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
 - **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
 - **SC-005** The demo “Show my blocked jobs due this week, sort by due date, and open the first one” ends on the expected job. The cards, queues, and slideout remain consistent with its filters.
+- **SC-006** A verification run applies a filter and a sort through each source, tries a failed change, and retries event delivery. Exactly four applied-change events are recorded with the expected fields and sources. A unique synthetic marker entered both in chat and as a direct text filter is absent from the collected events, logs, traces, and evaluation artifacts.
 
 ## Assumptions
 
