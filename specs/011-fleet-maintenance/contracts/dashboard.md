@@ -1,0 +1,55 @@
+# Fleet dashboard contracts
+
+The existing Bike-share dashboard keeps its current wire shape. The Fleet adapter participates in the same workspace and assistant transport with `templateId: "fleet-maintenance"`.
+
+## Dashboard read
+
+Use the existing `QUERY /api/dashboard` with a Fleet body. Validate the template, authenticated scope, shop, filters, sort columns, page, and optional projection before reading data.
+
+```json
+{
+  "templateId": "fleet-maintenance",
+  "shopId": "shop-north",
+  "filters": {
+    "deadlineState": "overdue",
+    "assignee": { "scope": "any", "personIds": ["person-017", "person-028"] }
+  },
+  "sort": { "field": "dueDate", "direction": "ascending" },
+  "page": 1
+}
+```
+
+Return the active view, headline counts, My priorities, and a paginated work queue with the full matched count. Job rows include safe display labels and job identifiers. Use the explicit overdue deadline filter for all overdue jobs. A card click uses headline status and keeps the cards as disjoint buckets. Job assignment filtering uses any of the selected IDs. Multiple child criteria on one type must match the same child. Unknown fields, unsupported operations, and incomplete read results must fail without an applied change.
+
+The field registry supplies the filter type and sort direction for every displayed column. Sort display labels using the same comparison in both data modes. For a job column aggregating several matching children, use the first matching child value in that sort direction, followed by stable job ID. Sort child lists by child fields independently. The data row may show assignee names resolved for that row without requiring a membership roster.
+
+## Assignee options
+
+`QUERY /api/dashboard/assignees` accepts a JSON body with `templateId`, `shopId`, assignment scope `any`, `job`, `checklist`, or `partsOrder`, and optional search text, match mode, and option continuation. Passing search text in the body keeps display names out of a telemetry URL. Disable body capture and collection of search text.
+
+Build candidates from the full set of authorized jobs and assigned children in that shop. Deduplicate by person ID. A browse request with no search text provides all options through its own pages, independent of the work queue page. A search provides matching options from the same authorized set. Return `personId`, `displayName`, and an approved distinguishing label, with continuation or a complete result indicator. Permission and shop scopes are server-derived on each request. Status, page, sort, and unrelated job filters do not narrow the options list.
+
+The UI picker can select one result by ID or explicitly apply the full name group. A group request submits a match mode and text for server resolution, including when the picker has loaded only part of the option results. The app resolves every distinct eligible ID that matches, then applies those IDs to the work query before pagination. When the match is empty, preserve the view and explain that there were no eligible matches. Never apply an incomplete group.
+
+Ideal work data product contract: return distinct stable assignee IDs and display names for items visible to the caller in the selected scope. It may expose this as a separate lookup or a browseable filtered projection. A list of people from only the current work page is insufficient. Cache options only within the authorized shop/profile, and clear them on shop or access scope changes.
+
+## Assistant interpretation
+
+Keep `POST /api/assistant/interpret` and existing JSON/SSE framing. Fleet requests carry the Fleet template ID, active shop and view state, and recent turn context needed for interpretation. Accepted typed proposals cover filters, sorting, paging, opening details, read-only answers about the visible work, and clarification.
+
+| User request | Typed selector | Result |
+| --- | --- | --- |
+| “Assigned to Morgan” | Single person with name fragment | Prefer an exact full-name match when unique. Otherwise resolve an eligible prefix, ask if multiple distinct IDs match, or explain that none match. |
+| “All assignees whose name starts with Morgan” | Name group with `startsWith` | Apply every matching permitted ID. |
+| “Everyone whose name contains Morgan” | Name group with `contains` | Apply every matching permitted ID. |
+| “Morgan Lee from Repairs” after clarification | Candidate reference | Validate the selected candidate against the active shop, conversation, and current access. |
+
+A value that contains words like “sort” remains a name argument. A named single-person filter without one resolved person cannot be applied. Resolve the name and execute the query without a second model call. Never report a filter change until the resulting work query succeeds. A clarification response leaves filters and sort as they were. Scope changes and stale revisions invalidate candidate and data responses.
+
+## Job details
+
+`GET /api/maintenance/shops/{shopId}/jobs/{jobId}` returns the authorized service job with checklist steps, parts orders, blockers, due dates, and approved display labels. Verify access before returning any identifying data. Use the same not-found response for missing and inaccessible job IDs. Keep the Bike trip-details route available.
+
+## Adoption
+
+After a filter or sort applies, record the dashboard ID, origin, operation, approved field identifiers, operator or direction, and existing interaction identity for deduplication. Do not emit a successful-change event for a rejected, cancelled, ambiguous, or no-op operation. Leave prompt and reply text, raw ID or name values, candidate lists, and HTTP bodies out of telemetry and production traces. The same field IDs support work-side Application Insights custom events.
