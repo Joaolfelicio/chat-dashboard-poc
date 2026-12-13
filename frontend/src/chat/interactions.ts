@@ -1,7 +1,7 @@
 import { interpret, loadDashboard, loadDashboardRows, loadTrip } from '../api/client';
 import type { ActionKind, AssistantSource, DashboardAction, FilterSet } from '../api/contracts';
 import { hasSameDashboardFilters, isSameQuery, reduceActions } from '../dashboard/actions';
-import type { ChatSession, DashboardView } from './session';
+import type { ChatSession, DashboardView, ReplyTiming } from './session';
 
 export type SubmittedRequest =
   | { source: 'ui'; actions: DashboardAction[] }
@@ -19,20 +19,28 @@ export interface CommitNotice {
   actionKinds: ActionKind[];
 }
 
-type Outcome = { message: string; assistantSource?: AssistantSource } & (
+type Outcome = { message: string; assistantSource?: AssistantSource; replyTiming?: ReplyTiming } & (
   | { kind: 'feedback' }
   | { kind: 'answer'; rankedTripIds?: number[]; countFilters?: FilterSet }
   | { kind: 'unchanged' }
   | { kind: 'commit'; view: DashboardView; notice: CommitNotice }
 );
 
-export async function resolveInteraction(task: Interaction, chat: ChatSession): Promise<Outcome> {
+export type InteractionProgress = { phase: 'syncing' } | { text: string };
+
+export async function resolveInteraction(
+  task: Interaction, chat: ChatSession, onProgress: (progress: InteractionProgress) => void,
+): Promise<Outcome> {
   const { submittedRequest } = task;
   const view = chat.dashboard;
   let actions: DashboardAction[];
   let assistantSource: AssistantSource | undefined;
+  let replyTiming: ReplyTiming | undefined;
   if (submittedRequest.source === 'chat') {
-    const { proposal, source } = await interpret({
+    const started = performance.now();
+    let firstFeedbackMs: number | undefined;
+    let firstTextMs: number | undefined;
+    const { proposal, source, modelMs, usage } = await interpret({
       message: submittedRequest.text,
       recentMessages: chat.transcript.slice(-4).map(({ role, text }) => ({ role, text })),
       dashboard: view ? {
@@ -43,18 +51,28 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
         rankedTripIds: chat.rankedTripIds,
         previousCountFilters: chat.previousCountFilters,
       } : null,
+    }, (progress) => {
+      if ('phase' in progress) {
+        firstFeedbackMs ??= performance.now() - started;
+      } else if (progress.text.length) {
+        firstTextMs ??= performance.now() - started;
+        onProgress(progress);
+      }
     });
+    replyTiming = {
+      interpretationMs: performance.now() - started, firstFeedbackMs, firstTextMs, modelMs, usage,
+    };
     assistantSource = source;
     if (proposal.outcome === 'answer') {
-      return { kind: 'answer', message: proposal.message, assistantSource,
+      return { kind: 'answer', message: proposal.message, assistantSource, replyTiming,
         rankedTripIds: proposal.rankedTripIds, countFilters: proposal.countFilters };
     }
-    if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message, assistantSource };
+    if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message, assistantSource, replyTiming };
     actions = proposal.actions;
   } else {
     actions = submittedRequest.actions;
   }
-  if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.', assistantSource };
+  if (!view) return { kind: 'feedback', message: 'Open Dashboards and choose Bike-share trips first.', assistantSource, replyTiming };
   let tentative = view;
   const requestedPages: DashboardView['query'][] = [];
   const requestedTrips = new Set<number>();
@@ -72,6 +90,10 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
   const readDashboard = !isSameQuery(view.query, tentative.query);
   const readTrip = view.selectedTripId !== tentative.selectedTripId && tentative.selectedTripId !== null;
   const refreshSummary = !hasSameDashboardFilters(view.query, tentative.query);
+  const syncing = readDashboard || readTrip || requestedPages.length > 0 || requestedTrips.size > 0
+    || tentative.trendMode !== view.trendMode;
+  const syncStarted = performance.now();
+  if (syncing && submittedRequest.source === 'chat') onProgress({ phase: 'syncing' });
   const pages = requestedPages
     .filter(query => !refreshSummary || !isSameQuery(query, tentative.query))
     .map(query => ({ query, result: loadDashboardRows(query) }));
@@ -91,15 +113,16 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
     readTrip ? trips.get(tentative.selectedTripId!) : view.tripDetail,
     Promise.all([...pages.map(({ result }) => result), ...trips.values()]),
   ]);
+  if (replyTiming && syncing) replyTiming.syncMs = performance.now() - syncStarted;
   if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
-    return { kind: 'unchanged', message: 'The dashboard already shows that view.', assistantSource };
+    return { kind: 'unchanged', message: 'The dashboard already shows that view.', assistantSource, replyTiming };
   }
   const updated = {
     ...tentative, snapshot, tripDetail: detail,
     lastOpenedTripId: readTrip ? detail?.trip.id : view.lastOpenedTripId,
   };
   return {
-    kind: 'commit', view: updated, message: confirm(actions, updated), assistantSource,
+    kind: 'commit', view: updated, message: confirm(actions, updated), assistantSource, replyTiming,
     notice: { interaction: task, actionKinds: [...new Set(actions.map(({ kind }) => kind))] },
   };
 }

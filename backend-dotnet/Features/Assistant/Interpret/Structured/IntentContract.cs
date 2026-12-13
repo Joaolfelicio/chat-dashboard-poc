@@ -28,7 +28,12 @@ internal sealed class IntentContract(FilterCatalog catalog, BikeShareFixture fix
     private static readonly object String = new { type = "string" };
     private static readonly object Integer = new { type = "integer" };
 
-    internal object Request(string deployment, InterpretRequest request, QuotedValues quoted)
+    internal object Request(
+        string deployment,
+        InterpretRequest request,
+        QuotedValues quoted,
+        bool streaming
+    )
     {
         var dashboard = request.Dashboard!;
         var refs = quoted.Values.Keys.ToArray();
@@ -124,6 +129,7 @@ internal sealed class IntentContract(FilterCatalog catalog, BikeShareFixture fix
         return new
         {
             model = deployment,
+            stream = streaming,
             instructions = Instructions,
             input = JsonSerializer.Serialize(
                 new

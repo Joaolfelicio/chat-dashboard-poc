@@ -1,5 +1,9 @@
 import { setTimeout as pace } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { readAssistantStream } from '../../frontend/src/api/assistantStream.ts';
+import { isSameQuery, reduceActions } from '../../frontend/src/dashboard/actions.ts';
+
+const streaming = process.argv.includes('--stream');
 
 const base = 'http://127.0.0.1:18102';
 const timeout = () => AbortSignal.timeout(12_000);
@@ -29,13 +33,19 @@ const cases = [
     previous: 'temporary-count', countFilters: marketFriday.query.filters, total: 26 },
 ];
 
+if (streaming) cases.push({
+  id: 'clarification-stream', text: 'Please use the station down from my office.',
+  view: dashboard(), clarify: true,
+});
+
 const results = [];
 for (const entry of cases) {
   if (results.length) await pace(20_000);
   const earlier = results.find(result => result.id === entry.previous);
+  const started = performance.now();
   const response = await fetch(base + '/api/assistant/interpret', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(streaming && { accept: 'text/event-stream' }) },
     body: JSON.stringify({
       message: entry.text,
       recentMessages: earlier?.output.message ? [
@@ -46,8 +56,53 @@ for (const entry of cases) {
     }),
     signal: timeout(),
   });
-  const output = await response.json().catch(() => ({ code: 'non_json_response' }));
-  const source = response.headers.get('assistant-source');
+  let firstFeedbackMs;
+  let firstTextMs;
+  let textEvents = 0;
+  let streamedText = '';
+  let completion;
+  let streamError;
+  if (streaming && response.headers.get('content-type')?.startsWith('text/event-stream')) {
+    try {
+      completion = await readAssistantStream(response.body, event => {
+        if ('phase' in event) firstFeedbackMs ??= performance.now() - started;
+        else if (event.text.length) {
+          firstTextMs ??= performance.now() - started;
+          textEvents++;
+          streamedText += event.text;
+        }
+      });
+    } catch (error) {
+      streamError = error.code ?? error.message;
+    }
+  }
+  const output = streaming
+    ? completion?.proposal ?? { code: streamError ?? 'missing_stream' }
+    : await response.json().catch(() => ({ code: 'non_json_response' }));
+  const source = streaming ? completion?.source : response.headers.get('assistant-source');
+  const completionMs = performance.now() - started;
+  let syncMs;
+  let syncOk;
+  if (streaming && output.outcome === 'actions' && output.actions.length) {
+    const syncStarted = performance.now();
+    const updated = reduceActions(entry.view, output.actions);
+    const reads = [];
+    if (!isSameQuery(entry.view.query, updated.query)) {
+      reads.push(fetch(base + '/api/dashboard', {
+        method: 'QUERY', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(updated.query), signal: timeout(),
+      }));
+    }
+    if (updated.selectedTripId !== entry.view.selectedTripId) {
+      reads.push(fetch(base + '/api/trips/' + updated.selectedTripId, { signal: timeout() }));
+    }
+    if (reads.length) {
+      const responses = await Promise.all(reads);
+      await Promise.all(responses.map(read => read.arrayBuffer()));
+      syncMs = performance.now() - syncStarted;
+      syncOk = responses.every(read => read.ok);
+    }
+  }
   const reportedFilters = Object.fromEntries(
     Object.entries(output.countFilters ?? {}).filter(([, value]) => value != null),
   );
@@ -64,20 +119,24 @@ for (const entry of cases) {
   }
   const exact = response.ok && source === 'structured_model' && (entry.actions
     ? output.outcome === 'actions' && isDeepStrictEqual(output.actions, entry.actions)
-    : output.outcome === 'answer' && !Object.hasOwn(output, 'actions')
+    : entry.clarify
+      ? output.outcome === 'clarify' && !Object.hasOwn(output, 'actions') && streamedText.trim() === output.message
+      : output.outcome === 'answer' && !Object.hasOwn(output, 'actions')
       && isDeepStrictEqual(reportedFilters, entry.countFilters)
       && output.message === (total === 1 ? '1 trip matches those filters.' : `${total} trips match those filters.`));
   results.push({
     id: entry.id, status: response.status, source, exact, output,
-    unintendedActions: entry.countFilters ? (output.actions?.length ?? 0) : 0,
-    expected: entry.actions ?? { countFilters: entry.countFilters, total },
-    inferenceMs: Number(response.headers.get('server-timing')?.replace('model;dur=', '') ?? NaN),
-    inputTokens: Number(response.headers.get('assistant-input-tokens') ?? NaN),
-    outputTokens: Number(response.headers.get('assistant-output-tokens') ?? NaN),
+    unintendedActions: (entry.countFilters || entry.clarify) ? (output.actions?.length ?? 0) : 0,
+    expected: entry.actions ?? (entry.clarify ? { outcome: 'clarify' } : { countFilters: entry.countFilters, total }),
+    ...(streaming && { firstFeedbackMs, firstTextMs, textEvents, completionMs, syncMs, syncOk }),
+    inferenceMs: completion?.modelMs ?? Number(response.headers.get('server-timing')?.replace('model;dur=', '') ?? NaN),
+    inputTokens: completion?.usage?.inputTokens ?? Number(response.headers.get('assistant-input-tokens') ?? NaN),
+    outputTokens: completion?.usage?.outputTokens ?? Number(response.headers.get('assistant-output-tokens') ?? NaN),
   });
   if (!response.ok || source !== 'structured_model' || results.at(-1).unintendedActions) break;
 }
 console.log(JSON.stringify({ exact: results.filter(result => result.exact).length, total: cases.length, results }, null, 2));
-if (results.some(result => result.status !== 200 || result.source !== 'structured_model' || result.unintendedActions)) {
+if (results.some(result => result.status !== 200 || result.source !== 'structured_model' || result.unintendedActions || result.syncOk === false ||
+  (streaming && !Number.isFinite(result.firstFeedbackMs)))) {
   process.exitCode = 1;
 }

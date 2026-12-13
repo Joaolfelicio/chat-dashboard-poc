@@ -1,14 +1,25 @@
+import type { AssistantUsage } from '../api/assistantStream';
 import type { AssistantSource, DashboardQuery, DashboardResult, FilterSet, TrendMode, TripDetail } from '../api/contracts';
 import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
 
 export type Layout = 'split' | 'chat' | 'dashboard';
 
+export interface ReplyTiming {
+  interpretationMs: number;
+  syncMs?: number;
+  firstFeedbackMs?: number;
+  firstTextMs?: number;
+  modelMs?: number;
+  usage?: AssistantUsage;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   assistantSource?: AssistantSource;
+  replyTiming?: ReplyTiming;
 }
 
 export interface DashboardView {

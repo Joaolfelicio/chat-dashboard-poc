@@ -51,7 +51,9 @@ async function evaluate(page: Page, scenario: typeof scenarios[number], verifySo
     const response = page.waitForResponse('**/api/assistant/interpret');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const interpreted = await response;
-    interpretedPlan = await interpreted.json().catch(() => null);
+    const payload = await interpreted.text().catch(() => '');
+    const result = payload.split('\n\n').find(part => part.startsWith('event: result\n') || part.startsWith('event: error\n'));
+    interpretedPlan = result?.split('\n').find(line => line.startsWith('data: '))?.slice(6) ?? payload;
     if (interpreted.status() !== 200 || await interpreted.headerValue('Assistant-Source') !== 'structured_model') {
       throw new Error(`Interpretation HTTP ${interpreted.status()}: ${JSON.stringify(interpretedPlan)}`);
     }
@@ -72,12 +74,17 @@ async function evaluate(page: Page, scenario: typeof scenarios[number], verifySo
     const interpretation = requests.find((request) => request.name.endsWith('/api/assistant/interpret'));
     const reads = requests.filter((request) => /\/api\/(dashboard|trips\/\d+)$/.test(request.name));
     if (!interpretation) throw new Error('Interpretation resource timing unavailable');
-    const model = interpretation.serverTiming.find(({ name }) => name === 'model');
-    if (!model) throw new Error('Model timing header missing');
+    const reply = Array.from(document.querySelectorAll<HTMLElement>('.assistant-message')).at(-1);
+    const model = reply?.dataset.modelMs ?? interpretation.serverTiming.find(({ name }) => name === 'model')?.duration;
+    if (model === undefined) throw new Error('Model timing missing');
     const last = Math.max(interpretation.responseEnd, ...reads.map((request) => request.responseEnd));
     return {
       sendToCommitMs: end - start,
-      modelMs: model.duration,
+      modelMs: Number(model),
+      ...(reply?.dataset.interpretationMs !== undefined && { interpretationMs: Number(reply.dataset.interpretationMs) }),
+      ...(reply?.dataset.syncMs !== undefined && { syncMs: Number(reply.dataset.syncMs) }),
+      ...(reply?.dataset.firstFeedbackMs !== undefined && { firstFeedbackMs: Number(reply.dataset.firstFeedbackMs) }),
+      ...(reply?.dataset.firstTextMs !== undefined && { firstTextMs: Number(reply.dataset.firstTextMs) }),
       dataFetchMs: reads.length ? Math.max(...reads.map(({ responseEnd }) => responseEnd))
         - Math.min(...reads.map(({ startTime }) => startTime)) : 0,
       renderingMs: end - last,
@@ -143,8 +150,8 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   }
   const successful = warm.flatMap((entry) => 'timings' in entry ? [entry.timings] : []);
   const summary = Object.fromEntries(
-    (['sendToCommitMs','modelMs','dataFetchMs','renderingMs'] as const).map((metric) => {
-      const samples = successful.map((timing) => timing[metric]);
+    (['sendToCommitMs','modelMs','dataFetchMs','renderingMs','interpretationMs','syncMs','firstFeedbackMs','firstTextMs'] as const).map((metric) => {
+      const samples = successful.flatMap((timing) => timing[metric] === undefined ? [] : [timing[metric]]);
       return [metric,{ p50: percentile(samples,0.50), p95: percentile(samples,0.95) }];
     }));
   const complete = 'timings' in cold && warmups.every((entry) => 'timings' in entry)

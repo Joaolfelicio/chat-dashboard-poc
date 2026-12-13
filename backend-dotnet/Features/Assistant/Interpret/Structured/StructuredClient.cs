@@ -119,7 +119,8 @@ internal sealed class StructuredClient : IDisposable
     internal async Task<StructuredResult> InterpretAsync(
         InterpretRequest input,
         BikeShareFixture fixture,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        Func<string, Task>? onText = null
     )
     {
         if (input.Dashboard is not { } dashboard)
@@ -142,7 +143,12 @@ internal sealed class StructuredClient : IDisposable
             );
         }
         var catalog = new FilterCatalog(fixture);
-        var body = new IntentContract(catalog, fixture).Request(deployment, input, quoted);
+        var body = new IntentContract(catalog, fixture).Request(
+            deployment,
+            input,
+            quoted,
+            onText is not null
+        );
         using var request = new HttpRequestMessage(HttpMethod.Post, target)
         {
             Content = new StringContent(
@@ -151,10 +157,13 @@ internal sealed class StructuredClient : IDisposable
                 "application/json"
             ),
         };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(http.Timeout);
+        var deadline = timeout.Token;
         try
         {
             var accessToken = token
-                ?? await identity!.GetTokenAsync("https://ai.azure.com/", cancellation);
+                ?? await identity!.GetTokenAsync("https://ai.azure.com/", deadline);
             if (accessToken is null)
             {
                 return Failure(
@@ -164,7 +173,13 @@ internal sealed class StructuredClient : IDisposable
                 );
             }
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var reply = await http.SendAsync(request, cancellation);
+            using var reply = await http.SendAsync(
+                request,
+                onText is null
+                    ? HttpCompletionOption.ResponseContentRead
+                    : HttpCompletionOption.ResponseHeadersRead,
+                deadline
+            );
             if (!reply.IsSuccessStatusCode)
             {
                 return Failure(
@@ -173,11 +188,10 @@ internal sealed class StructuredClient : IDisposable
                     "Foundry could not complete the inference request."
                 );
             }
-            await using var content = await reply.Content.ReadAsStreamAsync(cancellation);
-            using var response = await JsonDocument.ParseAsync(
-                content,
-                cancellationToken: cancellation
-            );
+            await using var content = await reply.Content.ReadAsStreamAsync(deadline);
+            using var response = onText is null
+                ? await JsonDocument.ParseAsync(content, cancellationToken: deadline)
+                : await FoundryResponseStream.ReadAsync(content, onText, deadline);
             using var plan = ReadPlan(response.RootElement);
             IntentExecutor.RequireShape(plan.RootElement, "plan");
             var outcome = new IntentExecutor(catalog, fixture, quoted.Values).Apply(

@@ -452,3 +452,23 @@ existing fixture. Generated dashboard confirmations approximate the
 browser replies. Only each turn's first trial advances the conversation.
 Report exact results, read-only and critical results, wrong actions,
 API errors, interpretation p50 and p95, and measured token cost.
+
+## Streamed assistant replies and progress
+
+The browser requests SSE from the existing assistant endpoint. The C# API
+sends an immediate interpreting event and uses the same single Luna request.
+Plain clarification text can arrive as model text deltas. Dashboard plans
+stay internal until fully validated. Data-backed answers stream verified
+text in logical parts after execution. Dashboard confirmations use the
+completed update. JSON callers can continue using the same endpoint.
+
+The chat shows a loader before any reply text and switches to dashboard
+syncing when it applies a validated action. Response details show the
+client's interpretation and sync durations, the first server feedback,
+and token usage when Foundry supplies it. The browser benchmark separately
+measures the visible update. An interrupted stream discards provisional
+text and leaves the dashboard intact.
+
+Run `dotnet-structured-stream` in **Foundry model evaluation** to exercise
+the API with live Luna streaming. CI also checks partial text, progress
+states, and dashboard sync in Chromium and WebKit without an Azure login.

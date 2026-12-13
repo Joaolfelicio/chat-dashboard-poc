@@ -3,7 +3,7 @@ import {
 } from '@assistant-ui/react';
 import type { ReactNode } from 'react';
 import { isAssistantSource } from '../api/contracts';
-import type { Message } from './session';
+import type { Message, ReplyTiming } from './session';
 
 const sourceLabels = {
   rust_rule: ['Rust rule', 'The app handled this with a local rule.'],
@@ -13,15 +13,33 @@ const sourceLabels = {
   structured_model: ['Structured model', 'The model returned a typed interpretation for the app to check.'],
 } as const;
 
+function elapsed(ms: number) {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+}
+
+function ReplyTimingDetails({ timing }: { timing: ReplyTiming }) {
+  return <dl className="reply-timing">
+    <div><dt>Interpreting</dt><dd>{elapsed(timing.interpretationMs)}</dd></div>
+    {timing.syncMs !== undefined && <div><dt>Dashboard sync</dt><dd>{elapsed(timing.syncMs)}</dd></div>}
+    {timing.firstFeedbackMs !== undefined && <div><dt>First server feedback</dt><dd>{elapsed(timing.firstFeedbackMs)}</dd></div>}
+    {timing.usage && <div><dt>Model tokens</dt><dd>{timing.usage.inputTokens.toLocaleString()} in · {timing.usage.outputTokens.toLocaleString()} out</dd></div>}
+  </dl>;
+}
+
 function MessageBubble() {
   const message = useAuiState((state) => state.message);
   const text = message.content.flatMap((part) => part.type === 'text' ? [part.text] : []).join('');
   const source = message.metadata.custom.assistantSource;
-  return <article className={`message ${message.role}-message`}>
+  const timing = message.metadata.custom.replyTiming as ReplyTiming | undefined;
+  if (message.role === 'assistant' && !text.trim()) return null;
+  return <article className={`message ${message.role}-message`}
+    data-model-ms={timing?.modelMs} data-interpretation-ms={timing?.interpretationMs}
+    data-sync-ms={timing?.syncMs} data-first-feedback-ms={timing?.firstFeedbackMs} data-first-text-ms={timing?.firstTextMs}>
     <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong><p>{text}</p>
-    {message.role === 'assistant' && isAssistantSource(source) && <details className="response-details">
+    {message.role === 'assistant' && (isAssistantSource(source) || timing) && <details className="response-details">
       <summary>Response details</summary>
-      <p><strong>{sourceLabels[source][0]}</strong> · {sourceLabels[source][1]}</p>
+      {isAssistantSource(source) && <p><strong>{sourceLabels[source][0]}</strong> · {sourceLabels[source][1]}</p>}
+      {timing && <ReplyTimingDetails timing={timing} />}
     </details>}
   </article>;
 }
@@ -39,7 +57,7 @@ export function AssistantRuntime({ messages, pending, onSend, children }: {
       id: message.id,
       role: message.role,
       content: [{ type: 'text' as const, text: message.text }],
-      metadata: { custom: { assistantSource: message.assistantSource } },
+      metadata: { custom: { assistantSource: message.assistantSource, replyTiming: message.replyTiming } },
     }),
     onNew: async (message: AppendMessage) => {
       const text = message.content.flatMap((part) => part.type === 'text' ? [part.text] : []).join('');

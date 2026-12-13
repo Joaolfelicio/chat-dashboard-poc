@@ -57,6 +57,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Interpretation'}
+            text/event-stream:
+              description: With this Accept header, the C# endpoint sends phase, text, and one final result or error event. Dashboard actions are available only in the result.
+              schema: {type: string}
         '400': {$ref: '#/components/responses/Error'}
         '415': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}

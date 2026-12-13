@@ -1,3 +1,4 @@
+import { readAssistantStream, AssistantStreamError, type StreamProgress } from './assistantStream';
 import {
   isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
   type Interpretation, type InterpretRequest, type TripDetail, type TripRow,
@@ -57,12 +58,28 @@ export async function loadDashboardRows(query: DashboardQuery) {
   return decodeJson<TripRow[]>(await request('/api/dashboard', 'QUERY', query, { 'Dashboard-Projection': 'table' }));
 }
 
-export async function interpret(message: InterpretRequest) {
-  const response = await request('/api/assistant/interpret', 'POST', message);
+export async function interpret(message: InterpretRequest, onProgress: (progress: StreamProgress) => void) {
+  const response = await request('/api/assistant/interpret', 'POST', message, { Accept: 'text/event-stream, application/json' });
+  if (response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+    try {
+      const result = await readAssistantStream(response.body, onProgress);
+      return { ...result, source: isAssistantSource(result.source) ? result.source : undefined };
+    } catch (error) {
+      if (error instanceof AssistantStreamError) {
+        throw new ApiError(error.status, error.code, error.message);
+      }
+      throw new ApiError(502, 'invalid_response', 'The assistant response was interrupted. Try again.');
+    }
+  }
   const source = response.headers.get('Assistant-Source');
+  const duration = response.headers.get('Server-Timing')?.split('model;dur=')[1];
+  const input = response.headers.get('Assistant-Input-Tokens');
+  const output = response.headers.get('Assistant-Output-Tokens');
   return {
     proposal: await decodeJson<Interpretation>(response),
     source: isAssistantSource(source) ? source : undefined,
+    modelMs: duration ? Number(duration) : undefined,
+    usage: input !== null && output !== null ? { inputTokens: Number(input), outputTokens: Number(output) } : undefined,
   };
 }
 
