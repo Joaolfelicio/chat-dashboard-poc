@@ -193,7 +193,7 @@ internal sealed class StructuredClient : IDisposable
                 ? await JsonDocument.ParseAsync(content, cancellationToken: deadline)
                 : await FoundryResponseStream.ReadAsync(content, onText, deadline);
             using var plan = ReadPlan(response.RootElement);
-            IntentExecutor.RequireShape(plan.RootElement, "plan");
+            PlanJson.RequireShape(plan.RootElement, "plan");
             var outcome = new IntentExecutor(catalog, fixture, quoted.Values).Apply(
                 plan.RootElement.GetProperty("plan"),
                 dashboard
@@ -221,7 +221,7 @@ internal sealed class StructuredClient : IDisposable
     private static JsonDocument ReadPlan(JsonElement root)
     {
         if (
-            IntentExecutor.Text(root, "status") != "completed"
+            PlanJson.Text(root, "status") != "completed"
             || !root.TryGetProperty("output", out var output)
             || output.ValueKind != JsonValueKind.Array
         )
@@ -245,7 +245,7 @@ internal sealed class StructuredClient : IDisposable
             }
             foreach (var part in content.EnumerateArray())
             {
-                if (text.HasValue || IntentExecutor.Text(part, "type") != "output_text")
+                if (text.HasValue || PlanJson.Text(part, "type") != "output_text")
                 {
                     throw new JsonException("Expected one structured result.");
                 }
@@ -253,7 +253,7 @@ internal sealed class StructuredClient : IDisposable
             }
         }
         return text.HasValue
-            ? JsonDocument.Parse(IntentExecutor.Text(text.Value, "text"))
+            ? JsonDocument.Parse(PlanJson.Text(text.Value, "text"))
             : throw new JsonException("Missing structured result.");
     }
 

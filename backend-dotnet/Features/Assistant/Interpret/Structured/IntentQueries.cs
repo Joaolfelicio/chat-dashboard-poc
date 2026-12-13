@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DashboardPort.Data;
 using DashboardPort.Features.Assistant.Interpret.ReadOnly;
+using static DashboardPort.Features.Assistant.Interpret.Structured.PlanJson;
 
 namespace DashboardPort.Features.Assistant.Interpret.Structured;
 
@@ -25,7 +26,7 @@ internal sealed partial class IntentExecutor
             default:
                 throw new JsonException("Unsupported read-only operation.");
         }
-        if (ResolveFilters(query, dashboard) is not { } filters)
+        if (planFilters.Resolve(query, dashboard) is not { } filters)
         {
             return IncompatibleFilters();
         }
@@ -36,24 +37,6 @@ internal sealed partial class IntentExecutor
             "rank_duration" => Rank(filters, query, dashboard),
             _ => throw new JsonException("Unsupported read-only operation."),
         };
-    }
-
-    private DashboardFilters? ResolveFilters(JsonElement query, DashboardContext dashboard)
-    {
-        var baseline = Text(query, "scope") switch
-        {
-            "current_view" => dashboard.Query.Filters,
-            "all_trips" => new DashboardFilters(),
-            "previous_count" when dashboard.PreviousCountFilters is { } filters => filters,
-            _ => throw new JsonException("Unavailable query scope."),
-        };
-        return ApplyFilters(
-            dashboard.Query with
-            {
-                Filters = baseline,
-            },
-            Items(query, "overrides", catalog.Fields.Count)
-        )?.Filters;
     }
 
     private Interpretation Count(DashboardFilters filters)
@@ -171,68 +154,37 @@ internal sealed partial class IntentExecutor
             _ => catalog.Fields[field].Choices![value],
         };
 
-    private Interpretation Lookup(JsonElement plan, DashboardContext dashboard)
-    {
-        RequireShape(plan, "type", "selector");
-        var selector = plan.GetProperty("selector");
-        switch (Text(selector, "kind"))
+    private Interpretation Lookup(TripLookupPlan plan, DashboardContext dashboard) =>
+        plan switch
         {
-            case "trip":
-                RequireShape(selector, "kind", "tripId");
-                var id = Number(selector, "tripId");
-                if (id == 0)
-                {
-                    throw new JsonException("Trip ID must be positive.");
-                }
-                return OpenKnownTrip(id);
-            case "ranked_trip":
-                RequireShape(selector, "kind", "position");
-                var position = Number(selector, "position");
-                return position > 0 && position <= dashboard.RankedTripIds.Length
-                    ? OpenKnownTrip(dashboard.RankedTripIds[position - 1])
-                    : Interpretation.Clarify("Which trip from the ranked results should I open?");
-            case "last_trip":
-                RequireShape(selector, "kind");
-                return (dashboard.SelectedTripId ?? dashboard.LastOpenedTripId) is { } last
-                    ? OpenKnownTrip(last)
-                    : Interpretation.Clarify("Which trip should I open?");
-            case "lookup":
-                RequireShape(selector, "kind", "departure", "arrival", "minutes");
-                var departure = catalog
-                    .ParseValue("station", selector.GetProperty("departure"))
-                    .GetString();
-                var arrival = catalog
-                    .ParseValue("destinationStation", selector.GetProperty("arrival"))
-                    .GetString();
-                return FindTrip(
-                    new DashboardFilters { Station = departure, DestinationStation = arrival },
-                    Number(selector, "minutes"),
-                    "unique"
-                );
-            case "match":
-                RequireShape(selector, "kind", "scope", "overrides", "minutes", "selection");
-                var minutes =
-                    selector.GetProperty("minutes").ValueKind == JsonValueKind.Null
-                        ? (uint?)null
-                        : Number(selector, "minutes");
-                var selection = Choice(selector, "selection", "unique", "longest", "shortest");
-                return ResolveFilters(selector, dashboard) is { } filters
-                    ? FindTrip(filters, minutes, selection)
-                    : IncompatibleFilters();
-            default:
-                throw new JsonException("Unsupported trip selector.");
-        }
-    }
+            TripLookupPlan.ById trip => OpenKnownTrip(trip.Id),
+            TripLookupPlan.Ranked ranked => ranked.Position > 0
+            && ranked.Position <= dashboard.RankedTripIds.Length
+                ? OpenKnownTrip(dashboard.RankedTripIds[ranked.Position - 1])
+                : Interpretation.Clarify("Which trip from the ranked results should I open?"),
+            TripLookupPlan.Last => (dashboard.SelectedTripId ?? dashboard.LastOpenedTripId)
+                is { } last
+                ? OpenKnownTrip(last)
+                : Interpretation.Clarify("Which trip should I open?"),
+            TripLookupPlan.Match match => match.Filters is { } filters
+                ? FindTrip(filters, match.Minutes, match.Selection)
+                : IncompatibleFilters(),
+            _ => throw new InvalidOperationException("Unsupported typed trip lookup."),
+        };
 
-    private Interpretation FindTrip(DashboardFilters filters, uint? minutes, string selection)
+    private Interpretation FindTrip(
+        DashboardFilters filters,
+        uint? minutes,
+        TripSelection selection
+    )
     {
         var matching = filters
             .MatchingTrips(fixture)
             .Where(trip => minutes is null || trip.DurationMinutes == minutes);
         var candidates = selection switch
         {
-            "longest" => matching.OrderByDescending(trip => trip.DurationMinutes),
-            "shortest" => matching.OrderBy(trip => trip.DurationMinutes),
+            TripSelection.Longest => matching.OrderByDescending(trip => trip.DurationMinutes),
+            TripSelection.Shortest => matching.OrderBy(trip => trip.DurationMinutes),
             _ => matching,
         };
         var trips = candidates.Take(2).ToArray();
@@ -242,8 +194,10 @@ internal sealed partial class IntentExecutor
                 "I found no trips matching those details. Which trip should I open?"
             ),
             1 => OpenTrip(trips[0].Id),
-            _ when selection != "unique" && trips[0].DurationMinutes != trips[1].DurationMinutes =>
-                OpenTrip(trips[0].Id),
+            _ when selection != TripSelection.Unique
+                    && trips[0].DurationMinutes != trips[1].DurationMinutes => OpenTrip(
+                trips[0].Id
+            ),
             _ => Interpretation.Clarify(
                 "More than one trip matches those details. Can you give a date, route, duration, or trip ID?"
             ),

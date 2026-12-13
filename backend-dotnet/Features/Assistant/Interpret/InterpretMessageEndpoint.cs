@@ -1,9 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
 using DashboardPort.Data;
-using DashboardPort.Features.Assistant.Interpret.DashboardActions;
 using DashboardPort.Features.Assistant.Interpret.Decision;
-using DashboardPort.Features.Assistant.Interpret.ReadOnly;
 using DashboardPort.Features.Assistant.Interpret.Structured;
 using static DashboardPort.Http.JsonRequest;
 
@@ -16,61 +13,23 @@ internal static class InterpretMessageEndpoint
         DecisionClient? decision,
         StructuredClient? structured,
         CosmosTrips? cosmos
-    ) =>
+    )
+    {
+        var interpret = new InterpretMessage(decision, structured, cosmos);
         app.MapPost("/api/assistant/interpret", (HttpContext context, BikeShareFixture fixture) =>
-            Handle(context, fixture, decision, structured, cosmos)
+            Handle(context, fixture, interpret)
         );
+    }
 
     private static Task<IResult> Handle(
         HttpContext context,
         BikeShareFixture fixture,
-        DecisionClient? decision,
-        StructuredClient? structured,
-        CosmosTrips? cosmos
+        InterpretMessage interpret
     ) => Read<InterpretRequest>(context.Request, async input =>
         {
-            if (input.RecentMessages.Any(message => message is null))
+            if (InterpretRequestValidation.InvalidReason(input, fixture) is { } invalid)
             {
-                return Invalid("The request has invalid or unsupported fields.");
-            }
-            if (
-                !ValidMessage(input.Message)
-                || input.RecentMessages.Length > 4
-                || input.RecentMessages.Any(m =>
-                    m.Role is not ("user" or "assistant") || !ValidMessage(m.Text)
-                )
-            )
-            {
-                return Invalid(
-                    "Send a message of 1–2000 characters and up to four recent messages."
-                );
-            }
-            if (input.Dashboard is { } view)
-            {
-                if (view.Query.InvalidReason(fixture) is { } invalid)
-                {
-                    return Invalid(invalid);
-                }
-                if (
-                    view.PreviousCountFilters is { } previous
-                    && (view.Query with { Filters = previous }).InvalidReason(fixture)
-                        is { } countInvalid
-                )
-                {
-                    return Invalid(countInvalid);
-                }
-                if (view.TrendMode is not ("line" or "bar"))
-                {
-                    return Invalid("The request has invalid or unsupported fields.");
-                }
-                if (view.SelectedTripId == 0 || view.LastOpenedTripId == 0)
-                {
-                    return Invalid("Trip ID must be positive.");
-                }
-                if (view.RankedTripIds.Length > 8 || view.RankedTripIds.Contains(0U))
-                {
-                    return Invalid("Ranked trips must contain up to eight positive trip IDs.");
-                }
+                return Invalid(invalid);
             }
 
             var stream = context
@@ -81,22 +40,15 @@ internal static class InterpretMessageEndpoint
                 );
             if (stream)
             {
-                if (structured is not null)
+                if (interpret.UsesStructuredModel)
                 {
                     context.Response.Headers["Assistant-Source"] = "structured_model";
                 }
                 return new AssistantEventStream(events =>
-                    StreamAsync(events, context, input, fixture, decision, structured, cosmos)
+                    StreamAsync(events, context, input, fixture, interpret)
                 );
             }
-            var result = await CompleteAsync(
-                input,
-                fixture,
-                decision,
-                structured,
-                cosmos,
-                context.RequestAborted
-            );
+            var result = await interpret.CompleteAsync(input, fixture, context.RequestAborted);
             return result.Error is { } error
                 ? Error(error.Status, error.Code, error.Message)
                 : JsonResponse(context, result);
@@ -107,24 +59,19 @@ internal static class InterpretMessageEndpoint
         HttpContext context,
         InterpretRequest input,
         BikeShareFixture fixture,
-        DecisionClient? decision,
-        StructuredClient? structured,
-        CosmosTrips? cosmos
+        InterpretMessage interpret
     )
     {
         await events.SendAsync("phase", new { phase = "interpreting" });
         var preview = new ClarificationPreview(text => events.SendAsync("text", new { text }));
-        Completion result;
+        InterpretCompletion result;
         try
         {
-            result = await CompleteAsync(
+            result = await interpret.CompleteAsync(
                 input,
                 fixture,
-                decision,
-                structured,
-                cosmos,
                 context.RequestAborted,
-                structured is null ? null : preview.AppendAsync
+                interpret.UsesStructuredModel ? preview.AppendAsync : null
             );
         }
         catch (TripStorageException)
@@ -166,60 +113,7 @@ internal static class InterpretMessageEndpoint
         );
     }
 
-    private static async Task<Completion> CompleteAsync(
-        InterpretRequest input,
-        BikeShareFixture fixture,
-        DecisionClient? decision,
-        StructuredClient? structured,
-        CosmosTrips? cosmos,
-        CancellationToken cancellation,
-        Func<string, Task>? onText = null
-    )
-    {
-        if (cosmos is not null && input.Dashboard is not null)
-        {
-            fixture = await cosmos.AssistantDataAsync(cancellation);
-        }
-        var started = Stopwatch.GetTimestamp();
-        double Elapsed() => Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        if (structured is not null)
-        {
-            var result = await structured.InterpretAsync(input, fixture, cancellation, onText);
-            return new(
-                result.Interpretation,
-                "structured_model",
-                result.Usage,
-                Elapsed(),
-                result.Error
-            );
-        }
-        var outcome = ReadOnlyAnswer.TryInterpret(input, fixture)
-            ?? TripInterpreter.TryInterpret(input, fixture)
-            ?? DashboardActionInterpreter.Interpret(input, fixture);
-        if (
-            decision is null
-            || outcome.ResolveLocally
-            || outcome.Outcome is not ("actions" or "answer")
-        )
-        {
-            return new(outcome, "dotnet_parser", null, Elapsed());
-        }
-
-        var selected = await decision.SelectAsync(input, outcome, cancellation);
-        outcome = selected.Choice switch
-        {
-            "apply_proposal" => outcome,
-            "clarify" => Interpretation.Clarify(
-                "Which dashboard change and exact values should I use?"
-            ),
-            _ => Interpretation.Unsupported(
-                "I can help with supported requests about this dashboard."
-            ),
-        };
-        return new(outcome, "decision", selected.Usage, Elapsed(), selected.Error);
-    }
-
-    private static IResult JsonResponse(HttpContext context, Completion result)
+    private static IResult JsonResponse(HttpContext context, InterpretCompletion result)
     {
         if (result.Usage is { } usage)
         {
@@ -235,15 +129,4 @@ internal static class InterpretMessageEndpoint
         context.Response.Headers["Assistant-Source"] = result.Source;
         return Results.Ok(result.Proposal);
     }
-
-    private sealed record Completion(
-        Interpretation? Proposal,
-        string Source,
-        FoundryUsage? Usage,
-        double ModelMs,
-        FoundryError? Error = null
-    );
-
-    private static bool ValidMessage(string value) =>
-        !string.IsNullOrWhiteSpace(value) && value.EnumerateRunes().Count() <= 2000;
 }
