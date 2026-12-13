@@ -1,6 +1,58 @@
 import { expect, test } from '@playwright/test';
 import { attach, openChat, openDashboard, send } from '../flows';
 
+test('split view keeps the dashboard scrollable while composing', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The split workspace is a desktop layout.');
+  await page.setViewportSize({ width: 1280, height: 740 });
+  await attach(page);
+  const conversation = page.getByRole('log', { name: 'Conversation' });
+  const prompts = ['Show trips from Market', 'Weekends', 'How many rides are in this view?'];
+  for (const [index, prompt] of prompts.entries()) {
+    await send(page, prompt);
+    await expect(conversation.locator('.assistant-message')).toHaveCount(index + 1);
+  }
+
+  // A transient visual viewport measurement must not shrink the desktop shell.
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', { configurable: true, get: () => 480 });
+    viewport.dispatchEvent(new Event('resize'));
+  });
+
+  const dashboard = page.getByRole('region', { name: 'Bike-share trips' });
+  await expect.poll(() => dashboard.evaluate((pane) => Math.round(pane.getBoundingClientRect().bottom))).toBe(740);
+  await dashboard.hover();
+  await page.mouse.wheel(0, 950);
+  await expect.poll(() => dashboard.evaluate((pane) => pane.scrollTop)).toBeGreaterThan(0);
+  const tripTable = dashboard.getByRole('heading', { name: 'Trip table' });
+  await expect(tripTable).toBeInViewport();
+
+  const composer = page.getByRole('textbox', { name: 'Message' });
+  await composer.fill('With normal bikes');
+  await expect(composer).toBeFocused();
+  await expect(composer).toBeInViewport();
+  await expect(page.getByRole('banner')).toBeInViewport({ ratio: 1 });
+  await expect(tripTable).toBeInViewport();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+});
+
+test('phone composer stays above a shortened visual viewport', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'This exercises the touch layout.');
+  await attach(page);
+  await openChat(page);
+  const composer = page.getByRole('textbox', { name: 'Message' });
+  await composer.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', { configurable: true, get: () => 490 });
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await expect(composer).toBeFocused();
+  const sendButton = page.getByRole('button', { name: 'Send', exact: true });
+  await expect.poll(() => sendButton.evaluate((button) => button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(490);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+});
+
 test('commits the compound dashboard demo and preserves the view after an ambiguous edit', async ({ page }) => {
   await attach(page);
   await send(page, 'Show weekend rides from downtown stations in June then sort by duration descending then go to page two.');
@@ -47,7 +99,7 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
     filters: { station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike' },
   });
   await openChat(page);
-  const reply = page.locator('.assistant-message').last();
+  const reply = page.locator('.assistant-message').filter({ hasText: '24 matching trips.' });
   await reply.getByText('Response details', { exact: true }).click();
   await expect(reply.getByText('C# parser', { exact: true })).toBeVisible();
   await openDashboard(page);
