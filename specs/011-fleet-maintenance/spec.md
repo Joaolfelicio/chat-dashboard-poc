@@ -1,0 +1,131 @@
+# Fleet maintenance dashboard
+
+**Feature branch** `011-fleet-maintenance`
+
+**Created** December 13, 2026
+
+**Status** Draft
+
+**Scope** A second preset dashboard for exploring a fictional bike fleet's maintenance backlog in chat.
+
+## User Scenarios & Testing
+
+### User story 1. See what needs attention (P1)
+
+As a fleet coordinator, I want to see my priorities and all the maintenance work I can access so I know what to act on and who is handling the rest.
+
+The main view shows status counts, a short **My priorities** section, and a full **All accessible work** queue. A fictional sign-in profile determines which jobs belong to me and which jobs I can see. A job I own stays in my priorities when someone else is holding up the work.
+
+**Independent test**
+
+Attach Fleet maintenance to a new chat as Alex Rivera. Check the status cards and both queues against the expected results for that profile.
+
+1. Given Alex owns a blocked job and Morgan Lee owns an accessible job, when Alex opens the dashboard, then the blocked job appears in both sections and Morgan's job appears in All accessible work only.
+2. Given another job is outside Alex's access, when Alex opens the dashboard, then that job contributes zero rows and zero counts and cannot be returned by search or chat.
+3. Given Alex has zero active priorities, when Alex opens the dashboard, then My priorities shows an empty state and All accessible work remains available.
+4. Given Fleet maintenance is attached to one chat and Bike-share trips to another, when the user switches chats, then each chat restores its own dashboard, filters, and sorting.
+
+### User story 2. Filter or sort the work from the dashboard or chat (P1)
+
+As a coordinator, I want to find jobs based on anything the dashboard shows and sort the queue by any listed column so I can review work from different angles.
+
+**Independent test**
+
+Apply identical filters and sort order first through dashboard controls and then through chat. Compare the counts, ordered job IDs, and displayed controls.
+
+1. Given multiple jobs are due in the same week, when the user filters to jobs assigned to Morgan and sorts by due date, then the queues reflect both choices and preserve that order across pages.
+2. Given a selected status card or a child-record filter, when the user changes the sort column, then the filter stays applied and the counts still reflect the matching accessible jobs.
+3. Given no matching jobs, when the user clears one filter, then only that filter is cleared and any remaining filters and sort still apply.
+4. Given a job with an open battery order assigned to Morgan and a completed checklist step assigned to Casey, when the user filters for open parts orders assigned to Casey, then the job is excluded. Both conditions must match the same parts order.
+5. Given an ordered queue and a chat request to reverse the sort by assignee, when the request succeeds, then the queue and its visible controls reflect the descending order.
+
+### User story 3. Understand why a job is blocked (P1)
+
+As a coordinator, I want to see a job's checklist and parts orders so I know why it needs attention and who can help.
+
+**Independent test**
+
+Open the slideout for a job whose checklist is complete while a required parts order is still open. Verify the status, reason, dates, and people from the fixture.
+
+1. Given Bike 42's checklist is complete and its required battery order is open, when the user opens the job, then the slideout shows the job as blocked and identifies the battery order, its assignee, and its due date.
+2. Given two jobs match a chat reference such as "open the battery one," when the assistant cannot identify a single job, then it asks which job to open and leaves the current selection intact.
+3. Given a job's last required dependency is fulfilled in a later fixture snapshot, when the dashboard is refreshed, then the old blocker disappears from the slideout, queue, and status counts.
+4. Given a job is currently open, when the user closes its slideout, then the filters, sort, and queue position are preserved.
+
+### User story 4. Ask what to work on next (P2)
+
+As a coordinator, I want a short answer grounded in the current queue and the option to open a job when I choose to investigate.
+
+**Independent test**
+
+Ask "What should I focus on?" followed by "Open the first one." Verify the answer and which job opens.
+
+1. Given Alex has work due today and a blocked job waiting on Morgan, when Alex asks what to focus on, then the assistant identifies the highest-priority items and distinguishes work Alex can do from an item Alex needs to follow up on.
+2. Given the queues are filtered, when the user asks “Which of these are overdue?”, then the assistant answers within the current view and preserves the applied filters and sort.
+3. Given the previous answer identified a specific job, when the user says “Open that one,” then its slideout opens and the queue stays in the same state.
+
+### Edge cases
+
+- An unassigned job or a job without a due date remains visible in All accessible work. Both missing values can be filtered and sort after known values in either direction.
+- Jobs with the same sort value keep a stable order across pages. A due date of today counts as due soon until the date changes in the dashboard's time zone.
+- A job can be blocked and overdue at the same time. Each job contributes to exactly one headline status card. The queue and slideout also show that the due date has passed.
+- When names are shared by two fictional people, chat asks for clarification when it cannot distinguish them. Applied filters stay in place.
+- When a lookup fails or a newer change supersedes the current request, keep the last successful view and explain what happened.
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001** Users can choose Fleet maintenance from the existing Dashboards picker. A new chat starts without a dashboard. Each chat owns one attached dashboard and its filters, sort, and selected job. Bike-share trips remains available in the same picker.
+- **FR-002** The dashboard shows status cards above **My priorities** and **All accessible work**. My priorities contains the current person's highest-ranked active jobs, including jobs waiting on another person. All accessible work includes every job the person can view, including unassigned and completed jobs, subject to the active filters.
+- **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. The slideout shows each child's type, title, status, assignee, due date, and whether it is required.
+- **FR-004** Every stated data field in the queues and child lists supports a type-appropriate filter. Text supports a text search, categorical fields support value selection, dates support ranges, counts support numeric comparisons, and optional values support a missing-value filter. The main queues can also filter by child fields. Multiple conditions on one child type must match the same child record.
+- **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities uses the same active job sort as All accessible work and shows the first five matching jobs owned by the current person.
+- **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its status filter. Counts cover all accessible matching jobs regardless of table page or sort order.
+- **FR-007** The dashboard provides one headline status per job using the draft rules below. The queue and slideout show the due date and the reason behind the status, including any incomplete required steps or orders.
+- **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect.
+- **FR-009** The dashboard uses fictional bikes, people, and service records. Users can inspect the records and their dependencies. Changes to job ownership, deadlines, checklist completion, and parts orders are outside this feature.
+- **FR-010** Users can move between chat, the queues, and the slideout on a narrow screen. Wide screens support split view and full-width views. Closing the slideout returns focus to its opener when available.
+
+### Key Entities
+
+| Entity | Meaning |
+| --- | --- |
+| Service job | Parent record for getting a bike ready for service. Has a bike identifier, title, owner, due date, access scope, and derived status. |
+| Checklist step | Child record for work on one job, such as inspection or repair. Has a status, assignee, due date, and required flag. |
+| Parts order | Child record for something the job is waiting to receive, such as a battery. Has a status, assignee or supplier, due date, and required flag. |
+
+A service job can have zero or more checklist steps and parts orders. Each child belongs to exactly one job. Assignees can differ across the parent and children.
+
+### Draft status and priority rules
+
+The first matching rule supplies the headline status.
+
+| Status | Rule |
+| --- | --- |
+| Complete | The job is marked complete and its required children are complete or fulfilled. |
+| Blocked | A required child is explicitly blocked, or a required parts order is still open and work is waiting for it. |
+| Overdue | The job is active and its due date is before today. |
+| At risk | An unfinished required child is due within two calendar days or after the job's own due date. |
+| Due soon | The active job is due today or within two calendar days. |
+| On track | Any other active job. |
+
+The default queue order is Overdue, Blocked, At risk, Due soon, On track, then Complete. A blocked job past its due date ranks with the overdue jobs and still shows Blocked. Use nearest due date and then job ID within a priority group. A user-selected sort takes precedence over the default order.
+
+## Success Criteria
+
+### Measurable Outcomes
+
+- **SC-001** In the reference fixture, every service job contributes to exactly one status card. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
+- **SC-002** In a comparison covering at least one ordinary and one boundary case per supported field type, equivalent dashboard and chat filters return the same job IDs. Ascending and descending sorts for every listed column produce the expected full result order.
+- **SC-003** Every critical evaluation case passes. These include access boundaries, a required part preventing completion, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
+- **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
+- **SC-005** The demo “Show my blocked jobs due this week, sort by due date, and open the first one” ends on the expected job. The cards, queues, and slideout remain consistent with its filters.
+
+## Assumptions
+
+- Fleet maintenance extends the existing dashboard picker. The constitution and current chat behavior apply.
+- The status set, two-day threshold, and default priority order are proposed PoC rules. They can be revised during clarification before planning.
+- Status cards reflect other filters while keeping all status counts visible. Both main queues share filters and job sort. Child lists can be explored independently in the slideout.
+- The reference dataset includes two fictional viewer profiles with overlapping access and at least one job exclusive to each profile. The dated eval fixture uses a fixed reference day.
+- The initial feature explores preset charts and queues with synthetic data. Editing work records and changing dashboard layout or metrics are separate features.
