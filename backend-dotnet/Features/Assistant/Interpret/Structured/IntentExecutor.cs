@@ -240,7 +240,8 @@ internal sealed class IntentExecutor(
                     throw new JsonException("Unsupported filter operation.");
             }
             next[field] = value;
-            patch.Add(field, value);
+            // The HTTP response is serialized after the provider document has been disposed.
+            patch.Add(field, value.Clone());
         }
         var filters = FilterCatalog.Read(next);
         var validated = query with { Filters = filters };
