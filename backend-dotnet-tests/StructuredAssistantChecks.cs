@@ -192,6 +192,16 @@ internal static class StructuredAssistantChecks
             temporary.Interpretation?.Actions is null && dashboard.Query.Filters == filters,
             "Temporary counts preserve the view."
         );
+        using var suppliedContext = JsonDocument.Parse(firstCall.Payload);
+        using var inputContext = JsonDocument.Parse(
+            suppliedContext.RootElement.GetProperty("input").GetString()!
+        );
+        var dates = inputContext.RootElement.GetProperty("serviceDateRange");
+        Require(
+            dates.GetProperty("start").Deserialize<DateOnly>() == fixture.Start
+                && dates.GetProperty("end").Deserialize<DateOnly>() == fixture.End,
+            "The model's reference dates come from the dashboard dataset."
+        );
         Require(
             !HasPreviousCountScope(firstCall.Payload),
             "The previous-count choice is absent before a count."

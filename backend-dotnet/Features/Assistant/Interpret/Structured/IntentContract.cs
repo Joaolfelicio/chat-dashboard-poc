@@ -3,7 +3,7 @@ using DashboardPort.Data;
 
 namespace DashboardPort.Features.Assistant.Interpret.Structured;
 
-internal sealed class IntentContract(FilterCatalog catalog)
+internal sealed class IntentContract(FilterCatalog catalog, BikeShareFixture fixture)
 {
     internal static readonly string[] Sorts = ["fixture", "duration_asc", "duration_desc"];
     internal static readonly string[] TrendModes = ["line", "bar"];
@@ -152,6 +152,7 @@ internal sealed class IntentContract(FilterCatalog catalog)
                                 ? (object)new { item.Value.Description, choices }
                                 : new { item.Value.Description }
                     ),
+                    serviceDateRange = new { start = fixture.Start, end = fixture.End },
                     availableLiteralRefs = refs,
                     previousCount = dashboard.PreviousCountFilters is { } previous
                         ? new { filters = VisibleFilters(previous) }
@@ -228,6 +229,8 @@ internal sealed class IntentContract(FilterCatalog catalog)
         Use current_view for the dashboard itself and preserve its unmentioned filters. Use all_trips for explicitly unfiltered queries. A temporary constraint goes in overrides and only affects this request. Use previous_count only for a refinement of the preceding successful count, as distinct from a request about the dashboard itself. Prior count filters include earlier temporary overrides. If the user refers to the previous count and it is unavailable, ask what to count.
 
         If asked to open or show details for a trip, use trip_lookup. Use trip only for an explicit ID or an ID grounded in context. Use ranked_trip with a one-based position for a reference to the latest ranked list. Use last_trip to reopen the selected or last opened trip. Use match for a scoped search by route, date, bike, exact duration, or other available filters. Place an exact duration in minutes, or use null when duration is unspecified. Use longest or shortest to select by duration when explicitly requested, otherwise select unique and let the data resolve whether there is exactly one match. For a lookup correction retain the other known selector criteria from the conversation. Lookup criteria never edit dashboard filters. Use lookup only for an exact route and duration independent of the current filters and without other criteria. Use match if dates, bike type, or other filters also matter. Do not guess a trip ID.
+
+        For a calendar month with no year, use serviceDateRange to identify the year if that month occurs only once in the data. Ask which year if several are possible. Use the requested calendar boundaries.
 
         For edits emit only the requested changes, in order. An empty edit means no change. Clear a field only when explicitly asked. Never apply only part of a compound request with an unresolved value. Ask for clarification if combining a read-only question and a dashboard edit would require separate operations.
         For next or previous page, emit next_page or previous_page after requested filters or sort. Use page only for a specific page number. A changed sort or filter resets the page before relative paging.
