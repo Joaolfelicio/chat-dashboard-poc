@@ -101,6 +101,9 @@ CURL = """#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
 if args[-1].endswith('/healthz'):
+    if '--dump-header' in args:
+        headers = pathlib.Path(args[args.index('--dump-header') + 1])
+        headers.write_text('HTTP/2 200\\r\\nPilot-Revision: ' + os.environ.get('MOCK_HEALTH_REVISION', '') + '\\r\\n')
     print('{"status":"ready"}')
     raise SystemExit(0)
 output = pathlib.Path(args[args.index('--output')+1])
@@ -277,6 +280,18 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
             "page125": {"tripRows": 4, "fullResponseSeconds": 0.4, "tableResponseSeconds": 0.025},
         })
 
+        fake_sleep = directory / "sleep"
+        fake_sleep.write_text("#!/bin/sh\nexit 0\n")
+        fake_sleep.chmod(0o755)
+        evidence.unlink()
+        stale = smoke(PILOT_EXPECTED_REVISION=CANDIDATE, MOCK_HEALTH_REVISION=PREVIOUS)
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("did not report ready on revision", stale.stderr)
+        self.assertFalse(evidence.exists())
+        ready = smoke(PILOT_EXPECTED_REVISION=CANDIDATE, MOCK_HEALTH_REVISION=CANDIDATE)
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        self.assertEqual(json.loads(evidence.read_text())["revision"], CANDIDATE)
+
     def test_promotion_accepts_only_trusted_stage_workflow_artifacts(self):
         directory = Path(self.temp.name)
         gh = directory / "gh"
@@ -365,6 +380,31 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         self.assertEqual(attempt.returncode, 0, attempt.stderr)
         self.assertEqual(attempt.stdout.strip(), "https://pilot---luna-stage.example.centralus.azurecontainerapps.io")
         self.assertEqual(self.owner_stage.read_text(), CANDIDATE)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+
+    def test_direct_deploy_uses_public_hostname_and_rolls_back(self):
+        self.environment.update({
+            "PILOT_STAGE_PROVIDER": "structured",
+            "PILOT_LUNA_ENDPOINT": "https://example.openai.azure.com/",
+            "PILOT_LUNA_DEPLOYMENT": "luna",
+        })
+        result = self.run_release("prepare-direct", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        release = json.loads(self.manifest.read_text())
+        self.assertEqual(release["operation"], "deploy")
+        self.assertEqual(release["candidateUrl"], release["publicUrl"])
+        self.assertEqual(release["label"], "")
+        self.assertEqual(self.trace.read_text().splitlines(), ["foundation", "seed", "hold", "candidate"])
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+        result = self.run_release("deploy-direct", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state.read_text(), CANDIDATE)
+        self.assertIn("traffic_attempted=true", Path(self.environment["GITHUB_OUTPUT"]).read_text())
+        self.assertEqual(self.run_release("rollback", self.manifest).returncode, 0)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+
+    def test_direct_deploy_rejects_stage_artifact(self):
+        self.assertNotEqual(self.run_release("deploy-direct", self.manifest).returncode, 0)
         self.assertEqual(self.state.read_text(), PREVIOUS)
 
     def test_structured_provider_requires_dotnet(self):

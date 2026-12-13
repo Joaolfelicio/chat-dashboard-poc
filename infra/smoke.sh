@@ -7,8 +7,29 @@ if [[ ! "$url" =~ ^https://[a-z0-9][a-z0-9.-]*\.azurecontainerapps\.io$ ]]; then
   exit 2
 fi
 
-status="$(curl --silent --show-error --fail --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "$url/healthz")"
-jq -e '. == {"status":"ready"}' <<< "$status" >/dev/null
+if [[ -n "${PILOT_EXPECTED_REVISION:-}" ]]; then
+  headers="$(mktemp)"
+  trap 'rm -f "$headers"' EXIT
+  ready=false
+  for attempt in {1..12}; do
+    if status="$(curl --silent --show-error --fail --max-time 20 --dump-header "$headers" "$url/healthz")" &&
+      jq -e '. == {"status":"ready"}' <<< "$status" >/dev/null &&
+      [[ "$(awk 'tolower($1) == "pilot-revision:" {gsub(/\r/, "", $2); print $2}' "$headers")" == "$PILOT_EXPECTED_REVISION" ]]; then
+      ready=true
+      break
+    fi
+    if (( attempt < 12 )); then sleep 5; fi
+  done
+  if [[ "$ready" != true ]]; then
+    printf 'The public hostname did not report ready on revision %s.\n' "$PILOT_EXPECTED_REVISION" >&2
+    exit 1
+  fi
+  rm -f "$headers"
+  trap - EXIT
+else
+  status="$(curl --silent --show-error --fail --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "$url/healthz")"
+  jq -e '. == {"status":"ready"}' <<< "$status" >/dev/null
+fi
 token="$(az account get-access-token --resource "api://$PILOT_AUTH_CLIENT_ID" --query accessToken -o tsv)"
 test -n "$token"
 response="$(mktemp)"
@@ -65,7 +86,7 @@ for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/a
 done
 if [[ -n "${PILOT_SMOKE_EVIDENCE:-}" ]]; then
   mkdir -p "$(dirname "$PILOT_SMOKE_EVIDENCE")"
-  jq -n --arg url "$url" --argjson full "$full_seconds" --argjson table "$table_seconds" \
-    '{url:$url,protocols:["2"],page125:{tripRows:4,fullResponseSeconds:$full,tableResponseSeconds:$table}}' > "$PILOT_SMOKE_EVIDENCE"
+  jq -n --arg url "$url" --arg revision "${PILOT_EXPECTED_REVISION:-}" --argjson full "$full_seconds" --argjson table "$table_seconds" \
+    '{url:$url,protocols:["2"],page125:{tripRows:4,fullResponseSeconds:$full,tableResponseSeconds:$table}} + (if $revision == "" then {} else {revision:$revision} end)' > "$PILOT_SMOKE_EVIDENCE"
 fi
 printf '%s\n' 'Read-only dashboard smoke checks passed.'

@@ -53,11 +53,16 @@ apply_revision() {
     "smokeObjectId=$PILOT_SMOKE_OBJECT_ID" "benchmarkObjectId=$(foundation_value benchmarkObjectId)" \
     "benchmarkHost=$benchmark_host" "authClientId=$PILOT_AUTH_CLIENT_ID" \
     "cosmosEndpoint=$COSMOS_ENDPOINT" "cosmosDatabase=$COSMOS_DATABASE" "pilotId=$app" \
-    "foundryEndpoint=$foundry_endpoint" "foundryDeployment=$foundry_deployment" "assistantProvider=$assistant_provider"
+    "structuredRequestCap=$structured_request_cap" "foundryEndpoint=$foundry_endpoint" "foundryDeployment=$foundry_deployment" "assistantProvider=$assistant_provider"
 }
 
 stage() {
-  local output="$1" runtime="${PILOT_STAGE_RUNTIME:-dotnet}" dockerfile
+  local output="$1" operation="${2:-stage}" runtime="${PILOT_STAGE_RUNTIME:-dotnet}" dockerfile
+  local structured_request_cap=40
+  if [[ "$operation" == deploy ]]; then
+    [[ "$runtime" == dotnet && "${PILOT_STAGE_PROVIDER:-decision}" == structured ]] || return 2
+    structured_request_cap=200
+  fi
   case "$runtime" in
     rust) dockerfile=Dockerfile ;;
     dotnet) dockerfile=Dockerfile.dotnet ;;
@@ -134,18 +139,23 @@ stage() {
   apply_revision pilot "$suffix" "$previous" "${candidate#https://}"
   [[ "$(primary "$(app_state)")" == "$previous" ]] || return 1
 
-  az containerapp revision label add --resource-group "$group" --name "$app" \
-    --revision "$revision" --label "$label" --only-show-errors -o none
+  if [[ "$operation" == stage ]]; then
+    az containerapp revision label add --resource-group "$group" --name "$app" \
+      --revision "$revision" --label "$label" --only-show-errors -o none
+  else
+    label=""
+    candidate="https://$fqdn"
+  fi
   mkdir -p "$(dirname "$output")"
   jq -n --arg app "$app" --arg group "$group" --arg candidateUrl "$candidate" --arg publicUrl "https://$fqdn" \
     --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" --arg runtime "$runtime" \
-    --arg assistantProvider "$assistant_provider" --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+    --arg operation "$operation" --arg assistantProvider "$assistant_provider" --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
     --arg benchmarkClientId "$(foundation_value benchmarkClientId)" \
     --argjson seed "$seed_report" \
     '{app:$app,group:$group,candidateUrl:$candidateUrl,publicUrl:$publicUrl,revision:$revision,
-      previous:$previous,label:$label,image:$image,runtime:$runtime,assistantProvider:$assistantProvider,commit:$commit,runId:$runId,attempt:$attempt,
+      previous:$previous,label:$label,image:$image,runtime:$runtime,operation:$operation,assistantProvider:$assistantProvider,commit:$commit,runId:$runId,attempt:$attempt,
       benchmarkClientId:$benchmarkClientId,seed:$seed}' > "$output"
-  printf 'Candidate for automated verification: %s\n' "$candidate"
+  printf 'Target for automated verification: %s\n' "$candidate"
 }
 
 read_release() {
@@ -157,6 +167,23 @@ read_release() {
   ' "$release" >/dev/null
   revision="$(jq -er .revision "$release")"
   previous="$(jq -er .previous "$release")"
+}
+
+deploy_direct() {
+  local release="$1" revision previous state status
+  read_release "$release" || return 1
+  jq -e '.operation == "deploy" and .assistantProvider == "structured" and .runtime == "dotnet" and .label == ""' "$release" >/dev/null || return 1
+  state="$(app_state)"
+  [[ "$(primary "$state")" == "$previous" ]] || return 1
+  status="$(az containerapp revision show --name "$app" --resource-group "$group" \
+    --revision "$revision" --only-show-errors -o json)"
+  jq -e --arg image "$(jq -er .image "$release")" '
+    .properties.active and .properties.provisioningState == "Provisioned" and
+    (.properties.template.containers | any(.name == "dashboard" and .image == $image and
+      (.env // [] | any(.name == "PILOT_ASSISTANT_PROVIDER" and .value == "structured"))))
+  ' <<< "$status" >/dev/null || return 1
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf 'traffic_attempted=true\n' >> "$GITHUB_OUTPUT"; fi
+  route_to "$revision"
 }
 
 promote() {
@@ -220,8 +247,10 @@ rollback() {
 
 case "${1:-}" in
   stage) if (( $# != 2 )); then exit 2; fi; stage "$2" ;;
+  prepare-direct) if (( $# != 2 )); then exit 2; fi; stage "$2" deploy ;;
+  deploy-direct) if (( $# != 2 )); then exit 2; fi; deploy_direct "$2" ;;
   promote) if (( $# != 3 )); then exit 2; fi; promote "$2" "$3" ;;
   publish-luna-stage) if (( $# != 3 )); then exit 2; fi; publish_luna_stage "$2" "$3" ;;
   rollback) if (( $# != 2 )); then exit 2; fi; rollback "$2" ;;
-  *) printf '%s\n' 'Use stage <manifest>, publish-luna-stage <manifest> <timing>, promote <manifest> <timing>, or rollback <manifest>.' >&2; exit 2 ;;
+  *) printf '%s\n' 'Use stage, prepare-direct, deploy-direct, publish-luna-stage, promote, or rollback.' >&2; exit 2 ;;
 esac
