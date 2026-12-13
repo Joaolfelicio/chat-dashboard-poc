@@ -134,7 +134,7 @@ IDs identify principals in access rules.
 | `PILOT_DEPLOY_CLIENT_ID`, `PILOT_SMOKE_CLIENT_ID`, `PILOT_SMOKE_OBJECT_ID` | Managed identity outputs from bootstrap |
 | `PILOT_AUTH_CLIENT_ID`, `PILOT_OWNER_OBJECT_ID`, `PILOT_OWNER_GITHUB_ID` | Entra web app client ID, owner Entra object ID, and owner numeric GitHub user ID |
 | `PILOT_MONTHLY_USD`, `PILOT_REPOSITORY_SUBJECT` | Reviewed monthly cost and exact repository component of the OIDC subject |
-| `PILOT_STAGE_ON_MERGE` | `true` enables automatic staging after the first live rollback is verified |
+| `PILOT_STAGE_ON_MERGE` | `true` enables deployment on merge to protected `main` |
 | `DECISION_ENDPOINT`, `DECISION_DEPLOYMENT` | Existing selected Decision 1.1 endpoint and deployment |
 
 ## Stage, measure, and promote
@@ -181,13 +181,25 @@ operator can download the promotion artifact and run
 prefix. This restores the hold revision on a failed first release and leaves
 Cosmos data in place. Record the live promotion and rollback evidence in T054.
 
-## Automatic staging
+## Deploy the owner-only PoC
 
-With `PILOT_STAGE_ON_MERGE=true`, a merge to protected `main` stages a new
-immutable C# revision and runs the same HTTP/2 and route-limit checks. The last
-promoted revision still serves the default hostname. Use the resulting stage
-manifest and hosted timing artifacts, and manual promotion when ready to change
-traffic.
+With `PILOT_STAGE_ON_MERGE=true`, a merge to protected `main` builds the
+C# image, verifies the fixture, and routes the existing PoC hostname to
+the new Luna revision. The pipeline checks HTTP/2 and the smoke identity's
+read-only access on that hostname. If the post-deploy smoke check fails,
+the rollback job restores the previous revision. The Entra app uses the
+default hostname's existing callback. No per-deployment callback is needed.
+
+To redeploy the current protected revision explicitly, use the owner
+dispatch with the existing cost preflight.
+
+```sh
+gh workflow run deploy-pilot.yml --ref main -f operation=deploy -f preflight=true
+```
+
+The explicit `stage` operation remains available for comparison benchmarks. It
+uses the prior staging behavior and can publish a verified Luna revision to
+the stable owner staging URL.
 
 ## Select a release runtime
 

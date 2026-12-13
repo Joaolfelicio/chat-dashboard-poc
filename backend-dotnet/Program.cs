@@ -58,11 +58,15 @@ if (access is not null)
     app.Use(access.InvokeAsync);
 }
 var cosmos = pilot ? app.Services.GetRequiredService<CosmosTrips>() : null;
-app.MapGet("/healthz", async (CancellationToken cancellation) =>
+app.MapGet("/healthz", async (HttpContext context, CancellationToken cancellation) =>
 {
     if (cosmos is not null && await cosmos.GetAsync(1, cancellation) is null)
     {
         return TripsUnavailable();
+    }
+    if (app.Configuration["CONTAINER_APP_REVISION"] is { Length: > 0 } revision)
+    {
+        context.Response.Headers["Pilot-Revision"] = revision;
     }
     return Results.Ok(new { status = "ready" });
 });
