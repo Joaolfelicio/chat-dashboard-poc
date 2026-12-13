@@ -8,22 +8,30 @@
 
 **Scope** A second preset dashboard for exploring a fictional bike fleet's maintenance backlog in chat.
 
+## Clarifications
+
+### Session 2026-12-13
+
+- Q: Which work belongs in My priorities? → A: Accessible work with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on the job, a checklist step, or a parts order. All accessible work covers the full visible backlog. Parts orders carry an explicit priority in addition to their due date.
+
 ## User Scenarios & Testing
 
 ### User story 1. See what needs attention (P1)
 
 As a fleet coordinator, I want to see my priorities and all the maintenance work I can access so I know what to act on and who is handling the rest.
 
-The main view shows status counts, a short **My priorities** section, and a full **All accessible work** queue. A fictional sign-in profile determines which jobs belong to me and which jobs I can see. A job I own stays in my priorities when someone else is holding up the work.
+The main view shows status counts, a short **My priorities** section, and a full **All accessible work** queue. A fictional sign-in profile determines my assignments and which jobs I can see. My priorities shows jobs that need me to take an unfinished action to prevent or resolve a delay, with the action named alongside the job.
 
 **Independent test**
 
 Attach Fleet maintenance to a new chat as Alex Rivera. Check the status cards and both queues against the expected results for that profile.
 
-1. Given Alex owns a blocked job and Morgan Lee owns an accessible job, when Alex opens the dashboard, then the blocked job appears in both sections and Morgan's job appears in All accessible work only.
+1. Given a job owned by Morgan Lee is due tomorrow and an unfinished battery order assigned to Alex is needed to finish it, when Alex opens the dashboard, then the job appears in both sections and My priorities names the battery order.
 2. Given another job is outside Alex's access, when Alex opens the dashboard, then that job contributes zero rows and zero counts and cannot be returned by search or chat.
 3. Given Alex has zero active priorities, when Alex opens the dashboard, then My priorities shows an empty state and All accessible work remains available.
 4. Given Fleet maintenance is attached to one chat and Bike-share trips to another, when the user switches chats, then each chat restores its own dashboard, filters, and sorting.
+5. Given Alex owns a job and the only remaining action is an order assigned to Morgan, when Alex opens the dashboard, then the job appears in All accessible work and shows who it is waiting on. It appears in My priorities only if Alex has a separate unfinished action that can prevent or resolve a delay.
+6. Given Alex's last actionable assignment on a job is completed, when the dashboard refreshes, then the job drops out of My priorities and remains in All accessible work.
 
 ### User story 2. Filter or sort the work from the dashboard or chat (P1)
 
@@ -39,6 +47,7 @@ Apply identical filters and sort order first through dashboard controls and then
 4. Given a job with an open battery order assigned to Morgan and a completed checklist step assigned to Casey, when the user filters for open parts orders assigned to Casey, then the job is excluded. Both conditions must match the same parts order.
 5. Given an ordered queue and a chat request to reverse the sort by assignee, when the request succeeds, then the queue and its visible controls reflect the descending order.
 6. Given the same status filter is applied once through a dashboard control and once through chat, when an operator reviews adoption events, then both events identify the status field and distinguish the source. A successful due-date sort identifies the field and direction. No event contains the user's prompt or typed filter value.
+7. Given accessible jobs have parts orders with different recorded priorities, when the user filters to High and sorts by parts-order priority, then both sections include only eligible jobs with a matching High order. The slideout displays each order's recorded priority.
 
 ### User story 3. Understand why a job is blocked (P1)
 
@@ -61,7 +70,7 @@ As a coordinator, I want a short answer grounded in the current queue and the op
 
 Ask "What should I focus on?" followed by "Open the first one." Verify the answer and which job opens.
 
-1. Given Alex has work due today and a blocked job waiting on Morgan, when Alex asks what to focus on, then the assistant identifies the highest-priority items and distinguishes work Alex can do from an item Alex needs to follow up on.
+1. Given Alex has work due today and a blocked job whose only remaining action belongs to Morgan, when Alex asks what to focus on, then the assistant highlights Alex's actionable work. A question about all blocked work can still include the job waiting on Morgan.
 2. Given the queues are filtered, when the user asks “Which of these are overdue?”, then the assistant answers within the current view and preserves the applied filters and sort.
 3. Given the previous answer identified a specific job, when the user says “Open that one,” then its slideout opens and the queue stays in the same state.
 
@@ -72,16 +81,17 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - A job can be blocked and overdue at the same time. Each job contributes to exactly one headline status card. The queue and slideout also show that the due date has passed.
 - When names are shared by two fictional people, chat asks for clarification when it cannot distinguish them. Applied filters stay in place.
 - When a lookup fails or a newer change supersedes the current request, keep the last successful view and explain what happened.
+- A job with multiple qualifying actions appears once in My priorities and identifies the actions that qualify it. A completed assignment or an action that the assignee cannot start yet does not qualify on its own.
 
 ## Requirements
 
 ### Functional Requirements
 
 - **FR-001** Users can choose Fleet maintenance from the existing Dashboards picker. A new chat starts without a dashboard. Each chat owns one attached dashboard and its filters, sort, and selected job. Bike-share trips remains available in the same picker.
-- **FR-002** The dashboard shows status cards above **My priorities** and **All accessible work**. My priorities contains the current person's highest-ranked active jobs, including jobs waiting on another person. All accessible work includes every job the person can view, including unassigned and completed jobs, subject to the active filters.
-- **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. The slideout shows each child's type, title, status, assignee, due date, and whether it is required.
+- **FR-002** The dashboard shows status cards above **My priorities** and **All accessible work**. My priorities lists accessible jobs with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on a service job, checklist step, or parts order. All accessible work includes every job the person can view, including other people's work, unassigned jobs, and completed jobs, subject to the active filters.
+- **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. My priorities names the qualifying action and its due date when available. The slideout shows each child's type, title, status, assignee, due date, and whether it is required. A parts order also shows its recorded priority. These fields are available for filtering and sorting where displayed.
 - **FR-004** Every stated data field in the queues and child lists supports a type-appropriate filter. Text supports a text search, categorical fields support value selection, dates support ranges, counts support numeric comparisons, and optional values support a missing-value filter. The main queues can also filter by child fields. Multiple conditions on one child type must match the same child record.
-- **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities uses the same active job sort as All accessible work and shows the first five matching jobs owned by the current person.
+- **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities shows the first five matching jobs with qualifying personal actions, using the active sort when it applies to both sections.
 - **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its status filter. Counts cover all accessible matching jobs regardless of table page or sort order.
 - **FR-007** The dashboard provides one headline status per job using the draft rules below. The queue and slideout show the due date and the reason behind the status, including any incomplete required steps or orders.
 - **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect.
@@ -96,7 +106,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 | --- | --- |
 | Service job | Parent record for getting a bike ready for service. Has a bike identifier, title, owner, due date, access scope, and derived status. |
 | Checklist step | Child record for work on one job, such as inspection or repair. Has a status, assignee, due date, and required flag. |
-| Parts order | Child record for something the job is waiting to receive, such as a battery. Has a status, assignee or supplier, due date, and required flag. |
+| Parts order | Child record for something the job is waiting to receive, such as a battery. Has a status, assignee or supplier, due date, recorded priority, and required flag. |
 
 A service job can have zero or more checklist steps and parts orders. Each child belongs to exactly one job. Assignees can differ across the parent and children.
 
@@ -115,13 +125,15 @@ The first matching rule supplies the headline status.
 
 The default queue order is Overdue, Blocked, At risk, Due soon, On track, then Complete. A blocked job past its due date ranks with the overdue jobs and still shows Blocked. Use nearest due date and then job ID within a priority group. A user-selected sort takes precedence over the default order.
 
+For the draft, an unfinished action can qualify for My priorities when it is ready to act on and either needs attention by its own due date or is required to keep an urgent or blocked job moving. The current due-soon window is two calendar days. Parts orders carry a fictional recorded priority of High, Normal, or Low. Clarification will settle how that priority changes the default ranking when deadlines compete.
+
 ## Success Criteria
 
 ### Measurable Outcomes
 
 - **SC-001** In the reference fixture, every service job contributes to exactly one status card. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
 - **SC-002** In a comparison covering at least one ordinary and one boundary case per supported field type, equivalent dashboard and chat filters return the same job IDs. Ascending and descending sorts for every listed column produce the expected full result order.
-- **SC-003** Every critical evaluation case passes. These include access boundaries, a required part preventing completion, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
+- **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
 - **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
 - **SC-005** The demo “Show my blocked jobs due this week, sort by due date, and open the first one” ends on the expected job. The cards, queues, and slideout remain consistent with its filters.
 - **SC-006** A verification run applies a filter and a sort through each source, tries a failed change, and retries event delivery. Exactly four applied-change events are recorded with the expected fields and sources. A unique synthetic marker entered both in chat and as a direct text filter is absent from the collected events, logs, traces, and evaluation artifacts.
