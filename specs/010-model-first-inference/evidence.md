@@ -715,6 +715,49 @@ These prompts were written alongside the implementation. They cover
 known operations and difficult follow-ups on this fixture. An independent
 holdout and a broader replay are separate checks before pilot promotion.
 
+## Independent Luna holdout and full C# replay
+
+Both live runs used the expanded C# plan contract and the same revision.
+The holdout author saw the fixture and the supported features before
+writing and labeling the prompts. The author had no access to the
+model prompt, implementation, earlier cases, or scores.
+[Independent holdout](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49076287424) · [Full C# replay](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49076807932)
+
+| Measure | Earlier direct Luna replay | Expanded Luna through C# | New independent holdout through C# |
+| --- | ---: | ---: | ---: |
+| Exact | 100/105 | 103/105 | 16/16 |
+| Exact first attempts | 61/63 | 62/63 | 16/16 |
+| Wrong actions | 0 | 0 | 0 |
+| API or provider errors | 0 | 0 | 0 |
+| Interpretation p50 / p95 | 1.85 / 2.62 s | 2.02 / 3.53 s | 2.35 / 3.36 s |
+| Input tokens | 277,984 | 576,709 | 89,023 |
+| Output tokens | 8,453 | 8,563 | 1,909 |
+| Estimated model token cost | USD 0.06574 | USD 0.12562 | USD 0.02010 |
+
+The 16 new turns covered four full conversations. Luna switched a
+pickup comparison to drop-offs, reported a tie, opened the eighth trip
+in a ranking, and asked for clarification on the nonexistent ninth
+result. It clarified a duplicate route and a tie for longest duration,
+then opened the right trip after the user added a distinguishing detail.
+
+The broader replay used the same 105 labeled trials as the earlier
+direct-model run. The API returned 43/45 exact read-only outcomes,
+61/63 critical outcomes, and 17/17 on the older independent subset.
+Both misses were repeats of the existing current-view count regression.
+Luna reused the temporary Central scope and returned 21 instead of
+showing the 26 trips from Market. It preserved the dashboard in both
+cases. The replay still misses the pilot gate of all critical trials
+passing.
+
+The expanded run used the C# endpoint, the browser's four-message
+history, and the larger schema. The earlier direct harness used up to
+eight messages and a smaller schema. The two runs share fixtures and
+state expectations, and the changes in harness, schema, and live
+sampling prevent attributing the score or latency difference to any
+one change. Timing excludes benchmark pacing, the browser, and the
+pilot data service. The holdout p95 is the slowest of 16 requests.
+The two new runs used approximately USD 0.146 in model tokens.
+
 ## Summary
 
 - **Start with typed plans.** Give the model a dashboard catalog and current conversation state. Have the API validate the returned operation, determine which data to query, and apply edits in order. The bike-share examples exercise dates, categorical filters, durations, and literal text without requiring a regex rule for each wording.

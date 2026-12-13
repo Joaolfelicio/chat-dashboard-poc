@@ -35,6 +35,15 @@ In the latest full replay, one-call GPT-5.6 Luna scored **100/105 exact**, with 
 
 The opt-in C# implementation now handles rankings, count comparisons, and flexible trip lookup alongside dashboard edits and counts. The hosted analytics eval scored 24/24 across five conversations and the earlier smoke suite replay scored 8/8 on the same revision. The expanded schema used about twice as many input tokens on the smoke cases. Keep measuring the contract cost as the catalog grows. [C# integration and analytics results](evidence.md#c-luna-rankings-comparisons-and-flexible-trip-lookup)
 
+The expanded API then scored **16/16 on an independent holdout** and
+**103/105 on the broader replay**, with zero wrong actions or API errors.
+The two misses were repeats of the known count-scope issue. Compared
+with the earlier direct Luna run on the same 105 cases, interpretation
+p95 increased from 2.62 to 3.53 seconds and estimated token cost rose
+from USD 0.066 to USD 0.126. The C# path used a larger schema and shorter
+chat history. The pilot keeps its existing interpreter while the
+candidate has critical misses. [Independent holdout and full C# replay](evidence.md#independent-luna-holdout-and-full-c-replay)
+
 ## How to decide whether it works at your company
 
 Use representative work filters and permissions. Evaluate exact outcomes, wrong dashboard changes, critical cases, and read-only behavior before comparing latency and cost. The PoC gate required at least 90% exact outcomes, all critical trials correct, and zero unintended edits. Agree on the work release criteria with the team.
