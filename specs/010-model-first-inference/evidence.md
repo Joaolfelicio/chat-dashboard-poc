@@ -680,12 +680,47 @@ This smoke run verifies the C# integration using a fixture on the runner.
 For pilot promotion, retain the broader eval and cover existing rankings,
 comparisons, and lookup follow-ups beyond exact selectors.
 
+## C# Luna rankings, comparisons, and flexible trip lookup
+
+The opt-in C# API ran five four-turn conversations against live
+GPT-5.6 Luna and the synthetic fixture. The ordinal lookup and the
+ambiguous-duration request each ran three times against the same
+incoming state. Only the first trial advanced each conversation. The
+model provided the typed plan and the API computed the rankings, counts,
+and matching trip IDs. [Analytics eval and per-trial report](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49068865357)
+
+| Conversation | Exact |
+| --- | ---: |
+| Correct a ranking's month and direction, then open the second result | 6/6 |
+| Change a comparison group and date, then compare weekdays and weekends | 4/4 |
+| Clarify a 21-minute lookup, correct its date and duration, then reopen | 6/6 |
+| Open the longest and shortest trips, then resolve a tied duration by date | 4/4 |
+| Clarify an unspecified metric, reject an oversized ranking and duplicate groups, and compare quoted stations | 4/4 |
+| **Total** | **24/24** |
+
+All 20 first trials passed. There were zero wrong actions and zero API
+errors. Interpretation was 2.63 seconds at p50 and 3.81 seconds at p95,
+excluding request pacing. The run reported 134,859 input tokens and
+4,261 output tokens.
+
+The eight-case C# smoke suite also passed on this revision, including the
+current-view count that missed on the earlier run. Median interpretation
+was 1.79 seconds. The expanded contract used 44,929 input tokens across
+those eight cases, compared with 21,390 on the earlier smoke run.
+Together the two runs used about USD 0.042 in model tokens at the
+configured rates. The EUR 10 subscription budget stayed in place.
+[Baseline replay](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49069696268)
+
+These prompts were written alongside the implementation. They cover
+known operations and difficult follow-ups on this fixture. An independent
+holdout and a broader replay are separate checks before pilot promotion.
+
 ## Summary
 
 - **Start with typed plans.** Give the model a dashboard catalog and current conversation state. Have the API validate the returned operation, determine which data to query, and apply edits in order. The bike-share examples exercise dates, categorical filters, durations, and literal text without requiring a regex rule for each wording.
 - **Make follow-up scope explicit.** Keep the previous successful count's effective filters separate from the dashboard filters. Offer `previous_count` only when that context exists. Score the effective filters as well as the returned number, since different queries can return the same count. Track wrong edits separately from missed answers.
 - **Use two-call nano as a comparison.** Routing before extraction helped distinguish dashboard edits, read-only requests, and lookups. Decision-first delegation, verifying only proposed edits, and shrinking the router catalog all had quality or latency trade-offs worth preserving in the benchmark history.
-- **Use one-call GPT-5.6 Luna as the leading experimental candidate.** With restricted count scope and the existing paging actions, it reached 100/105 exact at 2.62 seconds p95 with zero wrong edits. Current-view versus previous-count follow-ups accounted for all five misses. Keep that paired regression and use two-call nano as the control before deciding whether to ship.
+- **Use one-call GPT-5.6 Luna as the leading experimental candidate.** With restricted count scope and the existing paging actions, it reached 100/105 exact at 2.62 seconds p95 with zero wrong edits. Current-view versus previous-count follow-ups accounted for all five misses. Keep that paired regression and use two-call nano as the control before deciding whether to ship. The expanded C# contract also scored 24/24 on its ranking, comparison, and lookup eval and 8/8 on the earlier API smoke cases.
 - **Use the work dashboard's own cases before shipping.** The PoC uses synthetic bike-share data and measures inference before data access and rendering. Repeat the comparison with representative work filters and multi-turn conversations, including independently written cases. Measure inference and data-query latency separately, then measure the time until the UI renders the result. Evaluate accuracy first, then latency and token cost. Keep provider failures visible in the as-run score.
 
 The results here are experimental. The deployed pilot still uses its existing inference path.
