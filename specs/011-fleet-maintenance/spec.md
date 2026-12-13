@@ -15,6 +15,7 @@
 - Q: Which work belongs in My priorities? → A: Accessible work with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on the job, a checklist step, or a parts order. All accessible work covers the full visible backlog. Parts orders carry an explicit priority in addition to their due date.
 - Q: Which comes first when the recorded order priority and the job deadline point to different work? → A: In My priorities, the earlier deadline takes precedence. The recorded priority breaks ties between equally urgent actions.
 - Q: When does an outstanding dependency make a job Blocked? → A: Only when the dependency prevents further required work. If work can still proceed and the deadline is threatened, use At risk. Waiting on me is an editable chat suggestion for work that needs the current person's action.
+- Q: How should a job that is both blocked and overdue appear in the dashboard? → A: Count it under Blocked only, add an Overdue badge to its row, and include it when the user filters for overdue work.
 
 ## User Scenarios & Testing
 
@@ -65,6 +66,7 @@ Open the slideout for a job whose checklist is complete while a required parts o
 3. Given a job's last required dependency is fulfilled in a later fixture snapshot, when the dashboard is refreshed, then the old blocker disappears from the slideout, queue, and status counts.
 4. Given a job is currently open, when the user closes its slideout, then the filters, sort, and queue position are preserved.
 5. Given Bike 42 is due tomorrow and the required battery is still outstanding while an inspection can proceed, when the user views the job, then it shows At risk. It changes to Blocked if the inspection finishes and the battery still prevents further required work.
+6. Given Bike 42 is blocked and its due date has passed, when the user opens the dashboard, then the job counts under Blocked and displays an Overdue badge. Applying the Overdue deadline filter through either the dashboard or chat returns that job alongside other matching overdue jobs.
 
 ### User story 4. Ask what to work on next (P2)
 
@@ -83,7 +85,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 
 - An unassigned job or a job without a due date remains visible in All accessible work. Both missing values can be filtered and sort after known values in either direction.
 - Jobs with the same sort value keep a stable order across pages. A due date of today counts as due soon until the date changes in the dashboard's time zone.
-- A job can be blocked and overdue at the same time. Each job contributes to exactly one headline status card. The queue and slideout also show that the due date has passed.
+- A job can be blocked and overdue at the same time. It contributes only to the Blocked status card, displays an Overdue badge, and matches the Overdue deadline filter.
 - When names are shared by two fictional people, chat asks for clarification when it cannot distinguish them. Applied filters stay in place.
 - When a lookup fails or a newer change supersedes the current request, keep the last successful view and explain what happened.
 - A job with multiple qualifying actions appears once in My priorities and identifies the actions that qualify it. A completed assignment or an action that the assignee cannot start yet does not qualify on its own.
@@ -97,7 +99,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - **FR-003** Both queues show job and bike identifiers, title, headline status, due date, assignee, and who or what it is waiting on. The main table also shows progress through the checklist and parts orders. My priorities names the qualifying action and its due date when available. The slideout shows each child's type, title, status, assignee, due date, and whether it is required. A parts order also shows its recorded priority. These fields are available for filtering and sorting where displayed.
 - **FR-004** Every stated data field in the queues and child lists supports a type-appropriate filter. Text supports a text search, categorical fields support value selection, dates support ranges, counts support numeric comparisons, and optional values support a missing-value filter. The main queues can also filter by child fields. Multiple conditions on one child type must match the same child record.
 - **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities shows the first five matching jobs with qualifying personal actions, using the active sort when it applies to both sections.
-- **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its status filter. Counts cover all accessible matching jobs regardless of table page or sort order.
+- **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its headline status filter. Counts cover all accessible matching jobs regardless of table page or sort order. The Overdue deadline filter includes all unfinished jobs past their due date, including jobs whose headline status is Blocked.
 - **FR-007** The dashboard provides one headline status per job using the draft rules below. The queue and slideout show the due date and the reason behind the status, including any incomplete required steps or orders.
 - **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect. The Waiting on me suggestion fills an editable prompt about actions assigned to the current person.
 - **FR-009** The dashboard uses fictional bikes, people, and service records. Users can inspect the records and their dependencies. Changes to job ownership, deadlines, checklist completion, and parts orders are outside this feature.
@@ -138,7 +140,7 @@ My priorities defaults to the earliest deadline that the action needs to meet. U
 
 ### Measurable Outcomes
 
-- **SC-001** In the reference fixture, every service job contributes to exactly one status card. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
+- **SC-001** In the reference fixture, every service job contributes to exactly one status card. A blocked job past its due date counts only under Blocked, shows an Overdue badge, and matches the Overdue deadline filter. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
 - **SC-002** In a comparison covering at least one ordinary and one boundary case per supported field type, equivalent dashboard and chat filters return the same job IDs. Ascending and descending sorts for every listed column produce the expected full result order.
 - **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, an at-risk job becoming blocked when further work stops, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
 - **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
