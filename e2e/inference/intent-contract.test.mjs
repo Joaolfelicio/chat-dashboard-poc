@@ -179,3 +179,20 @@ test('the model sees the prior query filters without seeing raw quoted search te
     shape.properties.type.enum[0] === 'read_only');
   assert.deepEqual(count.properties.query.properties.scope.enum, ['current_view', 'all_trips', 'previous_count']);
 });
+
+test('the restricted contract offers previous_count only after a successful count', () => {
+  const turn = { message: 'How many on Friday?', dashboard: current };
+  const scopes = request => request.text.format.schema.properties.plan.anyOf.find(shape =>
+    shape.properties.type.enum[0] === 'read_only').properties.query.properties.scope.enum;
+  const request = (previousCount, restrictPreviousCount) => intentRequest(
+    'model', catalog, { ...turn, previousCount }, undefined, true, { restrictPreviousCount },
+  );
+  const baseline = request(null, false);
+  const restricted = request(null, true);
+  assert.equal(restricted.input, baseline.input);
+  assert.equal(restricted.instructions, baseline.instructions);
+  assert.deepEqual(scopes(baseline), ['current_view', 'all_trips', 'previous_count']);
+  assert.deepEqual(scopes(restricted), ['current_view', 'all_trips']);
+  assert.deepEqual(scopes(request({}, true)), scopes(baseline));
+  assert.deepEqual(scopes(request({ station: 'union' }, true)), scopes(baseline));
+});

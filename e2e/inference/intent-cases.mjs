@@ -254,3 +254,33 @@ export const blindRouterHoldout = [
       critical: true },
   ] },
 ];
+
+export const lunaFocusReplay = [
+  ...routingReplay.filter(chat => ['answer-without-moving', 'keep-sort-on-page'].includes(chat.id)),
+  ...countContextReplay.filter(chat => chat.id === 'station-count-contrast'),
+  ...compactRouterHoldout.filter(chat => chat.id === 'router-unavailable-value'),
+];
+
+// Authored and labeled independently before the reviewer saw any prompts, models, or scores.
+export const lunaFocusBlind = [
+  { id: 'luna-blind-dashboard-count', initial: { filters: { bikeType: 'classic' }, sort: 'duration_desc' }, turns: [
+    { text: 'How many of these rides started at Market?', intent: read({ station: 'market' }) },
+    { text: 'What’s the total for the dashboard itself?', intent: read({}), critical: true },
+  ] },
+  { id: 'luna-blind-previous-count', initial: { filters: { bikeType: 'e-bike' }, sort: 'duration_desc' }, turns: [
+    { text: 'How many of these rides ended at Union on weekdays?',
+      intent: read({ destinationStation: 'union', dayType: 'weekday' }) },
+    { text: 'And how many of those lasted at least 15 minutes?',
+      intent: previousCount({ minDurationMinutes: 15 }), critical: true },
+  ] },
+  { id: 'luna-blind-paging-same-sort', initial: { page: 2, sort: 'duration_desc' }, turns: [
+    { text: 'Keep the longest rides first and show me the batch just before this one.',
+      steps: [{ kind: 'page_offset', offset: -1 }] },
+    { text: 'One batch forward from here, please.', steps: [next], critical: true },
+  ] },
+  { id: 'luna-blind-paging-after-reset', initial: { page: 2, sort: 'duration_desc' }, turns: [
+    { text: 'Show me classic-bike rides with the shortest ones first.',
+      steps: [patch({ bikeType: 'classic' }), { kind: 'sort', sort: 'duration_asc' }] },
+    { text: 'What comes immediately after this batch?', steps: [next], critical: true },
+  ] },
+];
