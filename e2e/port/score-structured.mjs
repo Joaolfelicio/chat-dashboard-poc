@@ -46,7 +46,7 @@ for (const entry of cases) {
     }),
     signal: timeout(),
   });
-  const output = await response.json();
+  const output = await response.json().catch(() => ({ code: 'non_json_response' }));
   const source = response.headers.get('assistant-source');
   const reportedFilters = Object.fromEntries(
     Object.entries(output.countFilters ?? {}).filter(([, value]) => value != null),
@@ -75,6 +75,7 @@ for (const entry of cases) {
     inputTokens: Number(response.headers.get('assistant-input-tokens') ?? NaN),
     outputTokens: Number(response.headers.get('assistant-output-tokens') ?? NaN),
   });
+  if (!response.ok || source !== 'structured_model' || results.at(-1).unintendedActions) break;
 }
 console.log(JSON.stringify({ exact: results.filter(result => result.exact).length, total: cases.length, results }, null, 2));
 if (results.some(result => result.status !== 200 || result.source !== 'structured_model' || result.unintendedActions)) {

@@ -149,6 +149,19 @@ internal static class StructuredAssistantChecks
                     .SequenceEqual(kinds),
                 $"Atomic actions for {plan}"
             );
+            if (kinds.Contains("set_filters"))
+            {
+                var json = JsonSerializer.SerializeToElement(
+                    response.Interpretation,
+                    JsonSerializerOptions.Web
+                );
+                var patch = json.GetProperty("actions")[0].GetProperty("patch");
+                Require(
+                    patch.GetProperty("bikeType").GetString() == "e-bike"
+                        && patch.GetProperty("dayOfWeek").ValueKind == JsonValueKind.Null,
+                    "The response serializes the complete patch after the model document is disposed."
+                );
+            }
             if (kinds.Contains("set_page"))
             {
                 Require(
