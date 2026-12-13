@@ -99,7 +99,7 @@ test('existing workspace narrows the June Union dashboard and keeps its state on
     filters: { station: 'union', dateFrom: '2026-06-01', dateTo: '2026-06-30', bikeType: 'e-bike' },
   });
   await openChat(page);
-  const reply = page.locator('.assistant-message').last();
+  const reply = page.locator('.assistant-message').filter({ hasText: '24 matching trips.' });
   await reply.getByText('Response details', { exact: true }).click();
   await expect(reply.getByText('C# parser', { exact: true })).toBeVisible();
   await openDashboard(page);
