@@ -606,12 +606,52 @@ run verified both deployment labels and all 60 requests.
 
 The run used 60 requests and an estimated USD 0.03470 in model tokens. Keep `next_page` and `previous_page` as the baseline.
 
+## Full Luna replay with restricted count scope and existing paging
+
+One-call GPT-5.6 Luna replayed the same 105 trials as the earlier full
+comparison. The request offered `previous_count` only after a successful
+count and kept `next_page` and `previous_page`. Request starts were spaced
+at least 20 seconds apart. [Live run and per-trial report](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49057783379)
+
+| Measure | Result |
+| --- | ---: |
+| Exact across all trials | 100/105 |
+| Exact on the 17 independent trials | 17/17 |
+| Exact on first attempts | 61/63 |
+| Conversations exact on all first attempts | 19/21 |
+| Read-only trials exact | 40/45 |
+| Critical trials exact | 58/63 |
+| Wrong edits | 0 |
+| Provider errors or invalid plans | 0 |
+| Model calls | 105 |
+| Inference p50 / p95, excluding pacing | 1851 / 2625 ms |
+| Estimated token cost | USD 0.06574 |
+
+All five misses were repeats of “leave my view. how many here again?”
+in two paired conversations. After a temporary Central count, Luna
+reused that count's scope on all three repeats and returned 21 instead
+of the 26 trips on the active Market dashboard. After a Central filter
+edit with no previous count, it asked for clarification twice instead
+of returning 21 from the dashboard. All five outcomes preserved the
+dashboard. “Same sort, previous pg” moved backward on all three repeats.
+
+The earlier full run scored 91/105 for Luna and 93/105 for two-call
+nano. That run also had provider failures. The current run combines
+new request pacing with the schema restriction, so the difference
+cannot isolate either change. It reached 95.2% exact and made no wrong
+edits, but the five critical failures still block promotion.
+
+The paired misses point to one behavior to test next. Make the
+distinction between the current dashboard and a prior temporary query
+clearer in the model's input and count contract. Test both scopes with
+independently written paraphrases before another full replay.
+
 ## Summary
 
 - **Start with typed plans.** Give the model a dashboard catalog and current conversation state. Have the API validate the returned operation, determine which data to query, and apply edits in order. The bike-share examples exercise dates, categorical filters, durations, and literal text without requiring a regex rule for each wording.
 - **Make follow-up scope explicit.** Keep the previous successful count's effective filters separate from the dashboard filters. Offer `previous_count` only when that context exists. Score the effective filters as well as the returned number, since different queries can return the same count. Track wrong edits separately from missed answers.
 - **Use two-call nano as a comparison.** Routing before extraction helped distinguish dashboard edits, read-only requests, and lookups. Decision-first delegation, verifying only proposed edits, and shrinking the router catalog all had quality or latency trade-offs worth preserving in the benchmark history.
-- **Evaluate one-call GPT-5.6 Luna with the existing paging actions.** It was faster than two-call nano in the broad run. The focused counts and paging runs support testing this combination across the full suite. Retain repeated paging and count follow-ups, where individual runs showed variation.
+- **Use one-call GPT-5.6 Luna as the leading experimental candidate.** With restricted count scope and the existing paging actions, it reached 100/105 exact at 2.62 seconds p95 with zero wrong edits. Current-view versus previous-count follow-ups accounted for all five misses. Keep that paired regression and use two-call nano as the control before deciding whether to ship.
 - **Use the work dashboard's own cases before shipping.** The PoC uses synthetic bike-share data and measures inference before data access and rendering. Repeat the comparison with representative work filters and multi-turn conversations, including independently written cases. Measure inference and data-query latency separately, then measure the time until the UI renders the result. Evaluate accuracy first, then latency and token cost. Keep provider failures visible in the as-run score.
 
 The results here are experimental. The deployed pilot still uses its existing inference path.
