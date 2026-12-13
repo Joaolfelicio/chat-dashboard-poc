@@ -14,6 +14,7 @@
 
 - Q: Which work belongs in My priorities? → A: Accessible work with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on the job, a checklist step, or a parts order. All accessible work covers the full visible backlog. Parts orders carry an explicit priority in addition to their due date.
 - Q: Which comes first when the recorded order priority and the job deadline point to different work? → A: In My priorities, the earlier deadline takes precedence. The recorded priority breaks ties between equally urgent actions.
+- Q: When does an outstanding dependency make a job Blocked? → A: Only when the dependency prevents further required work. If work can still proceed and the deadline is threatened, use At risk. Waiting on me is an editable chat suggestion for work that needs the current person's action.
 
 ## User Scenarios & Testing
 
@@ -59,10 +60,11 @@ As a coordinator, I want to see a job's checklist and parts orders so I know why
 
 Open the slideout for a job whose checklist is complete while a required parts order is still open. Verify the status, reason, dates, and people from the fixture.
 
-1. Given Bike 42's checklist is complete and its required battery order is open, when the user opens the job, then the slideout shows the job as blocked and identifies the battery order, its assignee, and its due date.
+1. Given Bike 42's independent checklist steps are complete and the open battery order prevents the final safety test, when the user opens the job, then the slideout shows Blocked and identifies the battery order, its assignee, and its due date.
 2. Given two jobs match a chat reference such as "open the battery one," when the assistant cannot identify a single job, then it asks which job to open and leaves the current selection intact.
 3. Given a job's last required dependency is fulfilled in a later fixture snapshot, when the dashboard is refreshed, then the old blocker disappears from the slideout, queue, and status counts.
 4. Given a job is currently open, when the user closes its slideout, then the filters, sort, and queue position are preserved.
+5. Given Bike 42 is due tomorrow and the required battery is still outstanding while an inspection can proceed, when the user views the job, then it shows At risk. It changes to Blocked if the inspection finishes and the battery still prevents further required work.
 
 ### User story 4. Ask what to work on next (P2)
 
@@ -75,6 +77,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 1. Given Alex has work due today and a blocked job whose only remaining action belongs to Morgan, when Alex asks what to focus on, then the assistant highlights Alex's actionable work. A question about all blocked work can still include the job waiting on Morgan.
 2. Given the queues are filtered, when the user asks “Which of these are overdue?”, then the assistant answers within the current view and preserves the applied filters and sort.
 3. Given the previous answer identified a specific job, when the user says “Open that one,” then its slideout opens and the queue stays in the same state.
+4. Given the user chooses the Waiting on me suggestion, when the suggestion is selected, then it fills an editable prompt that asks which jobs need their action and what to do next. Sending it returns only qualifying personal actions within the active view.
 
 ### Edge cases
 
@@ -96,7 +99,7 @@ Ask "What should I focus on?" followed by "Open the first one." Verify the answe
 - **FR-005** Every data column in each queue and child list supports ascending and descending sort. Sorting applies to the full matching set before pagination. Each queue or child list has one active sort at a time and a stable fallback order. My priorities shows the first five matching jobs with qualifying personal actions, using the active sort when it applies to both sections.
 - **FR-006** The cards, queues, and chat answers share the same permissions and active filters. A status card counts jobs matching the other active filters and selecting it applies its status filter. Counts cover all accessible matching jobs regardless of table page or sort order.
 - **FR-007** The dashboard provides one headline status per job using the draft rules below. The queue and slideout show the due date and the reason behind the status, including any incomplete required steps or orders.
-- **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect.
+- **FR-008** Users can filter, clear filters, sort, and open jobs through both UI controls and chat. Both paths use the same field and sort definitions. Read-only questions preserve the current dashboard state. Chat confirms a change after it takes effect. The Waiting on me suggestion fills an editable prompt about actions assigned to the current person.
 - **FR-009** The dashboard uses fictional bikes, people, and service records. Users can inspect the records and their dependencies. Changes to job ownership, deadlines, checklist completion, and parts orders are outside this feature.
 - **FR-010** Users can move between chat, the queues, and the slideout on a narrow screen. Wide screens support split view and full-width views. Closing the slideout returns focus to its opener when available.
 - **FR-011** The product records an adoption event after a filter or sort change takes effect. Each event identifies the dashboard, the source (`ui` or `chat`), the operation, the affected field identifiers, and the applicable filter operators or sort direction. An interaction that fails, asks for clarification, or leaves the view as it was contributes zero applied-change events. Retrying event delivery counts the original interaction once.
@@ -119,9 +122,9 @@ The first matching rule supplies the headline status.
 | Status | Rule |
 | --- | --- |
 | Complete | The job is marked complete and its required children are complete or fulfilled. |
-| Blocked | A required child is explicitly blocked, or a required parts order is still open and work is waiting for it. |
+| Blocked | An unmet dependency stops further required work on the job. |
 | Overdue | The job is active and its due date is before today. |
-| At risk | An unfinished required child is due within two calendar days or after the job's own due date. |
+| At risk | Required work can still proceed, but a dependency threatens the job deadline. In the draft, a required dependency still open when the job is due within two calendar days, or scheduled to finish after the job deadline, signals that risk. |
 | Due soon | The active job is due today or within two calendar days. |
 | On track | Any other active job. |
 
@@ -137,7 +140,7 @@ My priorities defaults to the earliest deadline that the action needs to meet. U
 
 - **SC-001** In the reference fixture, every service job contributes to exactly one status card. Both queues and the slideout show the expected assignee, due date, and status for every visible job.
 - **SC-002** In a comparison covering at least one ordinary and one boundary case per supported field type, equivalent dashboard and chat filters return the same job IDs. Ascending and descending sorts for every listed column produce the expected full result order.
-- **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
+- **SC-003** Every critical evaluation case passes. These include access boundaries, a personal child assignment on someone else's job, removal of a completed or non-actionable assignment from My priorities, an at-risk job becoming blocked when further work stops, overdue blocked work, ambiguous records, and read-only answers that preserve the view. No critical case reveals an inaccessible job or changes the wrong view.
 - **SC-004** A reviewer can identify their top job, find what it is waiting on, and name the responsible person or supplier within one minute on both a phone and a laptop.
 - **SC-005** The demo “Show my blocked jobs due this week, sort by due date, and open the first one” ends on the expected job. The cards, queues, and slideout remain consistent with its filters.
 - **SC-006** A verification run applies a filter and a sort through each source, tries a failed change, and retries event delivery. Exactly four applied-change events are recorded with the expected fields and sources. A unique synthetic marker entered both in chat and as a direct text filter is absent from the collected events, logs, traces, and evaluation artifacts.
