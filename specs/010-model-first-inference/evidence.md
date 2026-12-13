@@ -622,3 +622,42 @@ The focused run used 152 calls and approximately USD 0.07315 in
 estimated model tokens. Inference latency excludes the deliberate
 pacing. The Azure budget remains EUR 10 and the deployed pilot
 continues on its existing path.
+
+## Explicit relative paging results
+
+Both paths used the same one-call GPT-5.6 Luna deployment, restricted
+count scope, and 30 trials. The candidate replaced the existing
+`next_page` and `previous_page` steps with `relative_page` and a required
+`forward` or `backward` direction. There were 14 replays and 16 trials
+from four independently authored paging conversations.
+[Live run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49052702278)
+
+| Measure | Existing paging actions | Explicit direction |
+| --- | ---: | ---: |
+| Exact | 30/30 | 27/30 |
+| Independent blind trials | 16/16 | 16/16 |
+| Read-only trials exact | 8/8 | 8/8 |
+| Critical trials exact | 21/21 | 18/21 |
+| Wrong edits | 0 | 3 |
+| Provider errors or invalid plans | 0 | 0 |
+| Inference p50 / p95 | 1805 / 2224 ms | 1692 / 2115 ms |
+| Estimated USD | 0.01743 | 0.01727 |
+
+All three candidate errors were “same sort, previous pg.” The
+candidate chose `forward` and moved page 2 to page 3 on every repeat.
+The existing contract moved back to page 1 on all three repeats in
+this run, after failing two repeats in the preceding focused run.
+That variation is a reason to retain this regression. A valid plan
+shape did not resolve the direction error.
+
+The original artifact's top-level deployment metadata inherited the
+generic Luna comparison metadata and lists an unused router. Both
+executed arms used the same configured GPT-5.6 Luna client. The
+metadata now derives its entries from the active arms, and a mocked
+run verified both deployment labels and all 60 requests.
+
+The explicit-direction candidate missed the focused gate, so the
+105-trial rerun was not dispatched. Keep the existing paging actions
+as the control. The run used 60 requests and approximately USD 0.03470
+in model tokens. Timings exclude benchmark pacing. The deployed pilot
+continues on its existing path.
