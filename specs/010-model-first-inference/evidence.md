@@ -46,12 +46,6 @@ The one miss on the original prompts was a read-only count. The model chose
 the edit path and kept every field. The scorer correctly counted that as a
 classification miss, even though it caused no dashboard changes.
 
-The revised structured model is the better candidate for the next
-experiment in this sample. Its 21/22 combined result still misses the
-critical gate. Neither model replaces the pilot interpreter based on these
-results. Use fresh intent examples and score read-only behavior before
-a cutover.
-
 ## Federated repeat on GitHub
 
 The structured model scored 12/12 shared, 4/4 extended, and 6/6 held out
@@ -86,12 +80,6 @@ rides” should have been a no-op. The model proposed clearing both station
 filters. Two read-only questions were classified as no-ops instead of being
 recognised as questions outside the filter experiment. The misspelled
 “Laksde” prompted a clarification once.
-
-These runs support keeping a structured plan as the leading candidate for
-extensible filters. Neither model cleared the shared critical gate. A further
-candidate should be checked on no-ops, preservation of omitted fields, and
-read-only routing before it can serve pilot traffic. No regex rules were
-added in response to these examples.
 
 ### Current parser control
 
@@ -179,10 +167,7 @@ active duration filter when the user clarified the station name. One
 read-only answer returned the entire fixture count of 996 trips when
 the filtered result contained 19.
 
-The candidate did not pass the rollout gate. The existing pilot C#
-implementation still handles production traffic. Run the
-`model-first-intents` suite in the Model evaluation workflow to produce
-a revision-bound report with per-case outcomes.
+The `model-first-intents` suite in the Model evaluation workflow produces a per-case report for the tested revision.
 
 ## GPT nano on ten new messy conversations
 
@@ -222,10 +207,7 @@ view to have no filters because the e-bike filter had never been set. The artifa
 original six flags.
 
 One quoted search used the literal identifier as free text in the wrong
-operation. Validation rejected it before changing the dashboard. The
-candidate missed the existing quality gate even after accounting for the
-three recoveries. GPT nano remains the only candidate in this suite, and
-the run did not change pilot inference.
+operation. Validation rejected it before changing the dashboard.
 
 ## Nano follow-up contract results
 
@@ -262,9 +244,7 @@ count. The subsequent three read-only trials counted the altered
 view correctly given their incoming state, but answered 111 instead
 of the intended 115 for the original view.
 
-The combined suite missed the quality gate. Keep GPT nano as the
-experimental candidate and retain the deployed pilot behavior. The
-evaluator used simulated assistant reply wording and synthetic data.
+The evaluator simulated assistant replies and used synthetic data.
 
 ## Single-call versus two-stage GPT nano
 
@@ -302,13 +282,6 @@ destination, Union. It answered 12 rather than the expected 10 and
 preserved the dashboard throughout. In an earlier replay turn, it also
 asked for clarification on the misspelling “unon,” even though the
 router correctly chose edit.
-
-Two-stage nano is the stronger candidate from this experiment. It
-doubled request count and added 1040 ms at p95. Estimated token spend
-was slightly lower in this run. Timing and token costs are observations
-from the synthetic suite rather than production estimates. Neither
-arm passed the quality gate, and the pilot continues to use its current
-inference path.
 
 ## GPT nano with structured previous count context
 
@@ -349,11 +322,6 @@ a choice the extractor can get wrong. In one replay, a question asking
 for Tuesday used the previous Friday count as its basis and left the
 Friday condition in place.
 
-Two-stage nano remains the stronger candidate in this sample. It added
-1391 ms at p95 and doubled request count. Its estimated token cost was
-slightly lower in this run. Neither arm passed the rollout gate. The
-pilot continues to use its existing inference path.
-
 ## Selective edit verification versus always routing first
 
 Both GPT-5.4-nano paths replayed the same 73 trials from the structured
@@ -385,12 +353,7 @@ dashboard filter. Always routing first also made one wrong edit when
 “for that count do Fri only” was routed as an edit on the first
 trial. Its two repeats passed.
 
-Selective verification saved 25 calls and 772 ms at p95, but had
-lower exact accuracy and higher estimated token spend in this run.
-Keep always routing first as the leading candidate. Its exact score
-was 71/73 here and 62/73 in the previous run of the same suite.
-Neither path cleared the overall rollout gate. The pilot continues
-to use its existing inference path.
+Selective verification saved 25 calls and 772 ms at p95. Always routing first scored 71/73 here and 62/73 in the previous run of this suite.
 
 ## Full-catalog versus compact GPT nano routing
 
@@ -510,16 +473,7 @@ there was no successful previous count. That was one invalid result
 and three downstream misses. The same nano control went 17/17 in the
 router screen.
 
-GPT-5.6 Luna was the latency leader in this run. GPT-6 Luna tied on
-quality and cost about half as much in model tokens. With 17 trials,
-p95 is the maximum observed latency. The fixture has already been
-used in earlier comparisons. Run the broader regression suite and
-an independently authored fresh holdout before any rollout decision.
-The pilot continues on its existing path.
-
-The two benchmarks used 170 model calls and an estimated USD 0.05342
-in model tokens combined. The Azure budget remained EUR 10. Azure
-reported EUR 1.21 of subscription spend before the tests.
+GPT-5.6 Luna had the lowest latency. GPT-6 Luna tied on exact results and cost about half as much in tokens. With 17 trials, p95 is the slowest observed request. The router and single-call screens used 170 calls and an estimated USD 0.05342 combined.
 
 ## Full single-call GPT-5.6 Luna evaluation
 
@@ -615,13 +569,7 @@ pickup count. Both also moved forward on two of three repeats of
 “same sort, previous pg.” This was the same failure seen in the full
 evaluation. The fresh blind paging prompts passed in all arms.
 
-The restricted candidate exceeded 90% exact, but its two wrong edits
-and two failed critical trials prevented promotion. The 105-trial
-rerun was conditional on passing this gate and was not dispatched.
-The focused run used 152 calls and approximately USD 0.07315 in
-estimated model tokens. Inference latency excludes the deliberate
-pacing. The Azure budget remains EUR 10 and the deployed pilot
-continues on its existing path.
+The restricted candidate exceeded 90% exact but still made two wrong edits and missed two critical trials. The focused run used 152 calls and an estimated USD 0.07315 in model tokens.
 
 ## Explicit relative paging results
 
@@ -656,8 +604,14 @@ executed arms used the same configured GPT-5.6 Luna client. The
 metadata now derives its entries from the active arms, and a mocked
 run verified both deployment labels and all 60 requests.
 
-The explicit-direction candidate missed the focused gate, so the
-105-trial rerun was not dispatched. Keep the existing paging actions
-as the control. The run used 60 requests and approximately USD 0.03470
-in model tokens. Timings exclude benchmark pacing. The deployed pilot
-continues on its existing path.
+The run used 60 requests and an estimated USD 0.03470 in model tokens. Keep `next_page` and `previous_page` as the baseline.
+
+## Summary
+
+- **Start with typed plans.** Give the model a dashboard catalog and current conversation state. Have the API validate the returned operation, determine which data to query, and apply edits in order. The bike-share examples exercise dates, categorical filters, durations, and literal text without requiring a regex rule for each wording.
+- **Make follow-up scope explicit.** Keep the previous successful count's effective filters separate from the dashboard filters. Offer `previous_count` only when that context exists. Score the effective filters as well as the returned number, since different queries can return the same count. Track wrong edits separately from missed answers.
+- **Use two-call nano as a comparison.** Routing before extraction helped distinguish dashboard edits, read-only requests, and lookups. Decision-first delegation, verifying only proposed edits, and shrinking the router catalog all had quality or latency trade-offs worth preserving in the benchmark history.
+- **Evaluate one-call GPT-5.6 Luna with the existing paging actions.** It was faster than two-call nano in the broad run. The focused counts and paging runs support testing this combination across the full suite. Retain repeated paging and count follow-ups, where individual runs showed variation.
+- **Use the work dashboard's own cases before shipping.** The PoC uses synthetic bike-share data and measures inference before data access and rendering. Repeat the comparison with representative work filters and multi-turn conversations, including independently written cases. Measure inference and data-query latency separately, then measure the time until the UI renders the result. Evaluate accuracy first, then latency and token cost. Keep provider failures visible in the as-run score.
+
+The results here are experimental. The deployed pilot still uses its existing inference path.

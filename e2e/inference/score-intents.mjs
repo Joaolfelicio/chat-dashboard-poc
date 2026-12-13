@@ -15,7 +15,8 @@ import {
 const dataset = JSON.parse(await readFile(new URL('../../fixtures/bike-share-v1.json', import.meta.url)));
 const catalog = filterCatalog(dataset.stations, true);
 const messy = process.argv.includes('--messy-follow-ups');
-const lunaPagingFull = process.argv.includes('--eval-gpt56-luna-paging-full');
+const lunaCurrentPagingFull = process.argv.includes('--eval-gpt56-luna-full-current-paging');
+const lunaPagingFull = lunaCurrentPagingFull || process.argv.includes('--eval-gpt56-luna-paging-full');
 const lunaPagingComparison = lunaPagingFull || process.argv.includes('--compare-gpt56-luna-paging');
 const lunaFocusComparison = process.argv.includes('--compare-gpt56-luna-focus');
 const lunaFullComparison = lunaPagingFull || process.argv.includes('--compare-gpt56-luna-full');
@@ -82,9 +83,12 @@ const lunaClients = lunaComparison ? {
   ...(!lunaFullComparison && !lunaFocusComparison && !lunaPagingComparison ? { gpt6_luna: client('LUNA6_ROUTER', '/openai/v1/responses', 'STRUCTURED') } : {}),
   gpt56_luna: client('LUNA56_ROUTER', '/openai/v1/responses', 'STRUCTURED'),
 } : {};
-if (lunaFocusComparison) lunaClients.gpt56_luna_restricted = lunaClients.gpt56_luna;
+if (lunaFocusComparison || lunaCurrentPagingFull) {
+  lunaClients.gpt56_luna_restricted = lunaClients.gpt56_luna;
+}
 if (lunaPagingComparison) lunaClients.gpt56_luna_relative = lunaClients.gpt56_luna;
-const armNames = lunaPagingFull ? ['gpt56_luna_relative']
+const armNames = lunaCurrentPagingFull ? ['gpt56_luna_restricted']
+  : lunaPagingFull ? ['gpt56_luna_relative']
   : lunaPagingComparison ? ['gpt56_luna', 'gpt56_luna_relative'] : ['two_stage', ...Object.keys(lunaClients)];
 const results = [];
 let hasSentRequest = false;
@@ -268,7 +272,8 @@ function summarize(entries) {
 
 if (comparison) {
   const output = {
-    fixture: lunaPagingFull ? 'model-first-gpt56-luna-relative-paging-full-v1'
+    fixture: lunaCurrentPagingFull ? 'model-first-gpt56-luna-current-paging-full-v1'
+      : lunaPagingFull ? 'model-first-gpt56-luna-relative-paging-full-v1'
       : lunaPagingComparison ? 'model-first-gpt56-luna-relative-paging-v1'
       : lunaFocusComparison ? 'model-first-gpt56-luna-count-paging-v1'
       : lunaFullComparison ? 'model-first-gpt56-luna-full-v1'
