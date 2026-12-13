@@ -24,6 +24,11 @@ put editable prompts in the composer.
 The local demo uses 996 synthetic trips and a deterministic assistant. It
 works without an Azure account or API key.
 
+The optional C# structured path uses one Foundry model call per dashboard
+request. Run the `dotnet-structured` suite in **Foundry model evaluation**
+to test that API path with GPT-5.6 Luna. The local demo still defaults to the
+deterministic assistant. [Structured integration](specs/010-model-first-inference/spec.md#opt-in-c-integration)
+
 ## How it works
 
 - React keeps the dashboard, transcript, and filters together for each chat.

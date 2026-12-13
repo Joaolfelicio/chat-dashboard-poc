@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DashboardPort.Data;
 using DashboardPort.Features.Assistant.Interpret.DashboardActions;
 
 namespace DashboardPort.Features.Assistant.Interpret;
@@ -13,6 +14,9 @@ internal sealed record Interpretation(string Outcome)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<uint>? RankedTripIds { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DashboardFilters? CountFilters { get; init; }
 
     internal object? DecisionProposal { get; init; }
     internal bool ResolveLocally { get; init; }

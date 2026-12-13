@@ -1,5 +1,5 @@
 import { interpret, loadDashboard, loadDashboardRows, loadTrip } from '../api/client';
-import type { ActionKind, AssistantSource, DashboardAction } from '../api/contracts';
+import type { ActionKind, AssistantSource, DashboardAction, FilterSet } from '../api/contracts';
 import { hasSameDashboardFilters, isSameQuery, reduceActions } from '../dashboard/actions';
 import type { ChatSession, DashboardView } from './session';
 
@@ -21,7 +21,7 @@ export interface CommitNotice {
 
 type Outcome = { message: string; assistantSource?: AssistantSource } & (
   | { kind: 'feedback' }
-  | { kind: 'answer'; rankedTripIds?: number[] }
+  | { kind: 'answer'; rankedTripIds?: number[]; countFilters?: FilterSet }
   | { kind: 'unchanged' }
   | { kind: 'commit'; view: DashboardView; notice: CommitNotice }
 );
@@ -41,10 +41,14 @@ export async function resolveInteraction(task: Interaction, chat: ChatSession): 
         selectedTripId: view.selectedTripId,
         lastOpenedTripId: view.lastOpenedTripId,
         rankedTripIds: chat.rankedTripIds,
+        previousCountFilters: chat.previousCountFilters,
       } : null,
     });
     assistantSource = source;
-    if (proposal.outcome === 'answer') return { kind: 'answer', message: proposal.message, assistantSource, rankedTripIds: proposal.rankedTripIds };
+    if (proposal.outcome === 'answer') {
+      return { kind: 'answer', message: proposal.message, assistantSource,
+        rankedTripIds: proposal.rankedTripIds, countFilters: proposal.countFilters };
+    }
     if (proposal.outcome !== 'actions') return { kind: 'feedback', message: proposal.message, assistantSource };
     actions = proposal.actions;
   } else {

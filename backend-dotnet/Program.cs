@@ -2,6 +2,7 @@ using DashboardPort.Data;
 using DashboardPort.Features.Analytics.RecordInteraction;
 using DashboardPort.Features.Assistant.Interpret;
 using DashboardPort.Features.Assistant.Interpret.Decision;
+using DashboardPort.Features.Assistant.Interpret.Structured;
 using DashboardPort.Features.Dashboard.Query;
 using DashboardPort.Features.Trips.GetDetails;
 using DashboardPort.Http;
@@ -95,12 +96,18 @@ if (mode != "hold")
     }
 }
 
+using var structured =
+    mode == "local" && builder.Configuration["ASSISTANT_PROVIDER"] == "structured"
+        ? StructuredClient.FromConfig(builder.Configuration)
+        : null;
 using var decision =
-    mode == "hold" ? null : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
+    mode == "hold" || structured is not null
+        ? null
+        : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
 if (mode != "hold")
 {
     QueryDashboardEndpoint.Map(app, cosmos);
-    InterpretMessageEndpoint.Map(app, decision, cosmos);
+    InterpretMessageEndpoint.Map(app, decision, structured, cosmos);
     GetTripDetailsEndpoint.Map(app, cosmos);
     RecordInteractionEndpoint.Map(app);
 }

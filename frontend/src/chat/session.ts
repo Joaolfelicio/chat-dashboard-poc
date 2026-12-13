@@ -1,4 +1,4 @@
-import type { AssistantSource, DashboardQuery, DashboardResult, TrendMode, TripDetail } from '../api/contracts';
+import type { AssistantSource, DashboardQuery, DashboardResult, FilterSet, TrendMode, TripDetail } from '../api/contracts';
 import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
 
@@ -34,6 +34,7 @@ export interface ChatSession {
   failure?: { interaction: Interaction; message: string };
   dashboardRevision: number;
   rankedTripIds?: number[];
+  previousCountFilters?: FilterSet;
   dashboard?: DashboardView;
 }
 
