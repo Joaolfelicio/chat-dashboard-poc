@@ -217,3 +217,25 @@ infra/report-adoption.sh 2026-06-01T00:00:00Z 2026-07-01T00:00:00Z
 
 The output includes counts by UTC day, source and action type, suggestion
 attribution, chat interaction share and active-session chat share.
+
+### Stage the structured assistant
+
+Use the existing Foundry Responses deployment and the Container App
+runtime managed identity. The runtime needs the inference grant on the
+PoC Foundry account. The deployment workflow uses its existing Azure
+permissions to provision the immutable candidate and run Chromium on a
+GitHub runner. The Luna candidate uses a model request cap per replica
+and the same app access checks as the Decision stage.
+
+```sh
+gh workflow run deploy-pilot.yml --ref main -f operation=stage -f stage_runtime=dotnet -f stage_provider=structured -f preflight=true
+```
+
+The benchmark verifies the structured-model response header, the four
+shared browser scenarios, and an additional ranking, ranked trip open,
+comparison and scoped lookup. Structured timing evidence is accepted
+only for staging. A structured revision cannot be promoted by the
+existing Decision release workflow. The default hostname retains the
+prior primary revision.
+
+[Foundry keyless authentication](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/configure-entra-id)

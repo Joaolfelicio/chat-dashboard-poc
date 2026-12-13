@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { attach, send } from './flows';
 
 const warmupCount = 2;
 const measuredCount = 20;
@@ -11,7 +12,7 @@ const scenarios = [
   { id: 'trip', prompt: 'Open trip #984', verify: 'trip' },
 ] as const;
 
-async function evaluate(page: Page, scenario: typeof scenarios[number]) {
+async function evaluate(page: Page, scenario: typeof scenarios[number], verifySource: boolean) {
   await page.goto('/');
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
@@ -45,7 +46,15 @@ async function evaluate(page: Page, scenario: typeof scenarios[number]) {
       });
     }, { capture: true, once: true });
   }, scenario.verify);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  if (verifySource) {
+    const response = page.waitForResponse('**/api/assistant/interpret');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const interpreted = await response;
+    expect(interpreted.status()).toBe(200);
+    expect(await interpreted.headerValue('Assistant-Source')).toBe('structured_model');
+  } else {
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+  }
   await page.waitForFunction(() => performance.getEntriesByName('eval-commit').length > 0, undefined, { timeout: 12_000 });
   return page.evaluate(() => {
     const start = performance.getEntriesByName('eval-send')[0].startTime;
@@ -82,8 +91,8 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   const network = process.env.EVAL_BROWSER_NETWORK;
   if (!network) throw new Error('Set EVAL_BROWSER_NETWORK to the network description used for both candidates');
   const hosted = process.env.EVAL_BROWSER_MODE === 'pilot';
-  if (hosted && provider !== 'decision') throw new Error('Pilot evidence requires the Decision provider');
-  const requestGapMs = provider === 'stub' ? 0 : 5_000;
+  if (hosted && provider === 'stub') throw new Error('Hosted evidence requires a live provider');
+  const requestGapMs = provider === 'structured' ? 20_000 : provider === 'decision' ? 5_000 : 0;
   if (hosted) {
     const origin = new URL(process.env.EVAL_BROWSER_URL!).origin;
     const session = await page.context().newCDPSession(page);
@@ -104,7 +113,7 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
 
   async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
     try {
-      return { caseId: scenario.id, timings: await evaluate(page, scenario) };
+      return { caseId: scenario.id, timings: await evaluate(page, scenario, provider === 'structured') };
     } catch {
       return { caseId: scenario.id, failure: true };
     }
@@ -147,10 +156,61 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
     timingGate: complete && p95 !== null && p95 <= 4000,
     meetsTarget: complete && p95 !== null && p95 <= 2500,
   };
+  const structuredChecks: string[] = [];
+  let structuredFailure: string | undefined;
+  if (hosted && provider === 'structured' && complete) {
+    try {
+      await delay(requestGapMs);
+      await page.evaluate(() => sessionStorage.clear());
+      await attach(page);
+      let dashboardReads = 0;
+      page.on('request', request => {
+        if (request.method() === 'QUERY') dashboardReads++;
+      });
+      const structuredTurn = async (prompt: string) => {
+        const response = page.waitForResponse('**/api/assistant/interpret');
+        await send(page, prompt);
+        const interpreted = await response;
+        expect(interpreted.status()).toBe(200);
+        expect(await interpreted.headerValue('Assistant-Source')).toBe('structured_model');
+      };
+      await structuredTurn('What are the three longest trips in this view? Just give me the list.');
+      await expect(page.getByText(/2\. Trip #670/)).toBeVisible();
+      structuredChecks.push('rank');
+
+      await delay(requestGapMs);
+      await structuredTurn('Open the second one from that list.');
+      const rankedTrip = page.getByRole('complementary', { name: 'Trip #670', exact: true });
+      await expect(rankedTrip).toBeVisible();
+      await rankedTrip.getByRole('button', { name: 'Close trip details' }).click();
+      structuredChecks.push('ranked-trip');
+
+      await delay(requestGapMs);
+      await structuredTurn('Did more trips start at Market or Union?');
+      await expect(page.getByText(/Market had 177 trips/)).toBeVisible();
+      await expect(page.getByText(/Union had 156 trips/)).toBeVisible();
+      structuredChecks.push('comparison');
+
+      await delay(requestGapMs);
+      await structuredTurn('Open the shortest e-bike ride from Market to Union in June 2026.');
+      await expect(page.getByRole('complementary', { name: 'Trip #762', exact: true })).toBeVisible();
+      await expect(page.getByTestId('metric-matching-trips')).toHaveText('996');
+      expect(dashboardReads).toBe(0);
+      structuredChecks.push('scoped-lookup');
+    } catch (error) {
+      structuredFailure = error instanceof Error ? error.message.split('\n')[0] : 'Structured workflow failed';
+    }
+  }
   const path = process.env.EVAL_BROWSER_REPORT ?? info.outputPath('browser-timing.json');
-  writeFileSync(path, JSON.stringify(report,null,2)+'\n');
+  writeFileSync(path, JSON.stringify({
+    ...report,
+    ...(hosted && provider === 'structured' && { structuredChecks, structuredFailure }),
+  },null,2)+'\n');
   await info.attach('browser-timing', { path, contentType: 'application/json' });
   expect(complete).toBe(true);
+  if (hosted && provider === 'structured') {
+    expect(structuredChecks, structuredFailure).toEqual(['rank', 'ranked-trip', 'comparison', 'scoped-lookup']);
+  }
   if (hosted) {
     const statuses = await page.evaluate(async () => {
       const report = await fetch('/api/analytics/report');

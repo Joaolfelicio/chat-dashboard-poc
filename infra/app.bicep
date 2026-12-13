@@ -18,6 +18,8 @@ param cosmosDatabase string
 param pilotId string
 param foundryEndpoint string
 param foundryDeployment string
+@allowed(['decision', 'structured'])
+param assistantProvider string = 'decision'
 @description('The registry repository with an immutable sha256 manifest digest.')
 param image string
 param revisionSuffix string
@@ -79,6 +81,8 @@ resource app 'Microsoft.App/containerApps@2025-07-01' = {
           { name: 'COSMOS_DATABASE', value: cosmosDatabase }
           { name: 'FOUNDRY_ENDPOINT', value: foundryEndpoint }
           { name: 'FOUNDRY_DEPLOYMENT', value: foundryDeployment }
+          { name: 'PILOT_ASSISTANT_PROVIDER', value: assistantProvider }
+          { name: 'FOUNDRY_MAX_REQUESTS', value: assistantProvider == 'structured' ? '40' : '' }
         ]
         probes: [
           {

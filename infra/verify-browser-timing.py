@@ -8,7 +8,7 @@ CASES = ("filter", "sort-page", "chart", "trip")
 MEASUREMENTS = ("sendToCommitMs", "modelMs", "dataFetchMs", "renderingMs")
 
 
-def verify(release, report):
+def verify(release, report, staging=False):
     def require(condition, message):
         if not condition:
             raise ValueError(message)
@@ -16,16 +16,19 @@ def verify(release, report):
     def duration(value):
         return type(value) in (int, float) and math.isfinite(value) and value >= 0
 
-    require(report["provider"] == "decision", "Use the hosted Decision provider")
+    provider = release.get("assistantProvider", "decision")
+    require(provider == "decision" or (provider == "structured" and staging),
+            "Structured model evidence is staging only")
+    require(report["provider"] == provider, "Browser provider differs from the staged release")
     require(report["targetUrl"] == release["candidateUrl"], "Timing URL differs from the staged revision")
     require(report["pilotRelease"] == {
         "stageRunId": release["runId"],
         "stageRunAttempt": release["attempt"],
         "revision": release["revision"],
     }, "Timing evidence belongs to a different release")
-    require(report["timingGate"] is True and report["network"] and report["browser"],
+    require(report["network"] and report["browser"] and (provider == "structured" or report["timingGate"] is True),
             "Complete the CI browser benchmark with network context")
-    require(report["requestGapMs"] >= 5000, "Use the paced hosted benchmark")
+    require(report["requestGapMs"] >= (20000 if provider == "structured" else 5000), "Use the paced hosted benchmark")
 
     for entries, expected in [
         ([report["cold"]], CASES[:1]),
@@ -40,15 +43,20 @@ def verify(release, report):
 
     warm = sorted(sample["timings"]["sendToCommitMs"] for sample in report["warm"])
     p95 = warm[math.ceil(len(warm) * 0.95) - 1]
-    require(0 < p95 <= 4000, "Warm browser Send-to-commit p95 must be at most 4 seconds")
+    require(p95 > 0, "Warm browser Send-to-commit p95 must be positive")
+    if provider == "decision":
+        require(p95 <= 4000, "Warm browser Send-to-commit p95 must be at most 4 seconds")
+    else:
+        require(report["structuredChecks"] == ["rank", "ranked-trip", "comparison", "scoped-lookup"],
+                "Exercise the structured workflows on the staged revision")
     require(report["summary"]["sendToCommitMs"]["p95"] == p95, "Reported p95 does not match measured samples")
     return p95
 
 
 if __name__ == "__main__":
     try:
-        release, report = (json.loads(Path(path).read_text()) for path in sys.argv[1:])
-        p95 = verify(release, report)
+        release, report = (json.loads(Path(path).read_text()) for path in sys.argv[1:3])
+        p95 = verify(release, report, staging=sys.argv[3:] == ["--stage"])
     except (ValueError, KeyError, TypeError, OSError) as exc:
         sys.exit(f"Browser timing evidence rejected: {exc}")
     print(f"CI browser benchmark verified: warm p95 {p95:.1f} ms")

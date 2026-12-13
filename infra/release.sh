@@ -52,7 +52,7 @@ apply_revision() {
     "smokeObjectId=$PILOT_SMOKE_OBJECT_ID" "benchmarkObjectId=$(foundation_value benchmarkObjectId)" \
     "benchmarkHost=$benchmark_host" "authClientId=$PILOT_AUTH_CLIENT_ID" \
     "cosmosEndpoint=$COSMOS_ENDPOINT" "cosmosDatabase=$COSMOS_DATABASE" "pilotId=$app" \
-    "foundryEndpoint=$PILOT_FOUNDRY_ENDPOINT" "foundryDeployment=$PILOT_FOUNDRY_DEPLOYMENT"
+    "foundryEndpoint=$foundry_endpoint" "foundryDeployment=$foundry_deployment" "assistantProvider=$assistant_provider"
 }
 
 stage() {
@@ -65,6 +65,17 @@ stage() {
   : "${PILOT_SUBSCRIPTION_ID:?}" "${PILOT_TENANT_ID:?}" "${PILOT_OWNER_OBJECT_ID:?}"
   : "${PILOT_SMOKE_OBJECT_ID:?}" "${PILOT_AUTH_CLIENT_ID:?}" "${PILOT_FOUNDRY_ENDPOINT:?}"
   : "${PILOT_FOUNDRY_DEPLOYMENT:?}" "${PILOT_MONTHLY_USD:?}" "${PILOT_REPOSITORY_SUBJECT:?}"
+  local assistant_provider="${PILOT_STAGE_PROVIDER:-decision}"
+  local foundry_endpoint="$PILOT_FOUNDRY_ENDPOINT" foundry_deployment="$PILOT_FOUNDRY_DEPLOYMENT"
+  case "$assistant_provider" in
+    decision) ;;
+    structured)
+      [[ "$runtime" == dotnet ]]
+      foundry_endpoint="${PILOT_LUNA_ENDPOINT:?}"
+      foundry_deployment="${PILOT_LUNA_DEPLOYMENT:?}"
+      ;;
+    *) printf '%s\n' 'Stage provider must be decision or structured.' >&2; return 2 ;;
+  esac
   : "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "${GITHUB_SHA:?}"
   jq -en --arg amount "$PILOT_MONTHLY_USD" '($amount|tonumber) as $usd | $usd > 0 and $usd <= 10' >/dev/null
   local quota existing
@@ -120,11 +131,11 @@ stage() {
   mkdir -p "$(dirname "$output")"
   jq -n --arg app "$app" --arg group "$group" --arg candidateUrl "$candidate" --arg publicUrl "https://$fqdn" \
     --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" --arg runtime "$runtime" \
-    --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+    --arg assistantProvider "$assistant_provider" --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
     --arg benchmarkClientId "$(foundation_value benchmarkClientId)" \
     --argjson seed "$seed_report" \
     '{app:$app,group:$group,candidateUrl:$candidateUrl,publicUrl:$publicUrl,revision:$revision,
-      previous:$previous,label:$label,image:$image,runtime:$runtime,commit:$commit,runId:$runId,attempt:$attempt,
+      previous:$previous,label:$label,image:$image,runtime:$runtime,assistantProvider:$assistantProvider,commit:$commit,runId:$runId,attempt:$attempt,
       benchmarkClientId:$benchmarkClientId,seed:$seed}' > "$output"
   printf 'Candidate for automated verification: %s\n' "$candidate"
 }
@@ -150,6 +161,8 @@ promote() {
     --revision "$revision" --only-show-errors -o json)"
   actual_image="$(jq -er '.properties.template.containers[] | select(.name == "dashboard") | .image' <<< "$status")"
   [[ "$actual_image" == "$(jq -er .image "$release")" ]] || return 1
+  jq -e '[.properties.template.containers[] | select(.name == "dashboard") |
+    .env[]? | select(.name == "PILOT_ASSISTANT_PROVIDER")] | all(.value == "decision")' <<< "$status" >/dev/null || return 1
   jq -e '.properties.active and .properties.provisioningState == "Provisioned"' <<< "$status" >/dev/null
   jq -e --arg revision "$revision" --arg label "$(jq -er .label "$release")" \
     '.properties.configuration.ingress.traffic | any(.revisionName == $revision and .label == $label)' <<< "$state" >/dev/null

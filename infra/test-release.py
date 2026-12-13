@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -43,6 +44,11 @@ elif args[:3] == ['deployment', 'group', 'create']:
     elif template == 'infra/app.bicep':
         assert 'image=' + os.environ['MOCK_AZ_IMAGE'] in args
         assert 'benchmarkObjectId=benchmark' in args
+        provider = os.environ.get('PILOT_STAGE_PROVIDER', 'decision')
+        assert 'assistantProvider=' + provider in args
+        if provider == 'structured':
+            assert 'foundryDeployment=luna' in args
+            assert 'foundryEndpoint=https://example.openai.azure.com/' in args
         if 'mode=hold' in args:
             state.write_text(os.environ['MOCK_AZ_HOLD'])
             event = 'hold'
@@ -291,6 +297,33 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
         selection = json.loads(Path(self.environment["MOCK_DOCKER_SELECTION"]).read_text())
         self.assertEqual(selection["file"], "Dockerfile.dotnet")
         self.assertIn("/chat-dashboard:dotnet-", selection["tag"])
+
+    def test_structured_stage_keeps_primary_and_cannot_be_promoted(self):
+        self.environment.update({
+            "PILOT_STAGE_PROVIDER": "structured",
+            "PILOT_LUNA_ENDPOINT": "https://example.openai.azure.com/",
+            "PILOT_LUNA_DEPLOYMENT": "luna",
+        })
+        result = self.run_release("stage", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.manifest.read_text())["assistantProvider"], "structured")
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+        self.report(timing=4200)
+        report = json.loads(self.timing.read_text()) | {
+            "provider": "structured", "requestGapMs": 20000, "timingGate": False,
+            "structuredChecks": ["rank", "ranked-trip", "comparison", "scoped-lookup"],
+        }
+        self.timing.write_text(json.dumps(report))
+        verifier = [sys.executable, str(ROOT / "infra/verify-browser-timing.py"),
+                    str(self.manifest), str(self.timing)]
+        self.assertEqual(subprocess.run([*verifier, "--stage"], capture_output=True).returncode, 0)
+        self.assertNotEqual(self.run_release("promote", self.manifest, self.timing).returncode, 0)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+
+    def test_structured_provider_requires_dotnet(self):
+        self.environment.update({"PILOT_STAGE_PROVIDER": "structured", "PILOT_STAGE_RUNTIME": "rust"})
+        self.assertNotEqual(self.run_release("stage", self.manifest).returncode, 0)
+        self.assertEqual(self.trace.read_text(), "")
 
     def test_can_stage_rust_reference_without_moving_primary(self):
         self.environment["PILOT_STAGE_RUNTIME"] = "rust"

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DashboardPort.Data;
+using DashboardPort.Infrastructure;
 
 namespace DashboardPort.Features.Assistant.Interpret.Structured;
 
@@ -17,7 +18,8 @@ internal sealed class StructuredClient : IDisposable
     private readonly HttpClient http;
     private readonly Uri target;
     private readonly string deployment;
-    private readonly string token;
+    private readonly string? token;
+    private readonly ContainerAppIdentity? identity;
     private int remainingRequests;
 
     internal StructuredClient(
@@ -27,36 +29,53 @@ internal sealed class StructuredClient : IDisposable
         string token,
         int cap
     )
+        : this(http, endpoint, deployment, token, cap, null) { }
+
+    private StructuredClient(
+        HttpClient http,
+        Uri endpoint,
+        string deployment,
+        string? token,
+        int cap,
+        ContainerAppIdentity? identity
+    )
     {
         if (
             !FoundryProtocol.IsFoundryEndpoint(endpoint)
             || string.IsNullOrWhiteSpace(deployment)
-            || string.IsNullOrWhiteSpace(token)
+            || (identity is null && string.IsNullOrWhiteSpace(token))
             || cap is <= 0 or > 200
         )
         {
             throw new ArgumentException(
-                "Configure the Foundry URL, deployment, scoped token, and request cap."
+                "Configure the Foundry URL, deployment, identity or scoped token, and request cap."
             );
         }
         this.http = http;
         target = new Uri(endpoint, "/openai/v1/responses");
         this.deployment = deployment;
         this.token = token;
+        this.identity = identity;
         remainingRequests = cap;
     }
 
-    internal static StructuredClient FromConfig(IConfiguration config)
+    internal static StructuredClient FromConfig(
+        IConfiguration config,
+        ContainerAppIdentity? identity = null
+    )
     {
         if (
-            config["FOUNDRY_PREFLIGHT"] != "verified"
-            || !decimal.TryParse(
-                config["FOUNDRY_EVAL_MONTH_USD"],
-                NumberStyles.Number,
-                CultureInfo.InvariantCulture,
-                out var estimate
-            )
-            || estimate is <= 0 or > 10
+            identity is null
+                && (
+                    config["FOUNDRY_PREFLIGHT"] != "verified"
+                    || !decimal.TryParse(
+                        config["FOUNDRY_EVAL_MONTH_USD"],
+                        NumberStyles.Number,
+                        CultureInfo.InvariantCulture,
+                        out var estimate
+                    )
+                    || estimate is <= 0 or > 10
+                )
             || !int.TryParse(
                 config["FOUNDRY_MAX_REQUESTS"],
                 NumberStyles.None,
@@ -85,8 +104,9 @@ internal sealed class StructuredClient : IDisposable
                 http,
                 endpoint,
                 config["FOUNDRY_DEPLOYMENT"] ?? "",
-                config["FOUNDRY_ENTRA_TOKEN"] ?? "",
-                cap
+                identity is null ? config["FOUNDRY_ENTRA_TOKEN"] : null,
+                cap,
+                identity
             );
         }
         catch
@@ -131,9 +151,19 @@ internal sealed class StructuredClient : IDisposable
                 "application/json"
             ),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         try
         {
+            var accessToken = token
+                ?? await identity!.GetTokenAsync("https://ai.azure.com/", cancellation);
+            if (accessToken is null)
+            {
+                return Failure(
+                    503,
+                    "provider_unauthenticated",
+                    "Foundry credentials are temporarily unavailable."
+                );
+            }
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             using var reply = await http.SendAsync(request, cancellation);
             if (!reply.IsSuccessStatusCode)
             {
