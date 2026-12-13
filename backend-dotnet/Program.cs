@@ -96,10 +96,17 @@ if (mode != "hold")
     }
 }
 
-using var structured =
-    mode == "local" && builder.Configuration["ASSISTANT_PROVIDER"] == "structured"
-        ? StructuredClient.FromConfig(builder.Configuration)
-        : null;
+using var structured = mode switch
+{
+    "local" when builder.Configuration["ASSISTANT_PROVIDER"] == "structured" =>
+        StructuredClient.FromConfig(builder.Configuration),
+    "pilot" when builder.Configuration["PILOT_ASSISTANT_PROVIDER"] == "structured" =>
+        StructuredClient.FromConfig(
+            builder.Configuration,
+            app.Services.GetRequiredService<ContainerAppIdentity>()
+        ),
+    _ => null,
+};
 using var decision =
     mode == "hold" || structured is not null
         ? null

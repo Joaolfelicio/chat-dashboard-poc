@@ -15,6 +15,11 @@ on:
         type: choice
         options: [dotnet, rust]
         default: dotnet
+      stage_provider:
+        description: Assistant provider for a staging candidate
+        type: choice
+        options: [decision, structured]
+        default: decision
       preflight:
         description: Reviewed Azure eligibility, quota, spend, and billing for the US$10 gate
         type: boolean
@@ -37,6 +42,7 @@ concurrency:
 env:
   PILOT_OPERATION: ${{ github.event_name == 'push' && 'stage' || inputs.operation }}
   PILOT_STAGE_RUNTIME: ${{ github.event_name == 'push' && 'dotnet' || inputs.stage_runtime }}
+  PILOT_STAGE_PROVIDER: ${{ inputs.stage_provider || 'decision' }}
   PILOT_STAGE_ON_MERGE: ${{ vars.PILOT_STAGE_ON_MERGE }}
   PILOT_RESOURCE_GROUP: ${{ vars.PILOT_RESOURCE_GROUP }}
   PILOT_PREFIX: ${{ vars.PILOT_PREFIX }}
@@ -49,6 +55,8 @@ env:
   PILOT_AUTH_CLIENT_ID: ${{ vars.PILOT_AUTH_CLIENT_ID }}
   PILOT_FOUNDRY_ENDPOINT: ${{ vars.DECISION_ENDPOINT }}
   PILOT_FOUNDRY_DEPLOYMENT: ${{ vars.DECISION_DEPLOYMENT }}
+  PILOT_LUNA_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
+  PILOT_LUNA_DEPLOYMENT: ${{ vars.LUNA56_ROUTER_DEPLOYMENT }}
   PILOT_MONTHLY_USD: ${{ vars.PILOT_MONTHLY_USD }}
   PILOT_REPOSITORY_SUBJECT: ${{ vars.PILOT_REPOSITORY_SUBJECT }}
 
@@ -68,6 +76,11 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$PILOT_STAGE_RUNTIME" == rust || "$PILOT_STAGE_RUNTIME" == dotnet ]]
+          if [[ "$PILOT_STAGE_PROVIDER" == structured ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PILOT_OPERATION" == stage && "$PILOT_STAGE_RUNTIME" == dotnet ]]
+          else
+            [[ "$PILOT_STAGE_PROVIDER" == decision ]]
+          fi
           jq -en --arg amount "$PILOT_MONTHLY_USD" '($amount|tonumber) as $usd | $usd > 0 and $usd <= 10' >/dev/null
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ "$PILOT_OPERATION" == stage && "$PILOT_STAGE_ON_MERGE" == true ]]
@@ -262,11 +275,11 @@ jobs:
       - name: Measure the four browser workflows
         env:
           EVAL_BROWSER_MODE: pilot
-          EVAL_BROWSER_PROVIDER: decision
           EVAL_BROWSER_NETWORK: GitHub-hosted Ubuntu runner to the staged Azure Container App
         run: |
           set -euo pipefail
           export EVAL_BROWSER_URL="$(jq -er .candidateUrl release/release.json)"
+          export EVAL_BROWSER_PROVIDER="$(jq -er '.assistantProvider // "decision"' release/release.json)"
           export EVAL_PILOT_STAGE_RUN_ID="$GITHUB_RUN_ID"
           export EVAL_PILOT_STAGE_ATTEMPT="$GITHUB_RUN_ATTEMPT"
           export EVAL_PILOT_REVISION="$(jq -er .revision release/release.json)"
@@ -275,7 +288,7 @@ jobs:
           test -n "$EVAL_BROWSER_BEARER_TOKEN"
           echo "::add-mask::$EVAL_BROWSER_BEARER_TOKEN"
           npm --prefix e2e exec -- playwright test --config e2e/model-eval.config.ts
-          python3 infra/verify-browser-timing.py release/release.json "$EVAL_BROWSER_REPORT"
+          python3 infra/verify-browser-timing.py release/release.json "$EVAL_BROWSER_REPORT" --stage
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
