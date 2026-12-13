@@ -5,7 +5,7 @@ using DashboardPort.Features.Dashboard.Query;
 
 namespace DashboardPort.Features.Assistant.Interpret.Structured;
 
-internal sealed class IntentExecutor(
+internal sealed partial class IntentExecutor(
     FilterCatalog catalog,
     BikeShareFixture fixture,
     IReadOnlyDictionary<string, string> literals
@@ -15,8 +15,8 @@ internal sealed class IntentExecutor(
         Text(plan, "type") switch
         {
             "edit" => Edit(plan, dashboard),
-            "read_only" => Count(plan, dashboard),
-            "trip_lookup" => Lookup(plan),
+            "read_only" => ReadOnly(plan, dashboard),
+            "trip_lookup" => Lookup(plan, dashboard),
             "clarify" => Clarify(plan),
             _ => throw new JsonException("Unsupported dashboard intent."),
         };
@@ -105,82 +105,6 @@ internal sealed class IntentExecutor(
             }
         }
         return Flush() ? Interpretation.Propose(actions) : IncompatibleFilters();
-    }
-
-    private Interpretation Count(JsonElement plan, DashboardContext dashboard)
-    {
-        RequireShape(plan, "type", "query");
-        var count = plan.GetProperty("query");
-        RequireShape(count, "operation", "scope", "overrides");
-        Choice(count, "operation", "count");
-        var baseline = Text(count, "scope") switch
-        {
-            "current_view" => dashboard.Query.Filters,
-            "all_trips" => new DashboardFilters(),
-            "previous_count" when dashboard.PreviousCountFilters is { } filters => filters,
-            _ => throw new JsonException("Unavailable count scope."),
-        };
-        var query = dashboard.Query with { Filters = baseline };
-        var update = ApplyFilters(query, Items(count, "overrides", catalog.Fields.Count));
-        if (update is null)
-        {
-            return IncompatibleFilters();
-        }
-        var total = update.Filters.MatchingTrips(fixture).Count();
-        return Interpretation.Answer(
-            total == 1 ? "1 trip matches those filters." : $"{total} trips match those filters."
-        ) with
-        {
-            CountFilters = update.Filters,
-        };
-    }
-
-    private Interpretation Lookup(JsonElement plan)
-    {
-        RequireShape(plan, "type", "selector");
-        var selector = plan.GetProperty("selector");
-        switch (Text(selector, "kind"))
-        {
-            case "trip":
-                RequireShape(selector, "kind", "tripId");
-                var id = Number(selector, "tripId");
-                if (id == 0)
-                {
-                    throw new JsonException("Trip ID must be positive.");
-                }
-                return fixture.FindTrip(id) is null
-                    ? Interpretation.Clarify(
-                        $"Trip #{id} is unavailable. Which trip should I open?"
-                    )
-                    : OpenTrip(id);
-            case "lookup":
-                RequireShape(selector, "kind", "departure", "arrival", "minutes");
-                var departure = catalog
-                    .ParseValue("station", selector.GetProperty("departure"))
-                    .GetString();
-                var arrival = catalog
-                    .ParseValue("destinationStation", selector.GetProperty("arrival"))
-                    .GetString();
-                var minutes = Number(selector, "minutes");
-                var matches = new DashboardFilters
-                {
-                    Station = departure,
-                    DestinationStation = arrival,
-                }
-                    .MatchingTrips(fixture)
-                    .Where(trip => trip.DurationMinutes == minutes)
-                    .Take(2)
-                    .ToArray();
-                return matches.Length == 1
-                    ? OpenTrip(matches[0].Id)
-                    : Interpretation.Clarify(
-                        matches.Length == 0
-                            ? "I found no trips matching those details. Which trip should I open?"
-                            : "More than one trip matches those details. Which trip ID should I open?"
-                    );
-            default:
-                throw new JsonException("Unsupported trip selector.");
-        }
     }
 
     private static Interpretation Clarify(JsonElement plan)
