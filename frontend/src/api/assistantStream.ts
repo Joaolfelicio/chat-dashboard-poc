@@ -5,7 +5,7 @@ export interface AssistantUsage {
   outputTokens: number;
 }
 
-export interface CompletedInterpretation {
+interface CompletedInterpretation {
   proposal: Interpretation;
   source?: AssistantSource;
   modelMs?: number;

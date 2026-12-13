@@ -2,7 +2,7 @@ import { newChat, type ChatSession } from './session';
 
 const key = 'bike-share.workspace.v1';
 
-export interface WorkspaceSession {
+interface WorkspaceSession {
   chats: ChatSession[];
   activeId: string;
 }
@@ -28,7 +28,7 @@ export function restoreWorkspace(storage: Pick<Storage, 'getItem'>): WorkspaceSe
   return { chats: [first], activeId: first.id };
 }
 
-export function interruptPending(chat: ChatSession): ChatSession {
+function interruptPending(chat: ChatSession): ChatSession {
   if (!chat.pendingInteraction) return chat;
   return {
     ...chat,
@@ -41,11 +41,10 @@ export function interruptPending(chat: ChatSession): ChatSession {
   };
 }
 
-export function persistWorkspace(storage: Pick<Storage, 'setItem'>, workspace: WorkspaceSession): boolean {
+export function persistWorkspace(storage: Pick<Storage, 'setItem'>, workspace: WorkspaceSession): void {
   try {
     storage.setItem(key, JSON.stringify(workspace));
-    return true;
   } catch {
-    return false;
+    // Keep the current tab usable when storage is unavailable.
   }
 }

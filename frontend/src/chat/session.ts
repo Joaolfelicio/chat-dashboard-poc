@@ -3,7 +3,7 @@ import type { AssistantSource, DashboardQuery, DashboardResult, FilterSet, Trend
 import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
 
-export type Layout = 'split' | 'chat' | 'dashboard';
+type Layout = 'split' | 'chat' | 'dashboard';
 
 export interface ReplyTiming {
   interpretationMs: number;
