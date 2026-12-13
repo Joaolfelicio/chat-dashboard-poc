@@ -19,12 +19,15 @@ import json, os, pathlib, sys
 state = pathlib.Path(os.environ['MOCK_AZ_STATE'])
 trace = pathlib.Path(os.environ['MOCK_AZ_TRACE'])
 current = state.read_text()
+owner_stage = pathlib.Path(os.environ['MOCK_OWNER_STAGE'])
 name = os.environ['MOCK_AZ_CANDIDATE']
 args = sys.argv[1:]
 if args[:2] == ['rest', '--method']:
     print(json.dumps({'currentValue': 0, 'limit': int(os.environ.get('MOCK_AZ_QUOTA', '1'))}))
-elif args[:3] == ['containerapp', 'env', 'list'] or args[:2] == ['containerapp', 'list']:
+elif args[:3] == ['containerapp', 'env', 'list']:
     print('[]')
+elif args[:2] == ['containerapp', 'list']:
+    print(json.dumps([{'name': 'pilot'}] if owner_stage.read_text() else []))
 elif args[:2] == ['acr', 'login']:
     pass
 elif args[:2] == ['account', 'get-access-token']:
@@ -46,6 +49,7 @@ elif args[:3] == ['deployment', 'group', 'create']:
         assert 'benchmarkObjectId=benchmark' in args
         provider = os.environ.get('PILOT_STAGE_PROVIDER', 'decision')
         assert 'assistantProvider=' + provider in args
+        assert 'lunaStageRevision=' + owner_stage.read_text() in args
         if provider == 'structured':
             assert 'foundryDeployment=luna' in args
             assert 'foundryEndpoint=https://example.openai.azure.com/' in args
@@ -62,15 +66,28 @@ elif args[:3] == ['deployment', 'group', 'create']:
         print(event, file=changes)
 elif args[:4] == ['containerapp', 'revision', 'label', 'add']:
     assert '--revision' in args and name in args
+    label = args[args.index('--label') + 1]
+    if label == 'luna-stage':
+        assert '--yes' in args
+        owner_stage.write_text(name)
     with trace.open('a') as changes:
-        print('candidate-label', file=changes)
+        print('owner-label' if label == 'luna-stage' else 'candidate-label', file=changes)
 elif args[:2] == ['containerapp', 'show']:
-    print(json.dumps({'properties': {'configuration': {'ingress': {'fqdn': 'pilot.example.centralus.azurecontainerapps.io', 'traffic': [
-        {'revisionName': current, 'weight': 100}, {'revisionName': name, 'label': 'r2-1'}
-    ]}}}}))
+    traffic = [{'revisionName': current, 'weight': 100}]
+    target = owner_stage.read_text()
+    if target != name:
+        traffic.append({'revisionName': name, 'label': 'r2-1', 'weight': 0})
+    if target:
+        traffic.append({'revisionName': target, 'label': 'luna-stage', 'weight': 0})
+    print(json.dumps({'properties': {'configuration': {'ingress': {
+        'fqdn': 'pilot.example.centralus.azurecontainerapps.io', 'traffic': traffic
+    }}}}))
 elif args[:3] == ['containerapp', 'revision', 'show']:
     print(json.dumps({'properties': {'active': True, 'provisioningState': 'Provisioned',
-        'template': {'containers': [{'name': 'dashboard', 'image': os.environ['MOCK_AZ_IMAGE']}]}}}))
+        'template': {'containers': [{
+            'name': 'dashboard', 'image': os.environ['MOCK_AZ_IMAGE'],
+            'env': [{'name': 'PILOT_ASSISTANT_PROVIDER', 'value': os.environ.get('PILOT_STAGE_PROVIDER', 'decision')}],
+        }]}}}))
 elif args[:4] == ['containerapp', 'ingress', 'traffic', 'set']:
     updated = args[args.index('--revision-weight') + 1].split('=')[0]
     state.write_text(updated)
@@ -160,6 +177,8 @@ class ReleaseTest(unittest.TestCase):
         self.state, self.trace = path / "state", path / "trace"
         self.state.write_text(PREVIOUS)
         self.trace.touch()
+        self.owner_stage = path / "owner-stage"
+        self.owner_stage.touch()
         fake = path / "az"
         fake.write_text(AZ)
         fake.chmod(0o755)
@@ -174,6 +193,7 @@ class ReleaseTest(unittest.TestCase):
             "PATH": f"{path}{os.pathsep}{os.environ['PATH']}",
             "PILOT_PREFIX": APP, "PILOT_RESOURCE_GROUP": "rg",
             "MOCK_AZ_STATE": str(self.state), "MOCK_AZ_TRACE": str(self.trace),
+            "MOCK_OWNER_STAGE": str(self.owner_stage),
             "MOCK_DOCKER_SELECTION": str(path / "docker-selection.json"),
             "MOCK_AZ_IMAGE": IMAGE, "MOCK_AZ_CANDIDATE": CANDIDATE, "MOCK_AZ_HOLD": PREVIOUS,
             "PILOT_SUBSCRIPTION_ID": "subscription", "PILOT_TENANT_ID": "tenant",
@@ -318,6 +338,33 @@ printf '{"datasetId":"bike-share-v1","verified":996,"created":996}\n'
                     str(self.manifest), str(self.timing)]
         self.assertEqual(subprocess.run([*verifier, "--stage"], capture_output=True).returncode, 0)
         self.assertNotEqual(self.run_release("promote", self.manifest, self.timing).returncode, 0)
+        self.assertEqual(self.state.read_text(), PREVIOUS)
+
+    def test_owner_url_moves_only_after_valid_luna_evidence(self):
+        old_stage = f"{APP}--previous-luna"
+        self.owner_stage.write_text(old_stage)
+        self.environment.update({
+            "PILOT_STAGE_PROVIDER": "structured",
+            "PILOT_LUNA_ENDPOINT": "https://example.openai.azure.com/",
+            "PILOT_LUNA_DEPLOYMENT": "luna",
+        })
+        result = self.run_release("stage", self.manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.owner_stage.read_text(), old_stage)
+        self.report()
+        report = json.loads(self.timing.read_text()) | {
+            "provider": "structured", "requestGapMs": 20000, "structuredChecks": [],
+        }
+        self.timing.write_text(json.dumps(report))
+        self.assertNotEqual(self.run_release("publish-luna-stage", self.manifest, self.timing).returncode, 0)
+        self.assertEqual(self.owner_stage.read_text(), old_stage)
+
+        report["structuredChecks"] = ["rank", "ranked-trip", "comparison", "scoped-lookup"]
+        self.timing.write_text(json.dumps(report))
+        attempt = self.run_release("publish-luna-stage", self.manifest, self.timing)
+        self.assertEqual(attempt.returncode, 0, attempt.stderr)
+        self.assertEqual(attempt.stdout.strip(), "https://pilot---luna-stage.example.centralus.azurecontainerapps.io")
+        self.assertEqual(self.owner_stage.read_text(), CANDIDATE)
         self.assertEqual(self.state.read_text(), PREVIOUS)
 
     def test_structured_provider_requires_dotnet(self):

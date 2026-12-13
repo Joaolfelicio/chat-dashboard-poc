@@ -163,10 +163,11 @@ IDs identify principals in access rules.
      -f operation=promote -f preflight=true -f "stage_run_id=$STAGE_RUN_ID"
    ```
 
-For a separate owner sign-in check after authentication changes, add the
+For owner sign-in to a one-off Decision candidate, add that
 candidate hostname's `/.auth/login/aad/callback` URI to the Entra app's Web
 redirect list and preserve the default hostname callback. CI uses bearer
 authentication and requires no candidate callback or owner browser state.
+Use the stable Luna staging URL for interactive structured-assistant testing.
 
 The post-promotion smoke check repeats the authenticated probes at the default
 URL. On failure the deploy identity restores the previous recorded revision.
@@ -238,4 +239,13 @@ only for staging. A structured revision cannot be promoted by the
 existing Decision release workflow. The default hostname retains the
 prior primary revision.
 
-[Foundry keyless authentication](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/configure-entra-id)
+Register `https://<app>---luna-stage.<environment-domain>/.auth/login/aad/callback`
+once as a Web redirect URI on the existing single-tenant Entra app. Keep
+the default hostname callback. After smoke and Chromium pass, the pipeline
+moves the zero-weight `luna-stage` label to the verified Luna revision and
+prints the stable owner URL in the run summary. Decision staging retains
+that label. Each benchmark uses its own revision's label before the
+owner URL moves. The deploy identity needs no Entra app-registration
+permissions for subsequent revisions.
+
+[Container Apps revision labels](https://learn.microsoft.com/en-us/azure/container-apps/revisions#labels) · [Foundry keyless authentication](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/configure-entra-id)
