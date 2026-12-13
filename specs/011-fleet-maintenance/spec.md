@@ -13,6 +13,7 @@
 ### Session 2026-12-13
 
 - Q: Which work belongs in My priorities? → A: Accessible work with an unfinished action assigned to the current person that they can take to prevent or resolve a delay. The assignment can be on the job, a checklist step, or a parts order. All accessible work covers the full visible backlog. Parts orders carry an explicit priority in addition to their due date.
+- Q: Which comes first when the recorded order priority and the job deadline point to different work? → A: In My priorities, the earlier deadline takes precedence. The recorded priority breaks ties between equally urgent actions.
 
 ## User Scenarios & Testing
 
@@ -32,6 +33,7 @@ Attach Fleet maintenance to a new chat as Alex Rivera. Check the status cards an
 4. Given Fleet maintenance is attached to one chat and Bike-share trips to another, when the user switches chats, then each chat restores its own dashboard, filters, and sorting.
 5. Given Alex owns a job and the only remaining action is an order assigned to Morgan, when Alex opens the dashboard, then the job appears in All accessible work and shows who it is waiting on. It appears in My priorities only if Alex has a separate unfinished action that can prevent or resolve a delay.
 6. Given Alex's last actionable assignment on a job is completed, when the dashboard refreshes, then the job drops out of My priorities and remains in All accessible work.
+7. Given two unfinished parts orders assigned to Alex can each hold up their job, when Alex uses the default My priorities order, then the Normal order for the job due tomorrow appears ahead of the High order for the job due next week, assuming neither order has an earlier deadline. If their effective deadlines are the same, the High order appears first.
 
 ### User story 2. Filter or sort the work from the dashboard or chat (P1)
 
@@ -123,9 +125,11 @@ The first matching rule supplies the headline status.
 | Due soon | The active job is due today or within two calendar days. |
 | On track | Any other active job. |
 
-The default queue order is Overdue, Blocked, At risk, Due soon, On track, then Complete. A blocked job past its due date ranks with the overdue jobs and still shows Blocked. Use nearest due date and then job ID within a priority group. A user-selected sort takes precedence over the default order.
+All accessible work defaults to Overdue, Blocked, At risk, Due soon, On track, then Complete. A blocked job past its due date ranks with the overdue jobs and still shows Blocked. Use nearest due date and then job ID within a priority group. A user-selected sort takes precedence over the default order.
 
-For the draft, an unfinished action can qualify for My priorities when it is ready to act on and either needs attention by its own due date or is required to keep an urgent or blocked job moving. The current due-soon window is two calendar days. Parts orders carry a fictional recorded priority of High, Normal, or Low. Clarification will settle how that priority changes the default ranking when deadlines compete.
+For the draft, an unfinished action can qualify for My priorities when it is ready to act on and either needs attention by its own due date or is required to keep an urgent or blocked job moving. The current due-soon window is two calendar days. Parts orders carry a fictional recorded priority of High, Normal, or Low.
+
+My priorities defaults to the earliest deadline that the action needs to meet. Use the earlier of its own due date and the job due date when the action can hold up that job. Sort equal deadlines by recorded priority, then use the job identifier for a stable order across jobs. Put undated actions after dated ones. While My priorities groups by job, each job's highest-ranked qualifying action determines its position in that section.
 
 ## Success Criteria
 
