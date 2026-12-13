@@ -133,11 +133,11 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       if (leavingPage.current) return;
       let commit: CommitNotice | undefined;
       updateChat(chatId, (item) => {
-        if (item.pendingInteractionId !== interaction.id) return item;
         const settled = clearPending(item, interaction.id);
         if (item.dashboardRevision !== interaction.baseRevision) {
           return failed(settled, interaction, 'The dashboard changed while this was running. Retry to apply it to the current view.');
         }
+        if (item.pendingInteractionId !== interaction.id) return item;
         const transcript = chatRequest
           ? [...settled.transcript, {
             ...makeMessage('assistant', outcome.message, outcome.assistantSource),
