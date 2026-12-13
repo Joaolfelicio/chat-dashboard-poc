@@ -243,6 +243,7 @@ components:
                 selectedTripId: {type: [integer, 'null'], minimum: 1}
                 lastOpenedTripId: {type: [integer, 'null'], minimum: 1}
                 rankedTripIds: {type: array, maxItems: 8, items: {type: integer, minimum: 1}}
+                previousCountFilters: {$ref: '#/components/schemas/FilterSet'}
     ActionKind:
       enum: [set_filters, clear_filters, set_sort, set_page, set_trend_mode, open_trip]
     Action:
@@ -291,8 +292,7 @@ components:
             outcome: {const: actions}
             actions:
               type: array
-              minItems: 1
-              maxItems: 6
+              maxItems: 12
               items: {$ref: '#/components/schemas/Action'}
         - type: object
           additionalProperties: false
@@ -307,6 +307,7 @@ components:
             outcome: {const: answer}
             message: {type: string, minLength: 1}
             rankedTripIds: {type: array, maxItems: 8, items: {type: integer, minimum: 1}}
+            countFilters: {$ref: '#/components/schemas/FilterSet'}
     AdoptionEvent:
       type: object
       additionalProperties: false

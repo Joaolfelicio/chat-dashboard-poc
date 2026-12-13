@@ -1,3 +1,4 @@
+using DashboardPort.Data;
 using DashboardPort.Features.Dashboard.Query;
 
 namespace DashboardPort.Features.Assistant.Interpret;
@@ -21,5 +22,6 @@ internal sealed record DashboardContext
     public required string TrendMode { get; init; }
     public required uint? SelectedTripId { get; init; }
     public uint? LastOpenedTripId { get; init; }
+    public DashboardFilters? PreviousCountFilters { get; init; }
     public uint[] RankedTripIds { get; init; } = [];
 }

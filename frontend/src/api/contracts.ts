@@ -88,7 +88,7 @@ export type DashboardAction =
 export type ActionKind = DashboardAction['kind'];
 export type Interpretation =
   | { outcome: 'actions'; actions: DashboardAction[] }
-  | { outcome: 'answer'; message: string; rankedTripIds?: number[] }
+  | { outcome: 'answer'; message: string; rankedTripIds?: number[]; countFilters?: FilterSet }
   | { outcome: 'clarify' | 'unsupported'; message: string };
 
 export interface InterpretRequest {
@@ -100,6 +100,7 @@ export interface InterpretRequest {
     selectedTripId: number | null;
     lastOpenedTripId?: number;
     rankedTripIds?: number[];
+    previousCountFilters?: FilterSet;
   } | null;
 }
 

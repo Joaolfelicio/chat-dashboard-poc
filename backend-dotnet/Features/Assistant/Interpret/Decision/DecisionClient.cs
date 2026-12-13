@@ -6,26 +6,16 @@ using DashboardPort.Infrastructure;
 
 namespace DashboardPort.Features.Assistant.Interpret.Decision;
 
-internal sealed record DecisionError(int Status, string Code, string Message);
-
-internal sealed record DecisionUsage(uint InputTokens, uint OutputTokens);
-
 internal sealed record DecisionSelection(
     string? Choice,
-    DecisionError? Error = null,
-    DecisionUsage? Usage = null
+    FoundryError? Error = null,
+    FoundryUsage? Usage = null
 );
 
 internal sealed class DecisionClient : IDisposable
 {
     private const string Path = "/providers/microsoft/v1/systemone";
     private const string QuestionId = "interpretation";
-    private static readonly string[] AllowedHosts =
-    [
-        ".services.ai.azure.com",
-        ".cognitiveservices.azure.com",
-        ".openai.azure.com",
-    ];
     private static readonly Dictionary<string, string> Criteria = new()
     {
         ["apply_proposal"] =
@@ -68,18 +58,7 @@ internal sealed class DecisionClient : IDisposable
         ContainerAppIdentity? identity
     )
     {
-        if (
-            !endpoint.IsAbsoluteUri
-            || endpoint.Scheme != Uri.UriSchemeHttps
-            || !endpoint.IsDefaultPort
-            || endpoint.UserInfo.Length != 0
-            || endpoint.Query.Length != 0
-            || endpoint.Fragment.Length != 0
-            || endpoint.AbsolutePath != "/"
-            || !AllowedHosts.Any(suffix =>
-                endpoint.IdnHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-            )
-        )
+        if (!FoundryProtocol.IsFoundryEndpoint(endpoint))
         {
             throw new ArgumentException(
                 "Use the HTTPS root URL of an Azure Foundry resource.",
@@ -280,7 +259,7 @@ internal sealed class DecisionClient : IDisposable
         {
             return InvalidOutput();
         }
-        return new DecisionSelection(choice, Usage: ReadUsage(root));
+        return new DecisionSelection(choice, Usage: FoundryProtocol.ReadUsage(root));
     }
 
     private static string? Text(JsonElement element, string name) =>
@@ -288,39 +267,12 @@ internal sealed class DecisionClient : IDisposable
             ? value.GetString()
             : null;
 
-    private static DecisionUsage? ReadUsage(JsonElement root)
-    {
-        if (!root.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-        return
-            Tokens(usage, "input_tokens", "prompt_tokens") is { } input
-            && Tokens(usage, "output_tokens", "completion_tokens") is { } output
-            ? new DecisionUsage(input, output)
-            : null;
-    }
-
-    private static uint? Tokens(JsonElement usage, string primary, string alternate) =>
-        (usage.TryGetProperty(primary, out var value) || usage.TryGetProperty(alternate, out value))
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetUInt32(out var tokens)
-            ? tokens
-            : null;
-
-    private static DecisionSelection ProviderFailure(int status)
-    {
-        var code = status switch
-        {
-            400 or 422 => "provider_request_rejected",
-            401 => "provider_unauthenticated",
-            403 => "provider_forbidden",
-            404 => "provider_deployment_missing",
-            429 => "provider_rate_limited",
-            _ => "provider_failure",
-        };
-        return Failure(503, code, "Foundry could not complete the inference request.");
-    }
+    private static DecisionSelection ProviderFailure(int status) =>
+        Failure(
+            503,
+            FoundryProtocol.ProviderErrorCode(status),
+            "Foundry could not complete the inference request."
+        );
 
     private static DecisionSelection InvalidOutput() =>
         Failure(
@@ -330,7 +282,7 @@ internal sealed class DecisionClient : IDisposable
         );
 
     private static DecisionSelection Failure(int status, string code, string message) =>
-        new(null, new DecisionError(status, code, message));
+        new(null, new FoundryError(status, code, message));
 
     public void Dispose() => http.Dispose();
 }

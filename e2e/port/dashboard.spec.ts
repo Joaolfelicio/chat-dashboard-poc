@@ -152,3 +152,42 @@ test('opens a row and a chat lookup, preserving the filtered page and reopening 
   await expect(page.getByTestId('metric-matching-trips')).toHaveText('60');
   await expect(page.getByText('Page 2 of 8')).toBeVisible();
 });
+
+test('stores the successful count scope in this chat and preserves the dashboard', async ({ page }) => {
+  await attach(page);
+  await send(page, 'Show trips from Market');
+  await openDashboard(page);
+  const matching = page.getByTestId('metric-matching-trips');
+  await expect(matching).toHaveText('177');
+
+  let turns = 0;
+  await page.route('**/api/assistant/interpret', async route => {
+    const { dashboard } = route.request().postDataJSON();
+    expect(dashboard.query.filters.station).toBe('market');
+    expect(dashboard.previousCountFilters).toEqual(turns === 0 ? undefined : { station: 'central' });
+    turns++;
+    await route.fulfill({
+      headers: { 'Assistant-Source': 'structured_model' },
+      json: turns === 1
+        ? { outcome: 'answer', message: 'Count for Central.', countFilters: { station: 'central' } }
+        : { outcome: 'answer', message: 'Count for the current view.', countFilters: { station: 'market' } },
+    });
+  });
+
+  const dataRequests: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'QUERY') dataRequests.push(request.url());
+  });
+  await send(page, 'What if I counted Central departures?');
+  await expect(page.getByText('Count for Central.', { exact: true })).toBeVisible();
+  const reply = page.locator('.assistant-message').last();
+  await reply.getByText('Response details', { exact: true }).click();
+  await expect(reply.getByText('Structured model', { exact: true })).toBeVisible();
+  await page.reload();
+  await send(page, 'Leave my view. How many here again?');
+  await expect(page.getByText('Count for the current view.', { exact: true })).toBeVisible();
+  await openDashboard(page);
+  await expect(matching).toHaveText('177');
+  expect(turns).toBe(2);
+  expect(dataRequests).toEqual([]);
+});

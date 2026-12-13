@@ -380,3 +380,34 @@ independently authored paging dialogues. It paces Luna requests at least
 focused quality gate, the separate `model-first-gpt56-luna-paging-full`
 workflow can replay the 105-trial full suite for the candidate only,
 with the same pacing and a 105-call cap. Neither workflow deploys it.
+
+## Opt-in C# integration
+
+The local C# API selects the one-call structured path when
+`ASSISTANT_PROVIDER=structured`. The rollout gate still applies to pilot
+promotion. Keep the production pilot on its current interpreter while
+the structured path gets an API-level smoke run and broader feature
+coverage.
+
+The C# assistant builds a strict plan schema from the bike-share filter
+catalog and calls the configured Foundry Responses deployment. It
+applies validated, ordered edits through the UI's existing action
+contract. Same-value filters and sorts preserve pagination. Read-only
+counts use the same filter implementation as the dashboard and return
+their effective filters for the next turn. The browser keeps those
+filters in the corresponding chat's session state. Exact trip lookups
+resolve against the fixture and require a unique match. Malformed plans
+and provider failures return an error without issuing dashboard actions.
+
+The opted-in path covers edits, counts, explicit trip IDs, exact
+route-and-duration lookups, and clarification. Rankings, comparisons,
+and other legacy capabilities need separate evaluation before a pilot
+cutover. The live CLI eval remains separate from this API implementation.
+
+Run `dotnet run --project backend-dotnet-tests` for offline provider and
+plan execution checks. The `dotnet-structured` suite in **Foundry model
+evaluation** uses the existing GitHub federated identity and runs at most
+eight requests against a fixture-backed C# API on the runner. It records
+per-case results, token use, and any incidental dashboard edits on count
+requests. The smoke run checks API and provider health. Use the accuracy
+results as evidence for the next integration decision.
