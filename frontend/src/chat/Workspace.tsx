@@ -17,6 +17,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   const [activeId, setActiveId] = useState(initial.activeId);
   const [picker, setPicker] = useState(false);
   const [loadingIds, setLoadingIds] = useState<string[]>([]);
+  const [progress, setProgress] = useState<Record<string, { interactionId: string; phase: 'interpreting' | 'syncing'; text: string }>>({});
   const [attachErrors, setAttachErrors] = useState<Record<string, string>>({});
   const leavingPage = useRef(false);
   const viewportRoot = useRef<HTMLDivElement>(null);
@@ -95,7 +96,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
 
   async function submit(chatId: string, request: SubmittedRequest, retry?: Interaction) {
     const current = latest.current.find((item) => item.id === chatId);
-    if (!current) return;
+    if (!current || (request.source === 'chat' && current.pendingInteractionId)) return;
     const interaction: Interaction = {
       id: retry?.id ?? crypto.randomUUID(),
       chatId,
@@ -115,17 +116,34 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       failure: undefined,
     }));
 
+    if (chatRequest) {
+      setProgress((active) => ({ ...active, [chatId]: { interactionId: interaction.id, phase: 'interpreting', text: '' } }));
+    }
     try {
-      const outcome = await resolveInteraction(interaction, current);
+      const outcome = await resolveInteraction(interaction, current, (event) => {
+        if (leavingPage.current || latest.current.find(item => item.id === chatId)?.pendingInteractionId !== interaction.id) return;
+        setProgress((active) => {
+          const item = active[chatId];
+          if (item?.interactionId !== interaction.id) return active;
+          return { ...active, [chatId]: 'phase' in event
+            ? { ...item, phase: event.phase }
+            : { ...item, text: item.text + event.text } };
+        });
+      });
       if (leavingPage.current) return;
       let commit: CommitNotice | undefined;
       updateChat(chatId, (item) => {
+        if (item.pendingInteractionId !== interaction.id) return item;
         const settled = clearPending(item, interaction.id);
         if (item.dashboardRevision !== interaction.baseRevision) {
           return failed(settled, interaction, 'The dashboard changed while this was running. Retry to apply it to the current view.');
         }
         const transcript = chatRequest
-          ? [...settled.transcript, makeMessage('assistant', outcome.message, outcome.assistantSource)]
+          ? [...settled.transcript, {
+            ...makeMessage('assistant', outcome.message, outcome.assistantSource),
+            id: `assistant-${interaction.id}`,
+            replyTiming: outcome.replyTiming,
+          }]
           : settled.transcript;
         const rankedTripIds = outcome.kind === 'answer' ? outcome.rankedTripIds : undefined;
         if (outcome.kind !== 'commit') {
@@ -153,7 +171,13 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     } catch (error) {
       if (leavingPage.current) return;
       const message = error instanceof Error ? error.message : 'The dashboard could not be updated. Try again.';
-      updateChat(chatId, (item) => failed(clearPending(item, interaction.id), interaction, message));
+      updateChat(chatId, (item) => item.pendingInteractionId === interaction.id
+        ? failed(clearPending(item, interaction.id), interaction, message) : item);
+    } finally {
+      if (chatRequest && !leavingPage.current) {
+        setProgress(({ [chatId]: completed, ...active }) =>
+          completed?.interactionId === interaction.id || !completed ? active : { ...active, [chatId]: completed });
+      }
     }
   }
 
@@ -195,6 +219,11 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   const detail = !picker ? chat.dashboard?.tripDetail : undefined;
   const layout = showDashboard ? chat.dashboard?.layout : 'split';
   const narrowChat = chat.dashboard?.narrowPane === 'chat';
+  const chatProgress = chat.pendingInteraction?.submittedRequest.source === 'chat' ? progress[chat.id] : undefined;
+  const visibleTranscript = chatProgress?.text.trim() && chat.pendingInteractionId
+    ? [...chat.transcript, { id: `assistant-${chat.pendingInteractionId}`, role: 'assistant' as const, text: chatProgress.text }]
+    : chat.transcript;
+
   return <div className="app" ref={viewportRoot}>
     <header className="app-header">
       <a href="/" className="app-name">Bike-share workspace</a>
@@ -223,11 +252,14 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
               aria-expanded={picker} onClick={() => setPicker(!picker)}>Dashboards</button>
           </div>
         </div>
-        <AssistantRuntime key={chat.id} messages={chat.transcript} pending={Boolean(chat.pendingInteractionId)}
+        <AssistantRuntime key={chat.id} messages={visibleTranscript} pending={Boolean(chat.pendingInteractionId)}
           onSend={(text) => submit(chat.id, { source: 'chat', text, fromSuggestion: chat.fromSuggestion })}>
           <Transcript />
-          {chat.pendingInteraction?.submittedRequest.source === 'chat'
-            && <div className="busy muted" role="status">Checking your request…</div>}
+          {chatProgress && (chatProgress.phase === 'syncing' || !chatProgress.text.trim())
+            && <div className="busy muted" role="status">
+              <span className="busy-spinner" aria-hidden="true" />
+              {chatProgress.phase === 'syncing' ? 'Syncing dashboard…' : 'Interpreting your request…'}
+            </div>}
           <Composer draft={chat.draft} view={chat.dashboard} pending={Boolean(chat.pendingInteractionId)}
             setDraft={(draft, fromSuggestion) => updateChat(chat.id, (item) => ({
               ...item, draft, fromSuggestion: draft.trim() ? fromSuggestion ?? item.fromSuggestion : undefined,

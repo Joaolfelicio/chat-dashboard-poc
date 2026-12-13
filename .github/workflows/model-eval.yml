@@ -14,6 +14,7 @@ on:
           - filter-wording
           - dotnet-decision
           - dotnet-structured
+          - dotnet-structured-stream
           - dotnet-structured-analytics
           - dotnet-structured-blind
           - dotnet-structured-replay
@@ -50,7 +51,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'dotnet-structured' && inputs.suite != 'dotnet-structured-analytics' && inputs.suite != 'dotnet-structured-blind' && inputs.suite != 'dotnet-structured-replay' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers' && inputs.suite != 'model-first-luna-single-call' && inputs.suite != 'model-first-gpt56-luna-full' && inputs.suite != 'model-first-gpt56-luna-focus' && inputs.suite != 'model-first-gpt56-luna-paging' && inputs.suite != 'model-first-gpt56-luna-paging-full' && inputs.suite != 'model-first-gpt56-luna-current-paging-full'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'dotnet-structured' && inputs.suite != 'dotnet-structured-stream' && inputs.suite != 'dotnet-structured-analytics' && inputs.suite != 'dotnet-structured-blind' && inputs.suite != 'dotnet-structured-replay' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers' && inputs.suite != 'model-first-luna-single-call' && inputs.suite != 'model-first-gpt56-luna-full' && inputs.suite != 'model-first-gpt56-luna-focus' && inputs.suite != 'model-first-gpt56-luna-paging' && inputs.suite != 'model-first-gpt56-luna-paging-full' && inputs.suite != 'model-first-gpt56-luna-current-paging-full'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -113,7 +114,7 @@ jobs:
           retention-days: 7
 
   dotnet-decision:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'dotnet-decision' || inputs.suite == 'dotnet-structured' || inputs.suite == 'dotnet-structured-analytics' || inputs.suite == 'dotnet-structured-blind' || inputs.suite == 'dotnet-structured-replay')
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'dotnet-decision' || inputs.suite == 'dotnet-structured' || inputs.suite == 'dotnet-structured-stream' || inputs.suite == 'dotnet-structured-analytics' || inputs.suite == 'dotnet-structured-blind' || inputs.suite == 'dotnet-structured-replay')
     name: Evaluate C# assistant
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.suite == 'dotnet-structured-replay' && 50 || 12 }}
@@ -132,7 +133,7 @@ jobs:
       LUNA56_ROUTER_DEPLOYMENT: ${{ vars.LUNA56_ROUTER_DEPLOYMENT }}
       LUNA56_ROUTER_INPUT_USD_PER_MILLION: ${{ vars.LUNA56_ROUTER_INPUT_USD_PER_MILLION }}
       LUNA56_ROUTER_OUTPUT_USD_PER_MILLION: ${{ vars.LUNA56_ROUTER_OUTPUT_USD_PER_MILLION }}
-      FOUNDRY_MAX_REQUESTS: ${{ inputs.suite == 'dotnet-structured-replay' && '105' || inputs.suite == 'dotnet-structured-blind' && '16' || inputs.suite == 'dotnet-structured-analytics' && '24' || inputs.suite == 'dotnet-structured' && '8' || '14' }}
+      FOUNDRY_MAX_REQUESTS: ${{ inputs.suite == 'dotnet-structured-replay' && '105' || inputs.suite == 'dotnet-structured-blind' && '16' || inputs.suite == 'dotnet-structured-analytics' && '24' || inputs.suite == 'dotnet-structured-stream' && '9' || inputs.suite == 'dotnet-structured' && '8' || '14' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -173,6 +174,8 @@ jobs:
             node "e2e/port/score-structured-${EVAL_SUITE##*-}.mjs" > "reports/$EVAL_SUITE.json"
           elif [[ "$EVAL_SUITE" == dotnet-structured-analytics ]]; then
             node e2e/port/score-structured-analytics.mjs > reports/dotnet-structured-analytics.json
+          elif [[ "$EVAL_SUITE" == dotnet-structured-stream ]]; then
+            node e2e/port/score-structured.mjs --stream > reports/dotnet-structured-stream.json
           elif [[ "$EVAL_SUITE" == dotnet-structured ]]; then
             node e2e/port/score-structured.mjs > reports/dotnet-structured.json
           else

@@ -150,7 +150,17 @@ th { color: var(--muted); }
 .chart-toggle button { min-width: 3.3rem; padding: .4rem; font-size: .8rem; }
 .chart-toggle button[aria-pressed=true] { background: #d9efe9; border-color: #75aaa0; }
 .feedback { display: flex; gap: .75rem; align-items: center; width: max-content; max-width: calc(100% - 1.6rem); }
-.busy { margin-block: .5rem; }
+.busy { display: flex; align-items: center; gap: .45rem; margin-block: .5rem; }
+.busy-spinner {
+  inline-size: .8rem; block-size: .8rem;
+  border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+  animation: busy-spin .8s linear infinite;
+}
+@keyframes busy-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .busy-spinner { animation: none; } }
+.reply-timing { margin: .35rem 0 0; }
+.reply-timing div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; }
+.reply-timing dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 .trip-link {
   border: 0; padding: .25rem; background: transparent;

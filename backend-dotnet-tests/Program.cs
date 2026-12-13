@@ -146,6 +146,7 @@ foreach (
 }
 Console.WriteLine($"Passed {cases.Length} Decision response cases and five destination checks.");
 await StructuredAssistantChecks.RunAsync(input);
+await AssistantStreamChecks.RunAsync();
 await AdoptionChecks.RunAsync(input, proposed);
 await CosmosTripChecks.RunAsync();
 PilotAccessChecks.Run();

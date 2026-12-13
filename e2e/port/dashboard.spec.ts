@@ -191,3 +191,86 @@ test('stores the successful count scope in this chat and preserves the dashboard
   expect(turns).toBe(2);
   expect(dataRequests).toEqual([]);
 });
+
+test('shows progress before streamed text and times the dashboard sync separately', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (typeof input === 'string' && input === '/api/assistant/interpret') {
+        return new Response(new ReadableStream({
+          start(controller) {
+            const encoder = new TextEncoder();
+            const sendEvent = (event: string, data: object) =>
+              controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            sendEvent('phase', { phase: 'interpreting' });
+            Object.assign(window, {
+              sendAssistantEvent: sendEvent,
+              finishAssistantStream: () => {
+                Reflect.deleteProperty(window, 'sendAssistantEvent');
+                controller.close();
+              },
+            });
+          },
+        }), { headers: { 'Content-Type': 'text/event-stream' } });
+      }
+      return original(input, init);
+    };
+  });
+  await attach(page);
+  await openChat(page);
+  const assistant = page.locator('.assistant-message');
+  const start = async (text: string) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(text);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Interpreting your request' })).toBeVisible();
+    await page.waitForFunction(() => Reflect.has(window, 'sendAssistantEvent'));
+  };
+  const sendEvent = async (event: string, data: object, finish = false) => {
+    await page.evaluate(({ event, data, finish }) => {
+      const mock = window as unknown as {
+        sendAssistantEvent: (event: string, data: object) => void;
+        finishAssistantStream: () => void;
+      };
+      mock.sendAssistantEvent(event, data);
+      if (finish) mock.finishAssistantStream();
+    }, { event, data, finish });
+  };
+
+  await start('Can you find the ride?');
+  await expect(assistant).toHaveCount(0);
+  await sendEvent('text', { text: 'Which station' });
+  await expect(assistant.last()).toContainText('Which station');
+  await expect(page.getByText('Interpreting your request…')).toBeHidden();
+  await sendEvent('text', { text: ' should I use?' });
+  await sendEvent('result', {
+    proposal: { outcome: 'clarify', message: 'Which station should I use?' },
+    source: 'structured_model', modelMs: 80, usage: { inputTokens: 100, outputTokens: 12 },
+  }, true);
+  await expect(assistant).toHaveCount(1);
+  await assistant.last().getByText('Response details', { exact: true }).click();
+  await expect(assistant.last().getByText('100 in · 12 out')).toBeVisible();
+
+  let releaseSync!: () => void;
+  const syncing = new Promise<void>(resolve => { releaseSync = resolve; });
+  await page.route('**/api/dashboard', async route => {
+    await syncing;
+    await route.continue();
+  });
+
+  await start('Show trips from Market');
+  await sendEvent('result', {
+    proposal: { outcome: 'actions', actions: [{ kind: 'set_filters', patch: { station: 'market' } }] },
+    source: 'structured_model', modelMs: 55,
+  }, true);
+  try {
+    await expect(page.getByRole('status').filter({ hasText: 'Syncing dashboard' })).toBeVisible();
+    await expect(assistant).toHaveCount(1);
+  } finally {
+    releaseSync();
+  }
+  await expect(assistant).toHaveCount(2);
+  await expect(assistant.last()).toContainText('177 matching trips');
+  await expect(assistant.last()).toHaveAttribute('data-interpretation-ms', /\d/);
+  await expect(assistant.last()).toHaveAttribute('data-sync-ms', /\d/);
+  await expect(page.getByText('Syncing dashboard…')).toBeHidden();
+});
