@@ -646,6 +646,40 @@ distinction between the current dashboard and a prior temporary query
 clearer in the model's input and count contract. Test both scopes with
 independently written paraphrases before another full replay.
 
+## C# API smoke test with GPT-5.6 Luna
+
+GitHub Actions ran the opt-in C# Minimal API against the synthetic
+bike-share fixture and made eight single-call Luna requests. This run
+checked the application path from the HTTP request through model
+interpretation, validation, and response serialization. It also checked
+the follow-up count against the dashboard data endpoint. [Live run and artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49063690545)
+
+| Measure | Result |
+| --- | ---: |
+| Exact API responses | 7/8 |
+| Dashboard edit and trip lookup cases exact | 5/5 |
+| Read-only counts exact | 2/3 |
+| Unintended actions on read-only requests | 0 |
+| API or provider errors | 0 |
+| Interpretation p50 / slowest request | 1.87 / 2.84 s |
+| Reported input / output tokens | 21,390 / 557 |
+
+The API handled a misspelled station, sort followed by next page, a
+previous-page follow-up, a quoted literal search, and an exact route and
+duration lookup. The temporary count returned 21 and its effective filters.
+A follow-up narrowed that count to 13. A separate follow-up asking about
+the current view reused the temporary count and returned 21 instead of 26.
+The dashboard stayed intact on all three count requests.
+
+The first smoke run uncovered a serialization error when a filter patch
+referenced a disposed JSON document. The fix copies the returned values
+and includes a regression check that writes the response after the client
+returns. [First run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49062930347) · [Fix](https://github.com/Joaolfelicio/chat-dashboard-poc/pull/79)
+
+This smoke run verifies the C# integration using a fixture on the runner.
+For pilot promotion, retain the broader eval and cover existing rankings,
+comparisons, and lookup follow-ups beyond exact selectors.
+
 ## Summary
 
 - **Start with typed plans.** Give the model a dashboard catalog and current conversation state. Have the API validate the returned operation, determine which data to query, and apply edits in order. The bike-share examples exercise dates, categorical filters, durations, and literal text without requiring a regex rule for each wording.

@@ -33,6 +33,8 @@ Declare each dashboard's field IDs, types, operators, and value-resolution rules
 
 In the latest full replay, one-call GPT-5.6 Luna scored **100/105 exact**, with zero wrong edits, a 2.62-second inference p95, and about USD 0.066 in model tokens. All five misses came from a count follow-up that needed to use the current dashboard. Those misses blocked promotion under the critical-trial rule. Use one-call Luna as the candidate to test and full-catalog, two-call GPT-5.4-nano as the comparison. The first nano call classifies the intent. The second extracts a plan constrained to that intent. GPT-6 Luna tied GPT-5.6 Luna at 17/17 in the smaller single-call screen, with higher median latency and lower estimated token cost on that sample. The deployed pilot still uses its earlier inference path. [Latest full replay](evidence.md#full-luna-replay-with-restricted-count-scope-and-existing-paging) · [Full experiment history](evidence.md)
 
+The PoC now has an opt-in C# implementation of the plan contract. In the hosted smoke test, it returned 7/8 exact responses with no API errors or unintended edits. The miss was the same current-view count ambiguity. The existing interpreter still serves the pilot and covers operations beyond the candidate's tested contract. [C# integration and smoke results](evidence.md#c-api-smoke-test-with-gpt-56-luna)
+
 ## How to decide whether it works at your company
 
 Use representative work filters and permissions. Evaluate exact outcomes, wrong dashboard changes, critical cases, and read-only behavior before comparing latency and cost. The PoC gate required at least 90% exact outcomes, all critical trials correct, and zero unintended edits. Agree on the work release criteria with the team.
