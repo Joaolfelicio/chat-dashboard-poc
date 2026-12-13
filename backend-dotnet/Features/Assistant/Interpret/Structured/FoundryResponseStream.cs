@@ -40,10 +40,10 @@ internal static class FoundryResponseStream
             }
             using var document = JsonDocument.Parse(data);
             var root = document.RootElement;
-            switch (IntentExecutor.Text(root, "type"))
+            switch (PlanJson.Text(root, "type"))
             {
                 case "response.output_text.delta":
-                    await onText(IntentExecutor.Text(root, "delta"));
+                    await onText(PlanJson.Text(root, "delta"));
                     break;
                 case "response.completed":
                     if (root.TryGetProperty("response", out var response))

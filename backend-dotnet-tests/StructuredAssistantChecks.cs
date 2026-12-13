@@ -110,6 +110,24 @@ internal static class StructuredAssistantChecks
             ),
             (
                 dashboard,
+                """{"type":"trip_lookup","selector":{"kind":"lookup","departure":"market","arrival":"unknown","minutes":21}}""",
+                "invalid",
+                []
+            ),
+            (
+                dashboard,
+                """{"type":"trip_lookup","selector":{"kind":"ranked_trip","position":0}}""",
+                "clarify",
+                []
+            ),
+            (
+                dashboard,
+                """{"type":"trip_lookup","selector":{"kind":"match","scope":"all_trips","overrides":[{"kind":"set_filter","field":"dateFrom","value":"2026-06-20"},{"kind":"set_filter","field":"dateTo","value":"2026-06-01"}],"minutes":null,"selection":"shortest"}}""",
+                "clarify",
+                []
+            ),
+            (
+                dashboard,
                 """{"type":"read_only","query":{"operation":"count","scope":"previous_count","overrides":[]}}""",
                 "invalid",
                 []
