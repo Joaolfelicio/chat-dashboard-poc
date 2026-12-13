@@ -278,12 +278,13 @@ if (comparison) {
       : compactComparison ? 'model-first-nano-compact-router-v1'
       : selectiveComparison ? 'model-first-nano-selective-edit-verification-v1'
       : countContext ? 'model-first-nano-previous-count-v1' : 'model-first-nano-intent-routing-v1',
-    model: process.env.STRUCTURED_DEPLOYMENT,
-    ...(lunaComparison ? { [lunaSingleComparison ? 'planDeployments' : 'routerDeployments']: {
-      ...(!lunaPagingComparison ? { two_stage: process.env.STRUCTURED_DEPLOYMENT } : {}),
-      ...(!lunaFullComparison && !lunaFocusComparison ? { gpt6_luna: process.env.LUNA6_ROUTER_DEPLOYMENT } : {}),
-      ...(!lunaPagingFull ? { gpt56_luna: process.env.LUNA56_ROUTER_DEPLOYMENT } : {}),
-    } } : {}),
+    model: lunaPagingComparison ? process.env.LUNA56_ROUTER_DEPLOYMENT : process.env.STRUCTURED_DEPLOYMENT,
+    ...(lunaComparison ? {
+      [lunaSingleComparison ? 'planDeployments' : 'routerDeployments']: Object.fromEntries(armNames.map(arm => [
+        arm, arm === 'two_stage' ? process.env.STRUCTURED_DEPLOYMENT
+          : arm === 'gpt6_luna' ? process.env.LUNA6_ROUTER_DEPLOYMENT : process.env.LUNA56_ROUTER_DEPLOYMENT,
+      ])),
+    } : {}),
     arms: Object.fromEntries([...Map.groupBy(results, entry => entry.arm)].map(([arm, entries]) => [arm, {
       summary: summarize(entries),
       groups: Object.fromEntries([...Map.groupBy(entries, entry => entry.group)]

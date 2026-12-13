@@ -170,3 +170,11 @@ inference. Both Luna variants still went in the wrong direction on
 two repeats of a previous-page request. The new blind chats passed
 16/16 in all paths. The candidate missed the focused gate and was
 not sent to a full rerun. [Focused results](evidence.md#focused-luna-count-scope-and-paging-results)
+
+The explicit relative-page experiment scored 27/30 versus 30/30 for
+the existing actions. All three errors were forward moves on the same
+previous-page follow-up. The existing actions were correct on those
+three repeats in this run, though they had failed two in the prior
+run. Both paths passed all 16 independent trials. The candidate missed
+the focused gate, and the full rerun was skipped.
+[Explicit paging evidence](evidence.md#explicit-relative-paging-results)
