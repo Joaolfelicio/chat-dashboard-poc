@@ -14,6 +14,7 @@ on:
           - filter-wording
           - dotnet-decision
           - dotnet-structured
+          - dotnet-structured-analytics
           - model-first-filters
           - model-first-filter-coverage
           - model-first-hybrid
@@ -47,7 +48,7 @@ concurrency:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'dotnet-structured' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers' && inputs.suite != 'model-first-luna-single-call' && inputs.suite != 'model-first-gpt56-luna-full' && inputs.suite != 'model-first-gpt56-luna-focus' && inputs.suite != 'model-first-gpt56-luna-paging' && inputs.suite != 'model-first-gpt56-luna-paging-full' && inputs.suite != 'model-first-gpt56-luna-current-paging-full'
+    if: github.ref == 'refs/heads/main' && inputs.preflight && inputs.suite != 'dotnet-decision' && inputs.suite != 'dotnet-structured' && inputs.suite != 'dotnet-structured-analytics' && inputs.suite != 'model-first-filters' && inputs.suite != 'model-first-filter-coverage' && inputs.suite != 'model-first-hybrid' && inputs.suite != 'model-first-conversations' && inputs.suite != 'model-first-intents' && inputs.suite != 'model-first-messy-follow-ups' && inputs.suite != 'model-first-follow-up-contract' && inputs.suite != 'model-first-nano-intent-routing' && inputs.suite != 'model-first-nano-previous-count' && inputs.suite != 'model-first-nano-selective-verification' && inputs.suite != 'model-first-nano-compact-router' && inputs.suite != 'model-first-nano-blind-router' && inputs.suite != 'model-first-luna-routers' && inputs.suite != 'model-first-luna-single-call' && inputs.suite != 'model-first-gpt56-luna-full' && inputs.suite != 'model-first-gpt56-luna-focus' && inputs.suite != 'model-first-gpt56-luna-paging' && inputs.suite != 'model-first-gpt56-luna-paging-full' && inputs.suite != 'model-first-gpt56-luna-current-paging-full'
     name: Evaluate ${{ matrix.settings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -110,7 +111,7 @@ jobs:
           retention-days: 7
 
   dotnet-decision:
-    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'dotnet-decision' || inputs.suite == 'dotnet-structured')
+    if: github.ref == 'refs/heads/main' && inputs.preflight && (inputs.suite == 'dotnet-decision' || inputs.suite == 'dotnet-structured' || inputs.suite == 'dotnet-structured-analytics')
     name: Evaluate C# assistant
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -118,7 +119,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      ASSISTANT_PROVIDER: ${{ inputs.suite == 'dotnet-structured' && 'structured' || 'decision' }}
+      ASSISTANT_PROVIDER: ${{ inputs.suite == 'dotnet-decision' && 'decision' || 'structured' }}
       EVAL_SUITE: ${{ inputs.suite }}
       AZURE_CORE_OUTPUT: none
       FOUNDRY_PREFLIGHT: verified
@@ -127,7 +128,7 @@ jobs:
       FOUNDRY_DEPLOYMENT: ${{ vars.DECISION_DEPLOYMENT }}
       STRUCTURED_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
       LUNA56_ROUTER_DEPLOYMENT: ${{ vars.LUNA56_ROUTER_DEPLOYMENT }}
-      FOUNDRY_MAX_REQUESTS: ${{ inputs.suite == 'dotnet-structured' && '8' || '14' }}
+      FOUNDRY_MAX_REQUESTS: ${{ inputs.suite == 'dotnet-structured-analytics' && '24' || inputs.suite == 'dotnet-structured' && '8' || '14' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -151,7 +152,7 @@ jobs:
           mkdir -p reports
           printf '%s\n' "$GITHUB_SHA" > reports/revision.txt
           audience=https://cognitiveservices.azure.com/
-          if [[ "$EVAL_SUITE" == dotnet-structured ]]; then
+          if [[ "$EVAL_SUITE" != dotnet-decision ]]; then
             audience=https://ai.azure.com/
             export FOUNDRY_ENDPOINT="${STRUCTURED_ENDPOINT:?Configure the structured Foundry endpoint}"
             export FOUNDRY_DEPLOYMENT="${LUNA56_ROUTER_DEPLOYMENT:?Configure the GPT-5.6 Luna deployment}"
@@ -164,7 +165,9 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18102/healthz >/dev/null
-          if [[ "$EVAL_SUITE" == dotnet-structured ]]; then
+          if [[ "$EVAL_SUITE" == dotnet-structured-analytics ]]; then
+            node e2e/port/score-structured-analytics.mjs > reports/dotnet-structured-analytics.json
+          elif [[ "$EVAL_SUITE" == dotnet-structured ]]; then
             node e2e/port/score-structured.mjs > reports/dotnet-structured.json
           else
             node e2e/port/score-decision.mjs decision > reports/dotnet-decision.json

@@ -233,6 +233,8 @@ internal static class StructuredAssistantChecks
             );
         }
 
+        await CheckAnalyticsAsync(example, fixture);
+
         var quotedRequest = example with
         {
             Message = """search "switch to bars" in the table""",
@@ -291,6 +293,186 @@ internal static class StructuredAssistantChecks
         );
     }
 
+    private static async Task CheckAnalyticsAsync(
+        InterpretRequest example,
+        BikeShareFixture fixture
+    )
+    {
+        var filters = new DashboardFilters
+        {
+            Station = "market",
+            DestinationStation = "union",
+            DateFrom = new DateOnly(2026, 6, 1),
+            DateTo = new DateOnly(2026, 6, 30),
+            BikeType = "e-bike",
+        };
+        var view = example.Dashboard! with
+        {
+            Query = example.Dashboard.Query with { Filters = filters, Page = 3 },
+        };
+        var input = example with { Dashboard = view };
+        var (ranking, _) = await RunPlan(
+            input,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"rank_duration","scope":"current_view","overrides":[],"order":"shortest","limit":3}}
+            """
+        );
+        Require(
+            ranking.Interpretation?.RankedTripIds?.SequenceEqual(new uint[] { 762, 626, 814 })
+                == true
+                && ranking.Interpretation.Actions is null,
+            "Shortlist is read-only and breaks duration ties by ID."
+        );
+        var (longest, _) = await RunPlan(
+            input,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"rank_duration","scope":"current_view","overrides":[],"order":"longest","limit":2}}
+            """
+        );
+        Require(
+            longest.Interpretation?.RankedTripIds?.SequenceEqual(new uint[] { 752, 956 }) == true,
+            "Rank longest on the same filtered view."
+        );
+        var (tooMany, _) = await RunPlan(
+            input,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"rank_duration","scope":"current_view","overrides":[],"order":"longest","limit":9}}
+            """
+        );
+        Require(tooMany.Interpretation?.Outcome == "clarify", "Reject an out-of-range rank limit.");
+
+        var (rankedTrip, _) = await RunPlan(
+            input with
+            {
+                Dashboard = view with
+                {
+                    RankedTripIds = ranking.Interpretation!.RankedTripIds!.ToArray(),
+                },
+            },
+            fixture,
+            """{"type":"trip_lookup","selector":{"kind":"ranked_trip","position":2}}"""
+        );
+        Require(
+            rankedTrip.Interpretation?.Actions?.Single().TripId == 626,
+            "Resolve the ordinal from data carried by the chat."
+        );
+        var (lastTrip, _) = await RunPlan(
+            input with
+            {
+                Dashboard = view with { LastOpenedTripId = 626 },
+            },
+            fixture,
+            """{"type":"trip_lookup","selector":{"kind":"last_trip"}}"""
+        );
+        Require(
+            lastTrip.Interpretation?.Actions?.Single().TripId == 626,
+            "Reopen a known last trip."
+        );
+        foreach (
+            var (plan, id) in new (string Plan, uint? Id)[]
+            {
+                (
+                    """{"type":"trip_lookup","selector":{"kind":"match","scope":"current_view","overrides":[],"minutes":null,"selection":"longest"}}""",
+                    752
+                ),
+                (
+                    """{"type":"trip_lookup","selector":{"kind":"match","scope":"current_view","overrides":[],"minutes":21,"selection":"unique"}}""",
+                    null
+                ),
+                (
+                    """{"type":"trip_lookup","selector":{"kind":"match","scope":"current_view","overrides":[{"kind":"set_filter","field":"dateFrom","value":"2026-06-16"},{"kind":"set_filter","field":"dateTo","value":"2026-06-16"}],"minutes":21,"selection":"unique"}}""",
+                    814
+                ),
+            }
+        )
+        {
+            var (lookup, _) = await RunPlan(input, fixture, plan);
+            Require(
+                id is { } expected
+                    ? lookup.Interpretation?.Actions?.Single().TripId == expected
+                    : lookup.Interpretation is { Outcome: "clarify", Actions: null },
+                "Lookup validates scope and ambiguity before opening a trip."
+            );
+        }
+
+        var comparisonInput = input with
+        {
+            Dashboard = view with
+            {
+                Query = view.Query with { Filters = filters with { BikeType = null } },
+            },
+            Message = """compare "Lakeside" and "Market" departures""",
+        };
+        var (comparison, _) = await RunPlan(
+            comparisonInput,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"compare_counts","scope":"current_view","overrides":[],"groups":{"field":"station","left":"L1","right":"L2"}}}
+            """
+        );
+        Require(
+            comparison.Interpretation?.Message?.Contains(
+                "Lakeside had 16 trips. Market had 14 trips."
+            ) == true
+                && comparison.Interpretation.Actions is null,
+            "Compare station counts with common date and arrival filters."
+        );
+        var (tie, _) = await RunPlan(
+            comparisonInput,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"compare_counts","scope":"current_view","overrides":[],"groups":{"field":"station","left":"riverside","right":"market"}}}
+            """
+        );
+        Require(
+            tie.Interpretation?.Message?.Contains("Riverside and Market tied at 14 trips each.")
+                == true,
+            "Report the tie deterministically."
+        );
+        var (sameGroup, _) = await RunPlan(
+            comparisonInput,
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"compare_counts","scope":"current_view","overrides":[],"groups":{"field":"station","left":"market","right":"market"}}}
+            """
+        );
+        Require(
+            sameGroup.Interpretation is { Outcome: "clarify", Actions: null },
+            "Reject duplicate comparison groups."
+        );
+        var (days, _) = await RunPlan(
+            comparisonInput with
+            {
+                Dashboard = view with
+                {
+                    Query = view.Query with
+                    {
+                        Filters = filters with
+                        {
+                            BikeType = null,
+                            Station = null,
+                            DayOfWeek = "saturday",
+                            DayType = "weekend",
+                        },
+                    },
+                },
+            },
+            fixture,
+            """
+            {"type":"read_only","query":{"operation":"compare_counts","scope":"current_view","overrides":[],"groups":{"field":"dayType","left":"weekday","right":"weekend"}}}
+            """
+        );
+        Require(
+            days.Interpretation?.Message?.Contains("Weekdays had 46 trips. Weekends had 21 trips.")
+                == true,
+            "Replace both day filters during day comparisons."
+        );
+        Console.WriteLine("Passed 12 structured ranking, comparison, and flexible lookup checks.");
+    }
+
     private static async Task<(StructuredResult Result, ResponsesTransport Transport)> RunPlan(
         InterpretRequest input,
         BikeShareFixture fixture,
@@ -326,6 +508,7 @@ internal static class StructuredAssistantChecks
             .Select(branch => branch.GetProperty("properties"))
             .Single(properties => properties.TryGetProperty("query", out _))
             .GetProperty("query")
+            .GetProperty("anyOf")[0]
             .GetProperty("properties");
         return query
             .GetProperty("scope")

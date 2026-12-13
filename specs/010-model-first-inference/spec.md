@@ -411,3 +411,28 @@ eight requests against a fixture-backed C# API on the runner. It records
 per-case results, token use, and any incidental dashboard edits on count
 requests. The smoke run checks API and provider health. Use the accuracy
 results as evidence for the next integration decision.
+
+## Structured rankings, comparisons, and trip follow-ups
+
+The opt-in C# interpreter accepts read-only duration rankings (one to
+eight trips) and counts for two groups of a catalog field. Comparing
+counts replaces the grouping filter for each group and keeps unrelated
+criteria. Day comparisons replace both day filters. Ranking ties are
+listed by trip ID. Rankings and comparisons never emit dashboard edits.
+
+Trip opening accepts an ID, a position in the latest ranked list, the
+last opened trip, or a scoped search with filter overrides, an optional
+exact duration, and an optional shortest or longest selection. The
+executor checks the data and asks for clarification if there is no
+match, more than one exact match, or a tie for the requested extremum.
+Luna selects the operation and its arguments from the schema. The C#
+executor computes counts, ranks, and trip IDs from fixture data.
+
+Run `dotnet-structured-analytics` in **Foundry model evaluation** for
+five four-turn conversations with 24 trials in total. The runner uses
+observed replies and ranked trip IDs for subsequent turns. Repeats run
+against the same incoming state and only the first trial advances the
+chat. The report includes exact outcomes, wrong actions, API errors,
+latency, and token usage. The existing `dotnet-structured` suite covers
+the earlier C# capabilities. Both suites run on the GitHub runner
+against synthetic data.

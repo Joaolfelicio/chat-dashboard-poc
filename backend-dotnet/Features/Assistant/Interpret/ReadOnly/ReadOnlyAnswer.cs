@@ -283,7 +283,7 @@ internal static partial class ReadOnlyAnswer
         };
     }
 
-    private static string Compare(string left, int first, string right, int second)
+    internal static string Compare(string left, int first, string right, int second)
     {
         if (first == second)
         {
@@ -314,7 +314,7 @@ internal static partial class ReadOnlyAnswer
 
     private static Interpretation Clarify(string message) => Interpretation.Clarify(message);
 
-    private static string DescribeScope(
+    internal static string DescribeScope(
         BikeShareFixture fixture,
         DashboardFilters filters,
         bool current
