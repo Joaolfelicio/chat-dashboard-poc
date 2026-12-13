@@ -162,3 +162,11 @@ separate fixed-input retry recovered seven exact outcomes, and both
 paths still missed the rollout gate. The smaller screen's perfect
 accuracy did not carry over to the broader cases.
 [Full evaluation and retry findings](evidence.md#full-single-call-gpt-56-luna-evaluation)
+
+A focused follow-up removed unavailable previous-count scope from the
+Luna schema and tested it on 38 trials per path. Read-only accuracy
+rose from 16/19 to 18/19, with roughly the same 1.84-second median
+inference. Both Luna variants still went in the wrong direction on
+two repeats of a previous-page request. The new blind chats passed
+16/16 in all paths. The candidate missed the focused gate and was
+not sent to a full rerun. [Focused results](evidence.md#focused-luna-count-scope-and-paging-results)
