@@ -41,7 +41,7 @@ export function protectLiterals(message) {
   return { message: masked, literals };
 }
 
-function contractSchema(base, catalog, refs, followUp, countContext) {
+function contractSchema(base, catalog, refs, followUp, previousCountAllowed) {
   const define = (kind, properties) => object({ kind: choice(kind), ...properties });
   const edits = Object.entries(catalog).flatMap(([name, field]) => {
     const fieldName = { field: choice(name) };
@@ -72,7 +72,7 @@ function contractSchema(base, catalog, refs, followUp, countContext) {
       ] } } }),
       ...(followUp ? [lookup] : []),
       object({ type: choice('read_only'), query: object({
-        operation: choice('count'), scope: choice('current_view', 'all_trips', ...(countContext ? ['previous_count'] : [])),
+        operation: choice('count'), scope: choice('current_view', 'all_trips', ...(previousCountAllowed ? ['previous_count'] : [])),
         overrides: updates,
       }) }),
       object({ type: choice('clarify'), reason: choice('missing_value', 'ambiguous', 'out_of_scope'),
@@ -81,7 +81,10 @@ function contractSchema(base, catalog, refs, followUp, countContext) {
   });
 }
 
-export function intentRequest(model, catalog, turn, protectedInput = protectLiterals(turn.message), followUp = false) {
+export function intentRequest(
+  model, catalog, turn, protectedInput = protectLiterals(turn.message), followUp = false,
+  { restrictPreviousCount = false } = {},
+) {
   const history = turn.recentMessages?.map(message => ({ ...message, text: protectLiterals(message.text).message }));
   const base = conversationRequest(model, catalog, { ...turn, message: protectedInput.message, recentMessages: history });
   const refs = protectedInput.literals.map((_, index) => `L${index + 1}`);
@@ -114,7 +117,9 @@ export function intentRequest(model, catalog, turn, protectedInput = protectLite
       ...JSON.parse(base.input), availableLiteralRefs: refs, ...(countContext ? { previousCount } : {}),
     }),
     text: { format: {
-      ...base.text.format, name: 'dashboard_intent', schema: contractSchema(base, catalog, refs, followUp, countContext),
+      ...base.text.format, name: 'dashboard_intent', schema: contractSchema(
+        base, catalog, refs, followUp, countContext && (!restrictPreviousCount || previousCount !== null),
+      ),
     } },
   };
 }

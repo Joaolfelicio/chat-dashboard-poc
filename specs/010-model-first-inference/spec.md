@@ -346,3 +346,20 @@ calls. The independently authored group is reported separately.
 Both paths use the same typed plan contract, fixtures, conversational
 state, reasoning effort, and limit of 1,200 output tokens per request.
 Neither path is promoted by this workflow.
+
+## Focused Luna count scope and paging
+
+The `model-first-gpt56-luna-focus` workflow compares the two-call nano
+control with single-call GPT-5.6 Luna in two configurations. The
+candidate removes the `previous_count` scope from the schema when
+there has been no successful count in that chat. The baseline
+offers it unconditionally. Both Luna paths use identical prompts,
+reasoning effort, and paging contracts.
+
+The suite runs 22 regression trials and 16 blind trials per arm.
+The blind reviewer fixed four conversations and their labels before
+seeing prompts, models, or results. The comparison caps inference
+at 152 calls with at least 20 seconds between Luna requests, shared
+across both Luna configurations. Report provider and semantic
+failures separately. Only expand the candidate to the full suite
+if it meets the focused quality gate.
