@@ -196,3 +196,17 @@ test('the restricted contract offers previous_count only after a successful coun
   assert.deepEqual(scopes(request({}, true)), scopes(baseline));
   assert.deepEqual(scopes(request({ station: 'union' }, true)), scopes(baseline));
 });
+
+test('explicit relative paging validates direction and applies it after a sort reset', () => {
+  const state = { ...initialDashboard, page: 3 };
+  const options = { explicitPageDirection: true };
+  const apply = (current, steps) => applyIntent(
+    catalog, dataset, current, { type: 'edit', steps }, [], true, null, options,
+  );
+  const sorted = apply(state, [{ kind: 'sort', sort: 'duration_desc' }, { kind: 'relative_page', direction: 'forward' }]);
+  assert.equal(sorted.state.page, 2);
+  assert.equal(apply(sorted.state, [{ kind: 'relative_page', direction: 'backward' }]).state.page, 1);
+  assert.equal(apply(sorted.state, [{ kind: 'relative_page', direction: 'forward' }]).state.page, 3);
+  assert.throws(() => apply(state, [{ kind: 'relative_page', direction: 'previous' }]), /invalid_model_output/);
+  assert.throws(() => apply(state, [{ kind: 'previous_page' }]), /invalid_model_output/);
+});

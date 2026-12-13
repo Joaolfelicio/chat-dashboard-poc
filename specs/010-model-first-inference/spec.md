@@ -363,3 +363,20 @@ at 152 calls with at least 20 seconds between Luna requests, shared
 across both Luna configurations. Report provider and semantic
 failures separately. Only expand the candidate to the full suite
 if it meets the focused quality gate.
+
+## Explicit paging direction
+
+The `model-first-gpt56-luna-paging` workflow runs both single-call Luna
+paging contracts against the same 30 trials per path. The candidate
+replaces next and previous page steps with one `relative_page` step
+whose direction is `forward` or `backward`. The same executor applies
+the direction after preceding sort or filter operations. Both paths
+use the restricted count scope, previous-count context, and reasoning
+settings from the focused count experiment.
+
+The benchmark includes 14 replay trials and 16 blind trials on four
+independently authored paging dialogues. It paces Luna requests at least
+20 seconds apart, and uses at most 60 calls. If the candidate meets the
+focused quality gate, the separate `model-first-gpt56-luna-paging-full`
+workflow can replay the 105-trial full suite for the candidate only,
+with the same pacing and a 105-call cap. Neither workflow deploys it.
