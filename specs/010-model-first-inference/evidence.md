@@ -585,3 +585,40 @@ diagnostic. The EUR 10 budget was unchanged. GPT-5.6 Luna remains a
 promising latency candidate. Address count-scope errors and
 wrong-direction paging, and measure throttling on the intended serving
 setup before promotion.
+
+## Focused Luna count scope and paging results
+
+Each arm ran 38 trials covering 22 regressions and 16 trials from four
+fresh, independently authored chats. For the two Luna arms, the only
+request change was hiding `previous_count` until a successful count
+existed. Both arms retained the same paging actions. Spacing Luna
+requests by at least 20 seconds eliminated provider errors in this run.
+[Live Foundry report](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49048407619)
+
+| Measure | Two-call nano | Luna, current | Luna, restricted count scope |
+| --- | ---: | ---: | ---: |
+| Exact | 32/38 | 33/38 | 35/38 |
+| Exact on independent trials | 16/16 | 16/16 | 16/16 |
+| Exact on first attempts | 18/22 | 19/22 | 20/22 |
+| Conversations exact on all first attempts | 7/8 | 5/8 | 6/8 |
+| Read-only trials exact | 15/19 | 16/19 | 18/19 |
+| Critical trials exact | 21/24 | 21/24 | 22/24 |
+| Wrong edits | 0 | 2 | 2 |
+| Provider errors or invalid plans | 0 | 0 | 0 |
+| Inference p50 / p95 | 3120 / 5981 ms | 1831 / 3232 ms | 1841 / 3509 ms |
+| Estimated USD | 0.02460 | 0.02422 | 0.02433 |
+
+Restricting count scope helped on the replay that asks for Friday's
+count without changing the Tuesday dashboard. Both Luna configurations
+still asked an unnecessary clarification on the hypothetical Central
+pickup count. Both also moved forward on two of three repeats of
+“same sort, previous pg.” This was the same failure seen in the full
+evaluation. The fresh blind paging prompts passed in all arms.
+
+The restricted candidate exceeded 90% exact, but its two wrong edits
+and two failed critical trials prevented promotion. The 105-trial
+rerun was conditional on passing this gate and was not dispatched.
+The focused run used 152 calls and approximately USD 0.07315 in
+estimated model tokens. Inference latency excludes the deliberate
+pacing. The Azure budget remains EUR 10 and the deployed pilot
+continues on its existing path.
