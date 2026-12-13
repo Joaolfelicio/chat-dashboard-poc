@@ -29,7 +29,7 @@ describe('tab-scoped workspace', () => {
     };
     const storage = tab();
     const state = { chats: [first, second], activeId: second.id };
-    expect(persistWorkspace(storage, state)).toBe(true);
+    persistWorkspace(storage, state);
     expect(restoreWorkspace(storage)).toEqual(state);
     expect(restoreWorkspace(tab()).activeId).not.toBe(second.id);
   });

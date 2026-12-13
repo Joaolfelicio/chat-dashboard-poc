@@ -277,7 +277,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   </div>;
 }
 
-export function clearPending(item: ChatSession, id: string): ChatSession {
+function clearPending(item: ChatSession, id: string): ChatSession {
   return item.pendingInteractionId === id
     ? { ...item, pendingInteractionId: undefined, pendingInteraction: undefined }
     : item;

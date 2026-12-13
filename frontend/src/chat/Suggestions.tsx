@@ -1,11 +1,11 @@
 import type { DashboardView } from './session';
 
-export const weekendPrompt = 'Show weekend rides from downtown stations in June';
-
 export function Suggestions({ view, draftPrompt }: { view?: DashboardView; draftPrompt: (text: string) => void }) {
   if (!view) return null;
   const prompts: [label: string, prompt: string][] = [];
-  if (!Object.keys(view.query.filters).length) prompts.push(['Weekend rides', weekendPrompt]);
+  if (!Object.keys(view.query.filters).length) {
+    prompts.push(['Weekend rides', 'Show weekend rides from downtown stations in June']);
+  }
   if (view.snapshot.table.page < view.snapshot.table.pageCount) prompts.push(['Next page', 'Go to the next page']);
   if (view.trendMode === 'line') prompts.push(['Switch to bars', 'Switch to bars']);
   const firstTrip = view.snapshot.table.rows[0];

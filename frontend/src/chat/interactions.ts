@@ -22,11 +22,10 @@ export interface CommitNotice {
 type Outcome = { message: string; assistantSource?: AssistantSource; replyTiming?: ReplyTiming } & (
   | { kind: 'feedback' }
   | { kind: 'answer'; rankedTripIds?: number[]; countFilters?: FilterSet }
-  | { kind: 'unchanged' }
   | { kind: 'commit'; view: DashboardView; notice: CommitNotice }
 );
 
-export type InteractionProgress = { phase: 'syncing' } | { text: string };
+type InteractionProgress = { phase: 'syncing' } | { text: string };
 
 export async function resolveInteraction(
   task: Interaction, chat: ChatSession, onProgress: (progress: InteractionProgress) => void,
@@ -115,7 +114,7 @@ export async function resolveInteraction(
   ]);
   if (replyTiming && syncing) replyTiming.syncMs = performance.now() - syncStarted;
   if (!readDashboard && !readTrip && tentative.trendMode === view.trendMode) {
-    return { kind: 'unchanged', message: 'The dashboard already shows that view.', assistantSource, replyTiming };
+    return { kind: 'feedback', message: 'The dashboard already shows that view.', assistantSource, replyTiming };
   }
   const updated = {
     ...tentative, snapshot, tripDetail: detail,
