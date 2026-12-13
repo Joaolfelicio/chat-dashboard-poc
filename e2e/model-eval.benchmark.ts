@@ -46,16 +46,24 @@ async function evaluate(page: Page, scenario: typeof scenarios[number], verifySo
       });
     }, { capture: true, once: true });
   }, scenario.verify);
+  let interpretedPlan: unknown;
   if (verifySource) {
     const response = page.waitForResponse('**/api/assistant/interpret');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const interpreted = await response;
-    expect(interpreted.status()).toBe(200);
-    expect(await interpreted.headerValue('Assistant-Source')).toBe('structured_model');
+    interpretedPlan = await interpreted.json().catch(() => null);
+    if (interpreted.status() !== 200 || await interpreted.headerValue('Assistant-Source') !== 'structured_model') {
+      throw new Error(`Interpretation HTTP ${interpreted.status()}: ${JSON.stringify(interpretedPlan)}`);
+    }
   } else {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
   }
-  await page.waitForFunction(() => performance.getEntriesByName('eval-commit').length > 0, undefined, { timeout: 12_000 });
+  try {
+    await page.waitForFunction(() => performance.getEntriesByName('eval-commit').length > 0, undefined, { timeout: 12_000 });
+  } catch (error) {
+    if (verifySource) throw new Error(`Expected dashboard update did not render: ${JSON.stringify(interpretedPlan)}`);
+    throw error;
+  }
   return page.evaluate(() => {
     const start = performance.getEntriesByName('eval-send')[0].startTime;
     const end = performance.getEntriesByName('eval-commit')[0].startTime;
@@ -78,7 +86,7 @@ async function evaluate(page: Page, scenario: typeof scenarios[number], verifySo
 }
 
 type Measurement = Awaited<ReturnType<typeof evaluate>>;
-type Sample = { caseId: string; timings: Measurement } | { caseId: string; failure: true };
+type Sample = { caseId: string; timings: Measurement } | { caseId: string; failure: true; reason: string };
 
 function percentile(samples: number[], probability: number) {
   const sorted = [...samples].sort((left, right) => left - right);
@@ -114,8 +122,11 @@ test('measure the fixed browser Send-to-commit protocol', async ({ page, browser
   async function sample(scenario: typeof scenarios[number]): Promise<Sample> {
     try {
       return { caseId: scenario.id, timings: await evaluate(page, scenario, provider === 'structured') };
-    } catch {
-      return { caseId: scenario.id, failure: true };
+    } catch (error) {
+      return {
+        caseId: scenario.id, failure: true,
+        reason: error instanceof Error ? error.message.split('\n')[0] : 'Browser check failed',
+      };
     }
   }
 

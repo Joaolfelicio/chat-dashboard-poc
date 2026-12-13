@@ -142,7 +142,7 @@ internal sealed class StructuredClient : IDisposable
             );
         }
         var catalog = new FilterCatalog(fixture);
-        var body = new IntentContract(catalog).Request(deployment, input, quoted);
+        var body = new IntentContract(catalog, fixture).Request(deployment, input, quoted);
         using var request = new HttpRequestMessage(HttpMethod.Post, target)
         {
             Content = new StringContent(
