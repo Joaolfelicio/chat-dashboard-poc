@@ -436,3 +436,19 @@ chat. The report includes exact outcomes, wrong actions, API errors,
 latency, and token usage. The existing `dotnet-structured` suite covers
 the earlier C# capabilities. Both suites run on the GitHub runner
 against synthetic data.
+
+Run `dotnet-structured-blind` for the independent four-conversation,
+16-turn holdout. Its author saw the synthetic dataset and the supported
+capabilities. The author had no access to the implementation, prompt,
+earlier eval cases, or scores. The grader checks the expected result
+and any unintended actions.
+
+Run `dotnet-structured-replay` for the same 105 labeled trials as the
+earlier one-call Luna comparison. The C# API receives the browser's
+four-message history, structured count context, and current dashboard
+state. The scorer applies returned actions using the browser reducer
+and compares them with the expected states and answers from the
+existing fixture. Generated dashboard confirmations approximate the
+browser replies. Only each turn's first trial advances the conversation.
+Report exact results, read-only and critical results, wrong actions,
+API errors, interpretation p50 and p95, and measured token cost.
