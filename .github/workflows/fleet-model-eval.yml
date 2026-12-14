@@ -6,7 +6,7 @@ on:
       split:
         description: Synthetic conversation split
         type: choice
-        options: [holdout, tuning, all]
+        options: [holdout, fresh, verification, tuning, all]
         default: holdout
       preflight:
         description: Verified model access and evaluation budget
@@ -30,6 +30,7 @@ jobs:
       id-token: write
     env:
       ASSISTANT_PROVIDER: structured
+      FLEET_EVAL_TRACE: 'true'
       AZURE_CORE_OUTPUT: none
       FOUNDRY_PREFLIGHT: verified
       FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
@@ -77,7 +78,7 @@ jobs:
           fi
           repeats=3
           if [[ "$EVAL_SPLIT" == all ]]; then
-            repeats=2
+            repeats=1
           fi
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
             --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats "$repeats" --max-calls "$FOUNDRY_MAX_REQUESTS" \

@@ -282,11 +282,43 @@ internal static class MaintenanceAssistantChecks
         );
         RequireFleet(page.Query?.Page == 3, "A relative page move uses the active page.");
 
+        var choicePlan = MaintenanceIntentContract.DecodePlan(
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    plan = new
+                    {
+                        target = "dashboardView",
+                        steps = new[] { new { operation = "selectAssignee", number = 2 } },
+                    },
+                }
+            )
+        );
+        RequireFleet(
+            choicePlan is { Target: "dashboardView", Steps.Length: 1 }
+                && choicePlan.Steps[0].Number == 2,
+            "Decode the minimal provider shape for a candidate choice."
+        );
+        var readOnly = MaintenanceIntentContract.DecodePlan(
+            JsonSerializer.SerializeToElement(new { plan = new { target = "workRecords" } })
+        );
+        RequireFleet(
+            readOnly is { Target: "workRecords", Steps.Length: 0 },
+            "A provider refusal has no action slots."
+        );
+
         try
         {
             MaintenanceIntentContract.DecodePlan(
                 JsonSerializer.SerializeToElement(
-                    new { target = "dashboardView", steps = new[] { new { operation = "page" } } }
+                    new
+                    {
+                        plan = new
+                        {
+                            target = "dashboardView",
+                            steps = new[] { new { operation = "page" } },
+                        },
+                    }
                 )
             );
             throw new InvalidOperationException("Missing provider fields must fail validation.");

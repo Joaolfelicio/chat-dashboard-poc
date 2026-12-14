@@ -17,15 +17,37 @@ from scorers import score
 
 HERE = Path(__file__).parent
 EMPTY = {"templateId": "fleet-maintenance", "shopId": "shop-north", "page": 1, "filters": {}}
-STEP_KEYS = ("field", "operator", "value", "upper", "scope", "text", "mode", "number")
+STEP_FIELDS = {
+    "filter": ("field", "operator", "value", "upper"),
+    "clearFilter": ("field",),
+    "resetViewFilters": (),
+    "assignee": ("text", "scope", "mode", "value"),
+    "selectAssignee": ("number",),
+    "sort": ("field", "mode"),
+    "clearSort": (),
+    "page": ("mode", "number"),
+    "open": ("mode", "text", "number"),
+    "priorities": ("scope",),
+    "blockers": ("scope",),
+    "clarify": ("text",),
+}
 
 
 def stub_turn(process, viewer, request, turn):
-    model_plan = {
-        "target": turn.get("target", "dashboardView"),
-        "steps": [{**dict.fromkeys(STEP_KEYS), **step} for step in turn["plan"]],
-    }
-    process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": model_plan}) + "\n")
+    operations = [step["operation"] for step in turn["plan"]]
+    if operations and all(op in ("priorities", "blockers") for op in operations):
+        default_target = "information"
+    elif operations == ["clarify"]:
+        default_target = "clarification"
+    else:
+        default_target = "dashboardView"
+    model_plan = {"target": turn.get("target", default_target)}
+    if model_plan["target"] != "workRecords":
+        model_plan["steps"] = [
+            {"operation": step["operation"], **{key: step.get(key) for key in STEP_FIELDS[step["operation"]]}}
+            for step in turn["plan"]
+        ]
+    process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": {"plan": model_plan}}) + "\n")
     process.stdin.flush()
     line = process.stdout.readline()
     if not line:
@@ -122,9 +144,9 @@ def percentile(values, fraction):
 
 
 def cases_for(split):
+    splits = {"holdout", "fresh"} if split == "verification" else {split}
     return [row for line in (HERE / "cases.jsonl").read_text().splitlines() if line.strip()
-            and (row := json.loads(line)) and (split == "all" or row["split"] == split)]
-
+            and (row := json.loads(line)) and (split == "all" or row["split"] in splits)]
 
 def run(args):
     cases = cases_for(args.split)
@@ -190,6 +212,7 @@ def evaluate(args, cases, process):
                 history += [{"role": "user", "text": turn["prompt"]}, {"role": "assistant", "text": proposal.get("message", "")}]
                 results.append({
                     **identity, "durationMs": duration_ms, "inferenceMs": inference_ms, "queryMs": query_ms, "usage": usage,
+                    "plan": proposal.get("evaluationPlan"), "responseReason": proposal.get("reason"),
                     **score(turn["expect"], proposal, snapshot, view),
                 })
     counts = len(results)
@@ -243,7 +266,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", help="Build and pass the C# replay command, with --fleet-plan-stdio.")
     mode.add_argument("--live", help="Origin of the app with a configured model. Optional bearer stays in FLEET_EVAL_BEARER.")
-    parser.add_argument("--split", choices=["all", "tuning", "holdout"], default="all")
+    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification"], default="all")
     parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)
     parser.add_argument("--max-calls", type=int)
     parser.add_argument("--input-usd", type=float, help="Configured input price per million tokens.")
