@@ -125,6 +125,22 @@ internal static class MaintenanceInterpretEndpoint
         }
         context.Response.Headers["Server-Timing"] =
             $"model;dur={elapsed.ToString("F3", CultureInfo.InvariantCulture)}";
+        var config = context.RequestServices.GetRequiredService<IConfiguration>();
+        if (
+            config["APP_MODE"] is null or "local"
+            && config["FLEET_EVAL_TRACE"] == "true"
+            && interpretation is not null
+            && completed.Plan is { } evalPlan
+        )
+        {
+            interpretation = interpretation with
+            {
+                EvaluationPlan = new(
+                    evalPlan.Target,
+                    evalPlan.Steps.Select(step => step.Operation).ToArray()
+                ),
+            };
+        }
         return Results.Ok(interpretation);
     }
 }

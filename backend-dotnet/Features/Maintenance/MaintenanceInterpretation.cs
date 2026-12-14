@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DashboardPort.Features.Maintenance;
 
@@ -9,8 +10,12 @@ internal sealed record MaintenanceProposal(
     string[]? AnswerJobIds = null,
     bool OpenFirst = false,
     MaintenanceAssigneeQuestion? AssigneeQuestion = null,
-    string? Reason = null
+    string? Reason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        MaintenancePlanTrace? EvaluationPlan = null
 );
+
+internal sealed record MaintenancePlanTrace(string Target, string[] Operations);
 
 internal static class MaintenanceInterpretation
 {
@@ -100,10 +105,22 @@ internal static class MaintenanceInterpretation
                         );
                         break;
                     case "assignee":
-                        var selection = Assignee(step, scope);
+                        var assignmentScope = filters.TryGetValue(
+                            "assignee",
+                            out var activeAssignee
+                        )
+                            ? activeAssignee.GetProperty("scope").GetString()
+                            : null;
+                        var selection = Assignee(step, scope, assignmentScope);
                         if (selection.Message is { } clarification)
                         {
-                            return new(clarification, AssigneeQuestion: selection.Question);
+                            return new(
+                                clarification,
+                                AssigneeQuestion: selection.Question,
+                                Reason: selection.Question is null
+                                    ? "assignee_not_found"
+                                    : "assignee_ambiguous"
+                            );
                         }
                         filters["assignee"] = selection.Filter;
                         break;
@@ -162,6 +179,8 @@ internal static class MaintenanceInterpretation
             string? jobId = open?.Mode switch
             {
                 "first" => result.Rows.FirstOrDefault()?.Id,
+                "previous" when open.Number is null && input.PreviousJobIds is [var onlyJob] =>
+                    onlyJob,
                 "previous" when open.Number is > 0 && open.Number <= input.PreviousJobIds?.Length =>
                     input.PreviousJobIds[open.Number.Value - 1],
                 null => open?.Text?.Trim(),
@@ -233,10 +252,10 @@ internal static class MaintenanceInterpretation
         JsonElement Filter,
         string? Message,
         MaintenanceAssigneeQuestion? Question
-    ) Assignee(MaintenanceStep step, MaintenanceScope scope)
+    ) Assignee(MaintenanceStep step, MaintenanceScope scope, string? activeAssignmentScope)
     {
         var text = Need(step.Text).Trim();
-        var assignment = step.Scope ?? "any";
+        var assignment = step.Scope ?? activeAssignmentScope ?? "any";
         var mode = step.Mode ?? "person";
         if (
             !MaintenanceAssignees.ValidScope(assignment)
