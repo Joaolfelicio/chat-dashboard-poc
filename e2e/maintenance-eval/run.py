@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -30,6 +31,13 @@ def stub_turn(process, viewer, request, steps):
     return result["proposal"], result["snapshot"], None, None, None
 
 
+class RequestError(Exception):
+    def __init__(self, code, status=0):
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
 def live_request(base, method, route, payload):
     token = os.environ.get("FLEET_EVAL_BEARER")
     headers = ['Content-Type: application/json', 'Accept: application/json']
@@ -38,27 +46,70 @@ def live_request(base, method, route, payload):
     config = [f'url = {json.dumps(base + route)}', f'request = {json.dumps(method)}']
     config += [f'header = {json.dumps(header)}' for header in headers]
     config.append(f'data-binary = {json.dumps(json.dumps(payload, separators=(",", ":")))}')
-    info = "\n%{http_version}|%header{assistant-input-tokens}|%header{assistant-output-tokens}"
-    curl = ["curl", "--config", "-", "--fail", "--silent", "--show-error", "--max-time", "30", "--write-out", info]
+    info = "\n%{http_code}|%{http_version}|%header{assistant-input-tokens}|%header{assistant-output-tokens}"
+    curl = ["curl", "--config", "-", "--silent", "--show-error", "--max-time", "30", "--write-out", info]
     if urlsplit(base).scheme == "https":
         curl.append("--http2")
-    reply = subprocess.run(curl, input="\n".join(config) + "\n", text=True, capture_output=True, check=True).stdout
-    body, metadata = reply.rsplit("\n", 1)
-    protocol, input_tokens, output_tokens = metadata.split("|")
-    usage = {"input": int(input_tokens), "output": int(output_tokens)} if input_tokens and output_tokens else None
+    reply = subprocess.run(curl, input="\n".join(config) + "\n", text=True, capture_output=True, check=False)
+    if reply.returncode:
+        raise RequestError("transport_failure")
+    try:
+        body, metadata = reply.stdout.rsplit("\n", 1)
+        status, protocol, input_tokens, output_tokens = metadata.split("|")
+        status = int(status)
+        payload = json.loads(body)
+        usage = {"input": int(input_tokens), "output": int(output_tokens)} if input_tokens and output_tokens else None
+    except (ValueError, TypeError) as error:
+        raise RequestError("invalid_http_response") from error
+    if status < 200 or status >= 300:
+        code = payload.get("code") if isinstance(payload, dict) else None
+        if not isinstance(code, str) or not re.fullmatch(r"[a-z_]{1,64}", code):
+            code = f"http_{status}"
+        raise RequestError(code, status)
     if method == "QUERY" and urlsplit(base).scheme == "https" and protocol != "2":
-        raise RuntimeError("The Fleet pilot requires HTTP/2 for dashboard queries.")
-    return json.loads(body), usage
+        raise RequestError("query_requires_http2")
+    return payload, usage
 
 
-def live_turn(base, request):
-    started = time.perf_counter()
-    proposal, usage = live_request(base, "POST", "/api/assistant/interpret", request)
-    inference_ms = (time.perf_counter() - started) * 1000
-    started = time.perf_counter()
-    snapshot, _ = live_request(base, "QUERY", "/api/dashboard", proposal.get("query") or request["dashboard"])
-    query_ms = (time.perf_counter() - started) * 1000
-    return proposal, snapshot, inference_ms, query_ms, usage
+class LiveEvaluator:
+    RETRYABLE = {
+        "transport_failure", "provider_rate_limited", "provider_timeout",
+        "provider_unreachable", "provider_failure",
+    }
+
+    def __init__(self, base, max_calls):
+        self.base = base
+        self.max_calls = max_calls
+        self.calls = 0
+        self.retries = 0
+        self.last_call = None
+
+    def turn(self, request):
+        inference_ms = 0
+        for attempt in range(3):
+            if self.calls == self.max_calls:
+                raise RequestError("eval_call_limit")
+            if self.last_call is not None:
+                wait = 3 - (time.perf_counter() - self.last_call)
+                if wait > 0:
+                    time.sleep(wait)
+            self.last_call = time.perf_counter()
+            self.calls += 1
+            if attempt:
+                self.retries += 1
+            try:
+                proposal, usage = live_request(self.base, "POST", "/api/assistant/interpret", request)
+                inference_ms += (time.perf_counter() - self.last_call) * 1000
+                break
+            except RequestError as error:
+                inference_ms += (time.perf_counter() - self.last_call) * 1000
+                if error.code not in self.RETRYABLE or attempt == 2:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        started = time.perf_counter()
+        snapshot, _ = live_request(self.base, "QUERY", "/api/dashboard", proposal.get("query") or request["dashboard"])
+        query_ms = (time.perf_counter() - started) * 1000
+        return proposal, snapshot, inference_ms, query_ms, usage
 
 
 def percentile(values, fraction):
@@ -94,19 +145,34 @@ def run(args):
 
 def evaluate(args, cases, process):
     results = []
+    live = LiveEvaluator(args.live.rstrip("/"), args.max_calls) if args.live else None
     for case in cases:
         for run_number in range(1, (args.repeats if case.get("critical") else 1) + 1):
             view = {**EMPTY, **case.get("initial", {})}
             history = []
             references = None
+            blocked = False
             for number, turn in enumerate(case["turns"], 1):
                 request = {
                     "templateId": "fleet-maintenance", "message": turn["prompt"], "dashboard": view,
                     "recentMessages": history[-6:], "previousJobIds": references,
                 }
+                identity = {"case": case["id"], "split": case["split"], "turn": number, "repeat": run_number}
                 started = time.perf_counter()
-                result = stub_turn(process, case.get("viewerId", "person-alex"), request, turn["plan"]) if process else \
-                    live_turn(args.live.rstrip("/"), request)
+                try:
+                    if blocked:
+                        raise RequestError("prior_turn_unavailable")
+                    result = live.turn(request) if live else stub_turn(
+                        process, case.get("viewerId", "person-alex"), request, turn["plan"]
+                    )
+                except RequestError as error:
+                    blocked = True
+                    results.append({
+                        **identity, "error": error.code, "httpStatus": error.status,
+                        "passed": False, "wrongAction": False,
+                        "checks": {},
+                    })
+                    continue
                 duration_ms = (time.perf_counter() - started) * 1000
                 proposal, snapshot, inference_ms, query_ms, usage = result
                 if proposal.get("query"):
@@ -115,8 +181,7 @@ def evaluate(args, cases, process):
                     references = proposal["answerJobIds"]
                 history += [{"role": "user", "text": turn["prompt"]}, {"role": "assistant", "text": proposal.get("message", "")}]
                 results.append({
-                    "case": case["id"], "split": case["split"], "turn": number, "repeat": run_number,
-                    "durationMs": duration_ms, "inferenceMs": inference_ms, "queryMs": query_ms, "usage": usage,
+                    **identity, "durationMs": duration_ms, "inferenceMs": inference_ms, "queryMs": query_ms, "usage": usage,
                     **score(turn["expect"], proposal, snapshot, view),
                 })
     counts = len(results)
@@ -125,12 +190,19 @@ def evaluate(args, cases, process):
         "accuracy": sum(item["passed"] for item in results) / counts,
         "wrong_actions": sum(item["wrongAction"] for item in results),
     }
+    if live:
+        metrics["inference_attempts"] = live.calls
+        metrics["inference_retries"] = live.retries
+        metrics["unavailable_turns"] = sum("error" in item for item in results)
+        scored = [item for item in results if "error" not in item]
+        if scored:
+            metrics["completed_accuracy"] = sum(item["passed"] for item in scored) / len(scored)
     for key in ("durationMs", "inferenceMs", "queryMs"):
-        series = [item[key] for item in results if item[key] is not None]
+        series = [item[key] for item in results if item.get(key) is not None]
         if series:
             metrics[key + "_p50"] = percentile(series, .50)
             metrics[key + "_p95"] = percentile(series, .95)
-    usage = [item["usage"] for item in results if item["usage"] is not None]
+    usage = [item["usage"] for item in results if item.get("usage") is not None]
     if usage:
         metrics["input_tokens"] = sum(item["input"] for item in usage)
         metrics["output_tokens"] = sum(item["output"] for item in usage)
@@ -151,7 +223,7 @@ def evaluate(args, cases, process):
     print(json.dumps(metrics))
     for record in results:
         if not record["passed"]:
-            print(record["case"], record["turn"], [name for name, passed in record["checks"].items() if not passed])
+            print(record["case"], record["turn"], record.get("error") or [name for name, passed in record["checks"].items() if not passed])
     return 0 if metrics["accuracy"] >= args.min_accuracy and metrics["wrong_actions"] <= args.max_wrong_actions else 1
 
 
