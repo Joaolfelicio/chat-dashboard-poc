@@ -130,7 +130,7 @@ if (mode != "hold")
     QueryDashboardEndpoint.Map(app, cosmos, maintenance);
     MaintenanceAssigneesEndpoint.Map(app, maintenance);
     MaintenanceDetailsEndpoint.Map(app, maintenance);
-    InterpretMessageEndpoint.Map(app, decision, structured, cosmos);
+    InterpretMessageEndpoint.Map(app, decision, structured, cosmos, maintenance);
     GetTripDetailsEndpoint.Map(app, cosmos);
     RecordInteractionEndpoint.Map(app);
 }

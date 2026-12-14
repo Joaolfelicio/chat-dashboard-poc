@@ -60,9 +60,27 @@ export interface FleetSnapshot {
   fields: FleetField[];
 }
 
+export interface FleetInterpretRequest {
+  templateId: 'fleet-maintenance';
+  message: string;
+  dashboard: FleetQuery;
+  recentMessages: { role: 'user' | 'assistant'; text: string }[];
+  previousJobIds?: string[];
+}
+
+export interface FleetProposal {
+  message: string;
+  query?: FleetQuery;
+  detailJobId?: string;
+  answerJobIds?: string[];
+  openFirst: boolean;
+}
+
 export interface FleetView {
   query: FleetQuery;
   snapshot?: FleetSnapshot;
+  requestedDetail?: { requestId: string; jobId: string };
+  previousJobIds?: string[];
   layout: 'split' | 'chat' | 'dashboard';
   narrowPane: 'chat' | 'dashboard';
 }

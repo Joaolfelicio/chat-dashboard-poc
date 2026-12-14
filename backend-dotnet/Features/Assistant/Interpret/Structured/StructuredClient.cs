@@ -13,6 +13,13 @@ internal sealed record StructuredResult(
     FoundryUsage? Usage = null
 );
 
+internal sealed record StructuredPlanResult<T>(
+    T? Plan,
+    FoundryError? Error = null,
+    FoundryUsage? Usage = null
+)
+    where T : class;
+
 internal sealed class StructuredClient : IDisposable
 {
     private readonly HttpClient http;
@@ -134,21 +141,46 @@ internal sealed class StructuredClient : IDisposable
         {
             return new(Interpretation.Clarify("Send fewer quoted search values at a time."));
         }
+        var catalog = new FilterCatalog(fixture);
+        var result = await RequestPlanAsync(
+            deployment =>
+                new IntentContract(catalog, fixture).Request(
+                    deployment,
+                    input,
+                    quoted,
+                    onText is not null
+                ),
+            plan =>
+            {
+                PlanJson.RequireShape(plan, "plan");
+                return new IntentExecutor(catalog, fixture, quoted.Values).Apply(
+                    plan.GetProperty("plan"),
+                    dashboard
+                );
+            },
+            cancellation,
+            onText
+        );
+        return new(result.Plan, result.Error, result.Usage);
+    }
+
+    internal async Task<StructuredPlanResult<T>> RequestPlanAsync<T>(
+        Func<string, object> createBody,
+        Func<JsonElement, T> decode,
+        CancellationToken cancellation,
+        Func<string, Task>? onText = null
+    )
+        where T : class
+    {
         if (Interlocked.Decrement(ref remainingRequests) < 0)
         {
-            return Failure(
+            return Failure<T>(
                 503,
                 "eval_call_limit",
                 "The configured evaluation request limit was reached."
             );
         }
-        var catalog = new FilterCatalog(fixture);
-        var body = new IntentContract(catalog, fixture).Request(
-            deployment,
-            input,
-            quoted,
-            onText is not null
-        );
+        var body = createBody(deployment);
         using var request = new HttpRequestMessage(HttpMethod.Post, target)
         {
             Content = new StringContent(
@@ -166,7 +198,7 @@ internal sealed class StructuredClient : IDisposable
                 ?? await identity!.GetTokenAsync("https://ai.azure.com/", deadline);
             if (accessToken is null)
             {
-                return Failure(
+                return Failure<T>(
                     503,
                     "provider_unauthenticated",
                     "Foundry credentials are temporarily unavailable."
@@ -182,7 +214,7 @@ internal sealed class StructuredClient : IDisposable
             );
             if (!reply.IsSuccessStatusCode)
             {
-                return Failure(
+                return Failure<T>(
                     503,
                     FoundryProtocol.ProviderErrorCode((int)reply.StatusCode),
                     "Foundry could not complete the inference request."
@@ -193,24 +225,26 @@ internal sealed class StructuredClient : IDisposable
                 ? await JsonDocument.ParseAsync(content, cancellationToken: deadline)
                 : await FoundryResponseStream.ReadAsync(content, onText, deadline);
             using var plan = ReadPlan(response.RootElement);
-            PlanJson.RequireShape(plan.RootElement, "plan");
-            var outcome = new IntentExecutor(catalog, fixture, quoted.Values).Apply(
-                plan.RootElement.GetProperty("plan"),
-                dashboard
+            return new(
+                decode(plan.RootElement),
+                Usage: FoundryProtocol.ReadUsage(response.RootElement)
             );
-            return new(outcome, Usage: FoundryProtocol.ReadUsage(response.RootElement));
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            return Failure(503, "provider_timeout", "Foundry inference timed out.");
+            return Failure<T>(503, "provider_timeout", "Foundry inference timed out.");
         }
         catch (HttpRequestException)
         {
-            return Failure(503, "provider_unreachable", "Foundry inference could not be reached.");
+            return Failure<T>(
+                503,
+                "provider_unreachable",
+                "Foundry inference could not be reached."
+            );
         }
         catch (JsonException)
         {
-            return Failure(
+            return Failure<T>(
                 502,
                 "invalid_provider_output",
                 "Foundry returned an invalid dashboard interpretation."
@@ -257,8 +291,8 @@ internal sealed class StructuredClient : IDisposable
             : throw new JsonException("Missing structured result.");
     }
 
-    private static StructuredResult Failure(int status, string code, string message) =>
-        new(null, new FoundryError(status, code, message));
+    private static StructuredPlanResult<T> Failure<T>(int status, string code, string message)
+        where T : class => new(null, new FoundryError(status, code, message));
 
     public void Dispose() => http.Dispose();
 }

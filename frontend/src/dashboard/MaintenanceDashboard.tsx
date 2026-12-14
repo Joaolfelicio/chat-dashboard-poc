@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadMaintenanceDetail } from '../api/client';
-import type { FleetSnapshot, FleetStatus } from '../chat/fleetState';
+import type { FleetSnapshot, FleetStatus, FleetView } from '../chat/fleetState';
 import { MaintenanceFilters, type FleetQueryChange } from './MaintenanceFilters';
 import { MaintenanceDetails, type MaintenanceJobDetail, maintenanceDue as due, maintenanceStatusLabels as labels } from './MaintenanceDetails';
 
-export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed }: {
+export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed, requestedDetail, clearDetail }: {
   snapshot?: FleetSnapshot;
+  requestedDetail?: FleetView['requestedDetail'];
+  clearDetail: () => void;
   showChat: () => void;
   expanded: boolean;
   toggleLayout: () => void;
@@ -36,7 +38,16 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
     }
   }
 
+  const lastRequested = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!requestedDetail || lastRequested.current === requestedDetail.requestId) return;
+    lastRequested.current = requestedDetail.requestId;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    void open(requestedDetail.jobId);
+  }, [requestedDetail]);
+
   function close() {
+    clearDetail();
     setDetail(undefined);
     requestAnimationFrame(() => opener.current?.focus());
   }
@@ -56,10 +67,17 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
     {!snapshot && !failed && <p role="status">Loading maintenance work…</p>}
     {snapshot && <>
       <div className="fleet-counts" aria-label="Status counts">
-        {(Object.keys(labels) as FleetStatus[]).map(status => <div className="fleet-card" key={status}>
+        {(Object.keys(labels) as FleetStatus[]).map(status => <button type="button" className="fleet-card" key={status}
+          aria-pressed={(snapshot.filters.status as { value?: string } | undefined)?.value === status}
+          onClick={() => {
+            const filters = { ...snapshot.filters };
+            if ((filters.status as { value?: string } | undefined)?.value === status) delete filters.status;
+            else filters.status = { operator: 'equals', value: status };
+            onQuery({ filters, sort: snapshot.sort });
+          }}>
           <span className="muted">{labels[status]}</span>
           <strong>{snapshot.counts[status]}</strong>
-        </div>)}
+        </button>)}
       </div>
       <MaintenanceFilters snapshot={snapshot} apply={onQuery} />
       <section className="fleet-section" aria-label="My priorities">

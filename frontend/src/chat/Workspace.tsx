@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadDashboard, loadFleetDashboard } from '../api/client';
+import { interpretFleet, loadDashboard, loadFleetDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
 import { MaintenanceDashboard } from '../dashboard/MaintenanceDashboard';
 import { TripDetails } from '../dashboard/TripDetails';
@@ -9,7 +9,7 @@ import { AssistantRuntime, Transcript } from './AssistantRuntime';
 import { Composer } from './Composer';
 import { ChatList } from './ChatList';
 import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
-import { type ChatSession, type DashboardView, makeMessage, newChat, startingView } from './session';
+import { type ChatSession, type DashboardView, type ReplyTiming, makeMessage, newChat, startingView } from './session';
 import { persistWorkspace, restoreWorkspace } from './sessionStorage';
 import { startFleet, type FleetQuery, type FleetView } from './fleetState';
 
@@ -129,16 +129,89 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     }
   }, [chat.id, activeFleet?.query]);
 
+  async function submitFleet(current: ChatSession, view: FleetView, request: Extract<SubmittedRequest, { source: 'chat' }>, retry?: Interaction) {
+    const chatId = current.id;
+    const interaction = { id: retry?.id ?? crypto.randomUUID(), chatId, baseRevision: current.dashboardRevision, submittedRequest: request };
+    const existingRead = fleetReads.current.get(chatId);
+    const started = performance.now();
+    let firstFeedbackMs: number | undefined;
+    let firstTextMs: number | undefined;
+    const recent = retry ? current.transcript.slice(0, -1) : current.transcript;
+    const isPending = () => !leavingPage.current && latest.current.find((item) => item.id === chatId)?.pendingInteractionId === interaction.id;
+    const stillCurrent = () => isPending() && fleetReads.current.get(chatId) === existingRead
+      && latest.current.find((item) => item.id === chatId)?.dashboardRevision === interaction.baseRevision;
+
+    updateChat(chatId, (item) => ({
+      ...item, draft: '', fromSuggestion: undefined, failure: undefined,
+      pendingInteraction: interaction, pendingInteractionId: interaction.id,
+      transcript: retry ? item.transcript : [...item.transcript, makeMessage('user', request.text)],
+    }));
+    setProgress((active) => ({ ...active, [chatId]: { interactionId: interaction.id, phase: 'interpreting', text: '' } }));
+    try {
+      const response = await interpretFleet({
+        templateId: 'fleet-maintenance', message: request.text, dashboard: view.query,
+        recentMessages: recent.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1500) })),
+        previousJobIds: view.previousJobIds,
+      }, (event) => {
+        if (!stillCurrent()) return;
+        firstFeedbackMs ??= performance.now() - started;
+        if ('text' in event && event.text.trim()) firstTextMs ??= performance.now() - started;
+        setProgress((active) => {
+          const progress = active[chatId];
+          if (progress?.interactionId !== interaction.id) return active;
+          return { ...active, [chatId]: 'text' in event ? { ...progress, text: progress.text + event.text } : progress };
+        });
+      });
+      const timing: ReplyTiming = {
+        interpretationMs: performance.now() - started, firstFeedbackMs, firstTextMs,
+        modelMs: response.modelMs, usage: response.usage,
+      };
+      const proposal = response.proposal;
+      if (!stillCurrent()) throw new Error('The dashboard changed while this was running. Retry to use the current view.');
+      let snapshot = view.snapshot;
+      let query = view.query;
+      if (proposal.query) {
+        if (proposal.query.shopId !== view.query.shopId || proposal.query.templateId !== view.query.templateId) {
+          throw new Error('The assistant returned a different dashboard scope.');
+        }
+        setProgress((active) => ({ ...active, [chatId]: { interactionId: interaction.id, phase: 'syncing', text: '' } }));
+        const syncStarted = performance.now();
+        snapshot = await loadFleetDashboard(proposal.query);
+        timing.syncMs = performance.now() - syncStarted;
+        query = { ...proposal.query, filters: snapshot.filters, sort: snapshot.sort };
+      }
+      if (!stillCurrent()) throw new Error('The dashboard changed while this was running. Retry to use the current view.');
+      const target = proposal.openFirst ? snapshot?.rows[0]?.id : proposal.detailJobId;
+      const confirmation = proposal.query ? `Updated the dashboard. ${snapshot?.total ?? 0} matching jobs.` : '';
+      const message = [confirmation, proposal.message, target && 'Opening job details.'].filter(Boolean).join(' ');
+      if (proposal.query) setAttachErrors((errors) => ({ ...errors, [chatId]: '' }));
+      updateChat(chatId, (item) => ({
+        ...clearPending(item, interaction.id),
+        dashboardRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
+        fleet: {
+          ...item.fleet!, query, snapshot,
+          ...(proposal.answerJobIds ? { previousJobIds: proposal.answerJobIds } : {}),
+          ...(target ? { requestedDetail: { requestId: crypto.randomUUID(), jobId: target }, narrowPane: 'dashboard' as const,
+            layout: item.fleet!.layout === 'chat' ? 'split' as const : item.fleet!.layout } : {}),
+        },
+        transcript: [...item.transcript, { ...makeMessage('assistant', message, response.source), id: `assistant-${interaction.id}`, replyTiming: timing }],
+      }));
+    } catch (cause) {
+      if (isPending()) {
+        const message = cause instanceof Error ? cause.message : 'Could not interpret this request.';
+        updateChat(chatId, (item) => failed(clearPending(item, interaction.id), interaction, message));
+      }
+    } finally {
+      setProgress(({ [chatId]: completed, ...active }) =>
+        completed?.interactionId === interaction.id || !completed ? active : { ...active, [chatId]: completed });
+    }
+  }
+
   async function submit(chatId: string, request: SubmittedRequest, retry?: Interaction) {
     const current = latest.current.find((item) => item.id === chatId);
     if (!current || (request.source === 'chat' && current.pendingInteractionId)) return;
     if (current.fleet && request.source === 'chat') {
-      updateChat(chatId, (item) => ({
-        ...item, draft: '', transcript: [
-          ...item.transcript, makeMessage('user', request.text),
-          makeMessage('assistant', 'Chat controls are not available for Fleet maintenance yet.'),
-        ],
-      }));
+      await submitFleet(current, current.fleet, request, retry);
       return;
     }
     const interaction: Interaction = {
@@ -304,7 +377,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
               <span className="busy-spinner" aria-hidden="true" />
               {chatProgress.phase === 'syncing' ? 'Syncing dashboard…' : 'Interpreting your request…'}
             </div>}
-          <Composer draft={chat.draft} view={chat.dashboard} pending={Boolean(chat.pendingInteractionId)}
+          <Composer draft={chat.draft} view={chat.dashboard} fleet={activeFleet} pending={Boolean(chat.pendingInteractionId)}
             setDraft={(draft, fromSuggestion) => updateChat(chat.id, (item) => ({
               ...item, draft, fromSuggestion: draft.trim() ? fromSuggestion ?? item.fromSuggestion : undefined,
             }))} />
@@ -317,7 +390,9 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
         obscured={Boolean(detail)}
         apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
-      {showDashboard && activeFleet && <MaintenanceDashboard key={chat.id} snapshot={activeFleet.snapshot}
+      {showDashboard && activeFleet && <MaintenanceDashboard key={chat.id} snapshot={activeFleet.snapshot} requestedDetail={activeFleet.requestedDetail}
+        clearDetail={() => updateChat(chat.id, (item) => item.fleet
+          ? { ...item, fleet: { ...item.fleet, requestedDetail: undefined } } : item)}
         showChat={() => editView({ narrowPane: 'chat' })} expanded={layout === 'dashboard'}
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
         failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, page })}

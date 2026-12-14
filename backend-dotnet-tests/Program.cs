@@ -152,6 +152,7 @@ await CosmosTripChecks.RunAsync();
 PilotAccessChecks.Run();
 MaintenanceFixtureChecks.Run();
 MaintenanceStatusChecks.Run();
+MaintenanceAssistantChecks.Run();
 Console.WriteLine("Passed maintenance fixture, access, priority, and queue checks.");
 
 static void Require(bool value, string description)

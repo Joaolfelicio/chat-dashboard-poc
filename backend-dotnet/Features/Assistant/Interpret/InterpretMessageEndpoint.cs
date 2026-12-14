@@ -2,6 +2,7 @@ using System.Globalization;
 using DashboardPort.Data;
 using DashboardPort.Features.Assistant.Interpret.Decision;
 using DashboardPort.Features.Assistant.Interpret.Structured;
+using DashboardPort.Features.Maintenance;
 using static DashboardPort.Http.JsonRequest;
 
 namespace DashboardPort.Features.Assistant.Interpret;
@@ -12,47 +13,63 @@ internal static class InterpretMessageEndpoint
         WebApplication app,
         DecisionClient? decision,
         StructuredClient? structured,
-        CosmosTrips? cosmos
+        CosmosTrips? cosmos,
+        MaintenanceAccess? maintenance
     )
     {
         var interpret = new InterpretMessage(decision, structured, cosmos);
         app.MapPost("/api/assistant/interpret", (HttpContext context, BikeShareFixture fixture) =>
-            Handle(context, fixture, interpret)
+            ReadBody(context.Request, body =>
+                body.ValueKind == System.Text.Json.JsonValueKind.Object
+                && body.TryGetProperty("templateId", out var template)
+                && template.ValueKind == System.Text.Json.JsonValueKind.String
+                && template.GetString() == MaintenanceQuery.Template
+                    ? MaintenanceInterpretEndpoint.Handle(
+                        context,
+                        Decode<MaintenanceInterpretRequest>(body),
+                        maintenance,
+                        structured
+                    )
+                    : Handle(context, fixture, interpret, Decode<InterpretRequest>(body))
+            )
         );
     }
 
-    private static Task<IResult> Handle(
+    private static async Task<IResult> Handle(
         HttpContext context,
         BikeShareFixture fixture,
-        InterpretMessage interpret
-    ) => Read<InterpretRequest>(context.Request, async input =>
+        InterpretMessage interpret,
+        InterpretRequest input
+    )
+    {
+        if (InterpretRequestValidation.InvalidReason(input, fixture) is { } invalid)
         {
-            if (InterpretRequestValidation.InvalidReason(input, fixture) is { } invalid)
-            {
-                return Invalid(invalid);
-            }
+            return Invalid(invalid);
+        }
 
-            var stream = context
-                .Request.GetTypedHeaders()
-                .Accept.Any(value =>
-                    value.MediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase)
-                    && value.Quality.GetValueOrDefault(1) > 0
-                );
-            if (stream)
+        if (AcceptsStream(context))
+        {
+            if (interpret.UsesStructuredModel)
             {
-                if (interpret.UsesStructuredModel)
-                {
-                    context.Response.Headers["Assistant-Source"] = "structured_model";
-                }
-                return new AssistantEventStream(events =>
-                    StreamAsync(events, context, input, fixture, interpret)
-                );
+                context.Response.Headers["Assistant-Source"] = "structured_model";
             }
-            var result = await interpret.CompleteAsync(input, fixture, context.RequestAborted);
-            return result.Error is { } error
-                ? Error(error.Status, error.Code, error.Message)
-                : JsonResponse(context, result);
-        });
+            return new AssistantEventStream(events =>
+                StreamAsync(events, context, input, fixture, interpret)
+            );
+        }
+        var result = await interpret.CompleteAsync(input, fixture, context.RequestAborted);
+        return result.Error is { } error
+            ? Error(error.Status, error.Code, error.Message)
+            : JsonResponse(context, result);
+    }
+
+    internal static bool AcceptsStream(HttpContext context) =>
+        context
+            .Request.GetTypedHeaders()
+            .Accept.Any(value =>
+                value.MediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase)
+                && value.Quality.GetValueOrDefault(1) > 0
+            );
 
     private static async Task StreamAsync(
         AssistantEventStream events,

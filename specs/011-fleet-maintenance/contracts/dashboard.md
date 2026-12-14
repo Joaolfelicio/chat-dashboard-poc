@@ -11,7 +11,7 @@ Use the existing `QUERY /api/dashboard` with a Fleet body. Validate the template
   "templateId": "fleet-maintenance",
   "shopId": "shop-north",
   "filters": {
-    "deadlineState": "overdue",
+    "deadlineState": { "operator": "equals", "value": "overdue" },
     "assignee": { "scope": "any", "personIds": ["person-017", "person-028"] }
   },
   "sort": { "field": "dueDate", "direction": "ascending" },
