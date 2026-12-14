@@ -1,16 +1,8 @@
+import { useRef, useState } from 'react';
+import { loadMaintenanceDetail } from '../api/client';
 import type { FleetSnapshot, FleetStatus } from '../chat/fleetState';
 import { MaintenanceFilters, type FleetQueryChange } from './MaintenanceFilters';
-
-const labels: Record<FleetStatus, string> = {
-  overdue: 'Overdue', blocked: 'Blocked', atRisk: 'At risk',
-  dueSoon: 'Due soon', onTrack: 'On track', complete: 'Complete',
-};
-
-function due(date: string | null | undefined) {
-  return date ? new Intl.DateTimeFormat(undefined, {
-    month: 'short', day: 'numeric', timeZone: 'UTC',
-  }).format(new Date(date)) : 'No deadline';
-}
+import { MaintenanceDetails, type MaintenanceJobDetail, maintenanceDue as due, maintenanceStatusLabels as labels } from './MaintenanceDetails';
 
 export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed }: {
   snapshot?: FleetSnapshot;
@@ -22,7 +14,34 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
   onRetry: () => void;
   failed: boolean;
 }) {
-  return <section className="dashboard fleet-dashboard" aria-label="Fleet maintenance">
+  const [detail, setDetail] = useState<MaintenanceJobDetail>();
+  const [loading, setLoading] = useState(false);
+  const [failedJob, setFailedJob] = useState<string>();
+  const request = useRef(0);
+  const opener = useRef<HTMLElement | null>(null);
+
+  async function open(jobId: string, source?: HTMLElement) {
+    if (!snapshot) return;
+    if (source) opener.current = source;
+    const id = ++request.current;
+    setLoading(true);
+    setFailedJob(undefined);
+    try {
+      const result = await loadMaintenanceDetail(snapshot.shopId, jobId);
+      if (id === request.current) setDetail(result);
+    } catch {
+      if (id === request.current) setFailedJob(jobId);
+    } finally {
+      if (id === request.current) setLoading(false);
+    }
+  }
+
+  function close() {
+    setDetail(undefined);
+    requestAnimationFrame(() => opener.current?.focus());
+  }
+
+  return <><section className="dashboard fleet-dashboard" aria-label="Fleet maintenance" inert={Boolean(detail)}>
     <header className="dashboard-header">
       <div>
         <button type="button" className="narrow-control" onClick={showChat}>Chat</button>
@@ -32,6 +51,8 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
       <button type="button" className="wide-control" onClick={toggleLayout}>{expanded ? 'Split view' : 'Expand dashboard'}</button>
     </header>
     {failed && <div role="alert">Could not load the maintenance queue. <button type="button" onClick={onRetry}>Try again</button></div>}
+    {loading && <p role="status">Loading job details…</p>}
+    {failedJob && <div role="alert">Could not open job details. <button type="button" onClick={() => void open(failedJob)}>Retry detail</button></div>}
     {!snapshot && !failed && <p role="status">Loading maintenance work…</p>}
     {snapshot && <>
       <div className="fleet-counts" aria-label="Status counts">
@@ -46,7 +67,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
         {snapshot.priorities.length === 0 && <p className="muted">You have no urgent actions.</p>}
         {snapshot.priorities.length > 0 && <ul className="fleet-priorities">
           {snapshot.priorities.map(row => <li key={row.id}>
-            <span><strong>{row.bikeId}</strong> · {row.title}</span>
+            <button type="button" className="trip-link" onClick={(event) => void open(row.id, event.currentTarget)}>{row.bikeId} · {row.title}</button>
             <span>{row.action?.title} · {due(row.action?.deadline)}</span>
           </li>)}
         </ul>}
@@ -58,7 +79,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
             <thead><tr><th scope="col">Bike and job</th><th scope="col">Status</th><th scope="col">Due date</th><th scope="col">Assigned to</th><th scope="col">Waiting on</th><th scope="col">Progress</th></tr></thead>
             <tbody>
               {snapshot.rows.map(row => <tr key={row.id}>
-                <th scope="row"><strong>{row.bikeId}</strong><br />{row.title}</th>
+                <th scope="row"><button type="button" className="trip-link" onClick={(event) => void open(row.id, event.currentTarget)}>{row.bikeId} · {row.title}</button></th>
                 <td><span className={`fleet-badge fleet-${row.status}`}>{labels[row.status]}</span>
                   {row.overdue && row.status !== 'overdue' && <span className="fleet-badge fleet-overdue">Overdue</span>}</td>
                 <td>{due(row.dueDate)}</td>
@@ -76,5 +97,5 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
         </nav>
       </section>
     </>}
-  </section>;
+  </section>{detail && <MaintenanceDetails detail={detail} close={close} />}</>;
 }

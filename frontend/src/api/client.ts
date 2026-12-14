@@ -1,5 +1,6 @@
 import { readAssistantStream, AssistantStreamError, type StreamProgress } from './assistantStream';
 import type { FleetAssigneeOptions, FleetAssignment, FleetMatch, FleetQuery, FleetSnapshot } from '../chat/fleetState';
+import type { MaintenanceJobDetail } from '../dashboard/MaintenanceDetails';
 import {
   isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
   type Interpretation, type InterpretRequest, type TripDetail, type TripRow,
@@ -62,6 +63,9 @@ export const loadFleetAssignees = (shopId: string, scope: FleetAssignment, text:
   readJson<FleetAssigneeOptions>('/api/dashboard/assignees', 'QUERY', {
     templateId: 'fleet-maintenance', shopId, scope, text, matchMode, offset,
   });
+
+export const loadMaintenanceDetail = (shopId: string, jobId: string) =>
+  readJson<MaintenanceJobDetail>(`/api/maintenance/shops/${encodeURIComponent(shopId)}/jobs/${encodeURIComponent(jobId)}`, 'GET');
 
 export async function loadDashboardRows(query: DashboardQuery) {
   return decodeJson<TripRow[]>(await request('/api/dashboard', 'QUERY', query, { 'Dashboard-Projection': 'table' }));
