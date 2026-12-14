@@ -85,7 +85,7 @@ class LiveEvaluator:
         self.last_call = None
 
     def turn(self, request):
-        started = time.perf_counter()
+        inference_ms = 0
         for attempt in range(3):
             if self.calls == self.max_calls:
                 raise RequestError("eval_call_limit")
@@ -99,12 +99,13 @@ class LiveEvaluator:
                 self.retries += 1
             try:
                 proposal, usage = live_request(self.base, "POST", "/api/assistant/interpret", request)
+                inference_ms += (time.perf_counter() - self.last_call) * 1000
                 break
             except RequestError as error:
+                inference_ms += (time.perf_counter() - self.last_call) * 1000
                 if error.code not in self.RETRYABLE or attempt == 2:
                     raise
                 time.sleep(5 * (attempt + 1))
-        inference_ms = (time.perf_counter() - started) * 1000
         started = time.perf_counter()
         snapshot, _ = live_request(self.base, "QUERY", "/api/dashboard", proposal.get("query") or request["dashboard"])
         query_ms = (time.perf_counter() - started) * 1000

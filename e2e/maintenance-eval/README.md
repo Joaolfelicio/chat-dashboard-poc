@@ -12,6 +12,6 @@ uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.
   --repeats 3 --output /tmp/fleet-eval
 ```
 
-Offline replay checks the C# plan contract and execution using recorded synthetic plans. The **Fleet model evaluation** workflow runs the same assertions on live responses from the configured model through the C# API. Choose the holdout split to measure performance on those cases separately. Critical conversations run three times. The workflow approves at most 60 inference calls for the full selection. Its report includes model request and dashboard query timing, token usage when provided, and a cost estimate when the deployment's rates are configured.
+Offline replay checks the C# plan contract and execution using recorded synthetic plans. The **Fleet model evaluation** workflow runs the same assertions on live responses from the configured model through the C# API. Choose the holdout split to measure performance on those cases separately. Critical conversations run three times. The workflow caps all inference attempts, including retries, at 60 for the full selection. The inference timing excludes the evaluator's pacing and backoff. Its report includes model request and dashboard query timing, token usage when provided, and a cost estimate when the deployment's rates are configured.
 
 `scores.json` contains case IDs, outcomes, and metrics. The local output directory also contains the SQLite MLflow experiment. The workflows upload the scores only. Use synthetic inputs for both modes.
