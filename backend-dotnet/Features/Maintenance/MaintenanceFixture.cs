@@ -84,6 +84,14 @@ internal sealed class MaintenanceFixture
         return new(shop, People[viewerId], allowed, People);
     }
 
+    internal MaintenanceShop[] ShopsFor(string viewerId) =>
+        viewers.TryGetValue(viewerId, out var profile)
+            ? profile.AllowedShopIds.Select(id => Shops[id]).ToArray()
+            : [];
+
+    internal ServiceJob[] JobsForShop(string shopId) =>
+        jobs.Where(job => job.ShopId == shopId).ToArray();
+
     internal static void ValidateJobs(
         IEnumerable<ServiceJob> jobs,
         IReadOnlyDictionary<string, MaintenanceShop> shops,

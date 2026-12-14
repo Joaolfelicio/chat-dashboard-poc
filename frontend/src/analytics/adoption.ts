@@ -69,21 +69,26 @@ export function createAdoptionQueue(storage: TabStorage, deliver: Deliver = reco
   }
 
   return {
-    enqueue({ interaction, actionKinds }: CommitNotice) {
-      if (disposed || seen.has(interaction.id)) return;
-      const request = interaction.submittedRequest;
-      const metadata = {
-        interactionId: interaction.id,
-        sessionId: saved.sessionId,
+    enqueue(notice: CommitNotice) {
+      const fleet = 'operations' in notice;
+      const interactionId = fleet ? notice.interactionId : notice.interaction.id;
+      if (disposed || seen.has(interactionId)) return;
+      const attribution = fleet ? notice : notice.interaction.submittedRequest;
+      const common = {
+        interactionId, sessionId: saved.sessionId,
         occurredAt: new Date().toISOString(),
-        templateId,
-        actionKinds: [...new Set(actionKinds)],
       };
-      const event: AdoptionEvent = request.source === 'chat'
-        ? { ...metadata, source: 'chat', fromSuggestion: request.fromSuggestion }
+      const metadata = fleet ? {
+        ...common, templateId: 'fleet-maintenance' as const, operations: notice.operations,
+        actionKinds: [...new Set(notice.operations.map(({ kind }) => kind))],
+      } : {
+        ...common, templateId, actionKinds: [...new Set(notice.actionKinds)],
+      };
+      const event: AdoptionEvent = attribution.source === 'chat'
+        ? { ...metadata, source: 'chat', fromSuggestion: attribution.fromSuggestion }
         : { ...metadata, source: 'ui' };
-      seen.add(interaction.id);
-      pending.set(interaction.id, event);
+      seen.add(interactionId);
+      pending.set(interactionId, event);
       save();
       void attempt(event, 0);
     },

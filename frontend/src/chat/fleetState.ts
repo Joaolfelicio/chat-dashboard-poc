@@ -1,3 +1,5 @@
+import type { FleetOperation } from '../api/contracts';
+
 export interface FleetQuery {
   templateId: 'fleet-maintenance';
   shopId: string;
@@ -48,6 +50,7 @@ export interface FleetRow {
 export interface FleetSnapshot {
   shopId: string;
   shopName: string;
+  availableShops: { id: string; displayName: string }[];
   viewerName: string;
   counts: Record<FleetStatus, number>;
   priorities: FleetRow[];
@@ -81,6 +84,7 @@ export interface FleetView {
   snapshot?: FleetSnapshot;
   requestedDetail?: { requestId: string; jobId: string };
   previousJobIds?: string[];
+  modelRevision?: number;
   layout: 'split' | 'chat' | 'dashboard';
   narrowPane: 'chat' | 'dashboard';
 }
@@ -93,8 +97,28 @@ export function startFleet(): FleetView {
 }
 
 export function fleetPreferences(view: FleetView): FleetView {
+  const preferenceFields = new Set(view.snapshot?.fields
+    .filter(({ kind }) => kind !== 'text').map(({ id }) => id) ?? []);
+  const filters = Object.fromEntries(Object.entries(view.query.filters).filter(([id]) => preferenceFields.has(id)));
+  const page = Object.keys(filters).length === Object.keys(view.query.filters).length ? view.query.page : 1;
   return {
-    query: { templateId: 'fleet-maintenance', shopId: view.query.shopId, page: Object.keys(view.query.filters).length ? 1 : view.query.page, filters: {}, sort: view.query.sort },
+    query: { templateId: 'fleet-maintenance', shopId: view.query.shopId, page, filters, sort: view.query.sort },
     layout: view.layout, narrowPane: view.narrowPane,
   };
+}
+
+export function fleetOperations(previous: FleetQuery, current: FleetQuery): FleetOperation[] {
+  const operations: FleetOperation[] = [];
+  for (const field of new Set([...Object.keys(previous.filters), ...Object.keys(current.filters)])) {
+    const old = previous.filters[field];
+    const next = current.filters[field] as { operator?: string } | undefined;
+    if (JSON.stringify(old) === JSON.stringify(next)) continue;
+    if (!next) operations.push({ kind: 'clear_filters', field });
+    else operations.push({ kind: 'set_filters', field, mode: field === 'assignee' ? 'equals' : next.operator! });
+  }
+  if (previous.sort?.field !== current.sort?.field || previous.sort?.direction !== current.sort?.direction) {
+    const field = current.sort?.field ?? previous.sort?.field;
+    if (field) operations.push({ kind: 'set_sort', field, mode: current.sort?.direction ?? 'default' });
+  }
+  return operations;
 }

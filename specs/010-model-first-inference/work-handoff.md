@@ -59,3 +59,15 @@ The PoC timing covers inference. For the work dashboard, measure acknowledgement
 Record a structured event when a filter or sort takes effect. Include the dashboard identifier, whether the user acted through the UI or chat, the operation, the field identifier, and the filter operator or sort direction. This lets the team answer questions such as how often people filter the due-date field through chat. Use Application Insights custom events where it is already the approved telemetry destination. [Application Insights custom events](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-add-modify#send-custom-events)
 
 Process user prompts to answer the turn and keep them out of stored telemetry and evaluation traces. Keep raw filter values, conversation history, model replies, and request and response bodies out of those records too. A text filter can be counted without saving its search terms. Use synthetic prompts for MLflow evals, and check transcript storage, automatic tracing, and request logging against the applicable rules before rollout.
+
+## Fleet dashboard example
+
+The personal PoC has a second chat-attached dashboard, Fleet maintenance. The synthetic data has service jobs with checklist steps and parts orders. Use it to test whether the existing work UI can attach a dashboard, track compound edits, and open detail while preserving the queue. The status rules and display design should come from the work data product and Figma.
+
+Start with a read-only work slice. The backend needs scoped parent rows, related children, and a distinct assignee search covering the full authorized result set. When a user types a display name, resolve the name to stable IDs at the data boundary. Apply filters and sort before paging. Ask which person to use if more than one permitted person matches. Explicit “starts with” or “contains” may select every eligible match.
+
+The model returns a single typed plan. For “Morgan Lee, latest due first, then open the first job,” the model can produce an assignee selector, sort, and relative open. Resolve the name and validate the operations in the API. Commit the new queue first, then open the selected job. The app can retry a failed detail request without rerunning the filter and sort. The work AI service can provide the plan through the same boundary. [Fleet dashboard contract](../011-fleet-maintenance/contracts/dashboard.md)
+
+Log only committed operation, field, source, and approved operator or direction. Exclude prompts, names and IDs, search terms, and reply content. The PoC uses Cosmos to store those events. The same event fields can be used in Application Insights if approved at work.
+
+The Fleet MLflow suite uses only synthetic conversations. It records exact action and state correctness, wrong actions, latency, and live usage. The offline replay passed 59 turns with zero wrong actions using recorded plans. This verifies the C# behavior. Model quality requires the budgeted live run. [Fleet eval commands](../../e2e/maintenance-eval/README.md) · [Fleet evidence](../011-fleet-maintenance/evidence.md)

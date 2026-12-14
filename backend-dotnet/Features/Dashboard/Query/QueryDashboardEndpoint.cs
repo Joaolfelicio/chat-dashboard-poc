@@ -53,7 +53,7 @@ internal static class QueryDashboardEndpoint
                 {
                     return Invalid("Omit the dashboard projection for Fleet maintenance.");
                 }
-                return MaintenanceQueryEndpoint.Read(
+                return await MaintenanceQueryEndpoint.Read(
                     context,
                     Decode<MaintenanceQuery>(body),
                     maintenance

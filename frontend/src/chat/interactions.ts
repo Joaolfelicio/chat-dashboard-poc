@@ -1,5 +1,5 @@
 import { interpret, loadDashboard, loadDashboardRows, loadTrip } from '../api/client';
-import type { ActionKind, AssistantSource, DashboardAction, FilterSet } from '../api/contracts';
+import type { ActionKind, AssistantSource, DashboardAction, FilterSet, FleetOperation } from '../api/contracts';
 import { hasSameDashboardFilters, isSameQuery, reduceActions } from '../dashboard/actions';
 import type { ChatSession, DashboardView, ReplyTiming } from './session';
 
@@ -14,10 +14,9 @@ export interface Interaction {
   submittedRequest: SubmittedRequest;
 }
 
-export interface CommitNotice {
-  interaction: Interaction;
-  actionKinds: ActionKind[];
-}
+export type CommitNotice =
+  | { interaction: Interaction; actionKinds: ActionKind[] }
+  | { interactionId: string; source: 'ui' | 'chat'; fromSuggestion?: boolean; operations: FleetOperation[] };
 
 type Outcome = { message: string; assistantSource?: AssistantSource; replyTiming?: ReplyTiming } & (
   | { kind: 'feedback' }

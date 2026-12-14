@@ -4,10 +4,11 @@ import type { FleetSnapshot, FleetStatus, FleetView } from '../chat/fleetState';
 import { MaintenanceFilters, type FleetQueryChange } from './MaintenanceFilters';
 import { MaintenanceDetails, type MaintenanceJobDetail, maintenanceDue as due, maintenanceStatusLabels as labels } from './MaintenanceDetails';
 
-export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed, requestedDetail, clearDetail }: {
+export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed, requestedDetail, clearDetail, onShop }: {
   snapshot?: FleetSnapshot;
   requestedDetail?: FleetView['requestedDetail'];
   clearDetail: () => void;
+  onShop: (id: string) => void;
   showChat: () => void;
   expanded: boolean;
   toggleLayout: () => void;
@@ -57,7 +58,11 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
       <div>
         <button type="button" className="narrow-control" onClick={showChat}>Chat</button>
         <h2>Fleet maintenance</h2>
-        {snapshot && <p className="muted">{snapshot.shopName}</p>}
+        {snapshot && (snapshot.availableShops.length > 1
+          ? <label>Shop <select value={snapshot.shopId} onChange={(event) => onShop(event.target.value)}>
+            {snapshot.availableShops.map((shop) => <option value={shop.id} key={shop.id}>{shop.displayName}</option>)}
+          </select></label>
+          : <p className="muted">{snapshot.shopName}</p>)}
       </div>
       <button type="button" className="wide-control" onClick={toggleLayout}>{expanded ? 'Split view' : 'Expand dashboard'}</button>
     </header>
@@ -115,5 +120,5 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
         </nav>
       </section>
     </>}
-  </section>{detail && <MaintenanceDetails detail={detail} close={close} />}</>;
+  </section>{detail && <MaintenanceDetails key={detail.id} detail={detail} close={close} />}</>;
 }

@@ -92,7 +92,7 @@ stage() {
     jq -er --arg env "$app-env" 'map(select(.name==$env)) | length')"
   jq -e --argjson existing "$existing" '.limit > 0 and ($existing == 1 or .currentValue < .limit)' <<< "$quota" >/dev/null
 
-  local foundation registry_server registry image metadata seed_report
+  local foundation registry_server registry image metadata seed_report fleet_seed_report
   foundation="$(az deployment group create --name "pilot-foundation-$GITHUB_RUN_ID" \
     --resource-group "$group" --template-file infra/main.bicep --parameters \
     "prefix=$app" "location=$location" "repositorySubject=$PILOT_REPOSITORY_SUBJECT" \
@@ -116,6 +116,9 @@ stage() {
   cargo build --locked --manifest-path backend/Cargo.toml --bin pilot-data
   seed_report="$(retry infra/seed-trips.sh)"
   jq -e '.datasetId == "bike-share-v1" and .verified == 996' <<< "$seed_report" >/dev/null
+
+  fleet_seed_report="$(retry node infra/seed-maintenance.mjs)"
+  jq -e '.datasetId == "fleet-maintenance-v1" and .verified == 112 and .byShop["shop-north"] == 111 and .byShop["shop-south"] == 1' <<< "$fleet_seed_report" >/dev/null
 
   local apps state previous fqdn revision label candidate luna_stage_revision=""
   apps="$(az containerapp list --resource-group "$group" --only-show-errors -o json)"
@@ -151,10 +154,10 @@ stage() {
     --arg revision "$revision" --arg previous "$previous" --arg label "$label" --arg image "$image" --arg runtime "$runtime" \
     --arg operation "$operation" --arg assistantProvider "$assistant_provider" --arg commit "$GITHUB_SHA" --arg runId "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
     --arg benchmarkClientId "$(foundation_value benchmarkClientId)" \
-    --argjson seed "$seed_report" \
+    --argjson seed "$seed_report" --argjson fleetSeed "$fleet_seed_report" \
     '{app:$app,group:$group,candidateUrl:$candidateUrl,publicUrl:$publicUrl,revision:$revision,
       previous:$previous,label:$label,image:$image,runtime:$runtime,operation:$operation,assistantProvider:$assistantProvider,commit:$commit,runId:$runId,attempt:$attempt,
-      benchmarkClientId:$benchmarkClientId,seed:$seed}' > "$output"
+      benchmarkClientId:$benchmarkClientId,seed:$seed,fleetSeed:$fleetSeed}' > "$output"
   printf 'Target for automated verification: %s\n' "$candidate"
 }
 

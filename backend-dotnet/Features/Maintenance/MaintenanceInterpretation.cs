@@ -207,6 +207,13 @@ internal static class MaintenanceInterpretation
             text,
             mode
         );
+        if (mode == "person" && step.Value.ValueKind == JsonValueKind.String)
+        {
+            var team = step.Value.GetString()?.Trim();
+            matches = matches
+                .Where(person => StringComparer.OrdinalIgnoreCase.Equals(person.TeamLabel, team))
+                .ToArray();
+        }
         if (matches.Length == 0)
         {
             return (null, "No eligible assignees match that name.");

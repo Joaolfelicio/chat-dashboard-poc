@@ -24,7 +24,7 @@ internal static class MaintenanceAssigneesEndpoint
             )
         );
 
-    private static IResult Resolve(
+    private static async Task<IResult> Resolve(
         HttpContext context,
         AssigneeRequest query,
         MaintenanceAccess? access
@@ -40,7 +40,10 @@ internal static class MaintenanceAssigneesEndpoint
         {
             return Invalid("The assignee search is invalid.");
         }
-        if (access?.View(query.ShopId) is not { } scope)
+        if (
+            access is null
+            || await access.ViewAsync(query.ShopId, context.RequestAborted) is not { } scope
+        )
         {
             return Error(404, "not_found", "This shop is unavailable.");
         }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { AdoptionEvent } from '../api/contracts';
+import { fleetOperations, startFleet } from '../chat/fleetState';
 import type { CommitNotice } from '../chat/interactions';
 import { createAdoptionQueue } from './adoption';
 
@@ -37,6 +38,37 @@ describe('tab adoption queue', () => {
       actionKinds: ['set_filters', 'set_page'],
     });
     expect(JSON.stringify(transmit.mock.calls[0][0])).not.toContain('Private search text');
+    queue.dispose();
+  });
+
+  it('records only the approved field metadata for a committed Fleet change', async () => {
+    const transmit = vi.fn(async (_event: AdoptionEvent) => {});
+    const queue = createAdoptionQueue(storage(), transmit);
+    const previous = startFleet().query;
+    const current = {
+      ...previous, filters: {
+        assignee: { scope: 'any', personIds: ['private-person-marker'] },
+        title: { operator: 'contains', value: 'private-search-marker' },
+      },
+      sort: { field: 'dueDate', direction: 'descending' as const },
+    };
+    const operations = fleetOperations(previous, current);
+    expect(fleetOperations(current, current)).toEqual([]);
+    const committed = { interactionId: 'fleet-event', source: 'ui' as const, operations };
+    queue.enqueue(committed);
+    queue.enqueue(committed);
+    await vi.runAllTimersAsync();
+    expect(transmit).toHaveBeenCalledTimes(1);
+    const recorded = transmit.mock.calls[0][0];
+    expect(recorded).toMatchObject({
+      templateId: 'fleet-maintenance', source: 'ui',
+      operations: [
+        { kind: 'set_filters', field: 'assignee', mode: 'equals' },
+        { kind: 'set_filters', field: 'title', mode: 'contains' },
+        { kind: 'set_sort', field: 'dueDate', mode: 'descending' },
+      ],
+    });
+    expect(JSON.stringify(recorded)).not.toContain('private-');
     queue.dispose();
   });
 

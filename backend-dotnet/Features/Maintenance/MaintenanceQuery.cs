@@ -42,7 +42,10 @@ internal sealed record MaintenanceResult(
     Dictionary<string, JsonElement> Filters,
     MaintenanceSort? Sort,
     MaintenanceField[] Fields
-);
+)
+{
+    public MaintenanceShop[]? AvailableShops { get; init; }
+}
 
 internal static class MaintenanceQueue
 {

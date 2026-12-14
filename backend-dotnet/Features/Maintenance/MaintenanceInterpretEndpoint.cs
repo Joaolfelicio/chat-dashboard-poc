@@ -30,7 +30,10 @@ internal static class MaintenanceInterpretEndpoint
         {
             return Invalid("The Fleet conversation state is invalid.");
         }
-        if (access?.View(dashboard.ShopId) is not { } scope)
+        if (
+            access is null
+            || await access.ViewAsync(dashboard.ShopId, context.RequestAborted) is not { } scope
+        )
         {
             return Error(404, "not_found", "This shop is unavailable.");
         }

@@ -321,6 +321,15 @@ internal sealed class MaintenanceFields
 
     private sealed record RawCriterion(string Operator, JsonElement Value, JsonElement Upper);
 
+    internal static bool AllowsOperator(MaintenanceField field, string? operation) =>
+        operation == "missing"
+        || field.Kind switch
+        {
+            "text" => operation is "contains" or "equals",
+            "choice" => operation == "equals",
+            _ => operation is "equals" or "atLeast" or "atMost" or "between",
+        };
+
     private sealed record Criterion(string Operator, IComparable? Value, IComparable? Upper)
     {
         internal static Criterion Parse(MaintenanceField field, RawCriterion filter)
@@ -333,14 +342,9 @@ internal sealed class MaintenanceFields
             {
                 return new("missing", null, null);
             }
-            var permitted = field.Kind switch
-            {
-                "text" => filter.Operator is "contains" or "equals",
-                "choice" => filter.Operator == "equals",
-                _ => filter.Operator is "equals" or "atLeast" or "atMost" or "between",
-            };
             if (
-                !permitted
+                filter.Operator == "missing"
+                || !AllowsOperator(field, filter.Operator)
                 || (
                     filter.Operator != "between"
                     && filter.Upper.ValueKind != JsonValueKind.Undefined

@@ -1,0 +1,87 @@
+name: Fleet model evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      split:
+        description: Synthetic conversation split
+        type: choice
+        options: [holdout, tuning, all]
+        default: holdout
+      preflight:
+        description: Verified model access and evaluation budget
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-evaluation
+  cancel-in-progress: false
+
+jobs:
+  fleet:
+    if: github.ref == 'refs/heads/main' && inputs.preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ASSISTANT_PROVIDER: structured
+      AZURE_CORE_OUTPUT: none
+      FOUNDRY_PREFLIGHT: verified
+      FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
+      FOUNDRY_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
+      FOUNDRY_DEPLOYMENT: ${{ vars.LUNA56_ROUTER_DEPLOYMENT }}
+      FOUNDRY_MAX_REQUESTS: '60'
+      MODEL_INPUT_USD: ${{ vars.LUNA56_ROUTER_INPUT_USD_PER_MILLION }}
+      MODEL_OUTPUT_USD: ${{ vars.LUNA56_ROUTER_OUTPUT_USD_PER_MILLION }}
+      EVAL_SPLIT: ${{ inputs.split }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build the fixture-backed C# API and lock the evaluator
+        run: |
+          dotnet build backend-dotnet
+          python -m pip install uv==0.13.13
+          uv --project e2e/maintenance-eval sync --locked
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.EVAL_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.EVAL_AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Replay synthetic Fleet conversations
+        run: |
+          set -euo pipefail
+          FOUNDRY_ENTRA_TOKEN="$(az account get-access-token --resource 'https://ai.azure.com/' --query accessToken --output tsv)"
+          test -n "$FOUNDRY_ENTRA_TOKEN"
+          echo "::add-mask::$FOUNDRY_ENTRA_TOKEN"
+          export FOUNDRY_ENTRA_TOKEN
+          dotnet run --no-build --project backend-dotnet --no-launch-profile -- --urls http://127.0.0.1:18105 &
+          server=$!
+          unset FOUNDRY_ENTRA_TOKEN
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18105/healthz
+          rates=()
+          if [[ -n "$MODEL_INPUT_USD" && -n "$MODEL_OUTPUT_USD" ]]; then
+            rates+=(--input-usd "$MODEL_INPUT_USD" --output-usd "$MODEL_OUTPUT_USD")
+          fi
+          uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
+            --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats 3 --max-calls "$FOUNDRY_MAX_REQUESTS" \
+            --output "$RUNNER_TEMP/fleet-eval" "${rates[@]}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fleet-model-scores
+          path: ${{ runner.temp }}/fleet-eval/scores.json
+          if-no-files-found: ignore
+          retention-days: 7

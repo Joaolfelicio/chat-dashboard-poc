@@ -1,0 +1,171 @@
+"""Run counted Fleet conversations against recorded plans or a configured app."""
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import time
+from urllib.parse import urlsplit
+
+import mlflow
+
+from scorers import score
+
+HERE = Path(__file__).parent
+EMPTY = {"templateId": "fleet-maintenance", "shopId": "shop-north", "page": 1, "filters": {}}
+STEP_KEYS = ("field", "operator", "value", "upper", "scope", "text", "mode", "number")
+
+
+def stub_turn(process, viewer, request, steps):
+    model_plan = {"steps": [{**dict.fromkeys(STEP_KEYS), **step} for step in steps]}
+    process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": model_plan}) + "\n")
+    process.stdin.flush()
+    line = process.stdout.readline()
+    if not line:
+        raise RuntimeError("The C# replay runner ended before returning a result.")
+    result = json.loads(line)
+    return result["proposal"], result["snapshot"], None, None, None
+
+
+def live_request(base, method, route, payload):
+    token = os.environ.get("FLEET_EVAL_BEARER")
+    headers = ['Content-Type: application/json', 'Accept: application/json']
+    if token:
+        headers.append(f"Authorization: Bearer {token}")
+    config = [f'url = {json.dumps(base + route)}', f'request = {json.dumps(method)}']
+    config += [f'header = {json.dumps(header)}' for header in headers]
+    config.append(f'data-binary = {json.dumps(json.dumps(payload, separators=(",", ":")))}')
+    info = "\n%{http_version}|%header{assistant-input-tokens}|%header{assistant-output-tokens}"
+    curl = ["curl", "--config", "-", "--fail", "--silent", "--show-error", "--max-time", "30", "--write-out", info]
+    if urlsplit(base).scheme == "https":
+        curl.append("--http2")
+    reply = subprocess.run(curl, input="\n".join(config) + "\n", text=True, capture_output=True, check=True).stdout
+    body, metadata = reply.rsplit("\n", 1)
+    protocol, input_tokens, output_tokens = metadata.split("|")
+    usage = {"input": int(input_tokens), "output": int(output_tokens)} if input_tokens and output_tokens else None
+    if method == "QUERY" and urlsplit(base).scheme == "https" and protocol != "2":
+        raise RuntimeError("The Fleet pilot requires HTTP/2 for dashboard queries.")
+    return json.loads(body), usage
+
+
+def live_turn(base, request):
+    started = time.perf_counter()
+    proposal, usage = live_request(base, "POST", "/api/assistant/interpret", request)
+    inference_ms = (time.perf_counter() - started) * 1000
+    started = time.perf_counter()
+    snapshot, _ = live_request(base, "QUERY", "/api/dashboard", proposal.get("query") or request["dashboard"])
+    query_ms = (time.perf_counter() - started) * 1000
+    return proposal, snapshot, inference_ms, query_ms, usage
+
+
+def percentile(values, fraction):
+    return sorted(values)[math.ceil(len(values) * fraction) - 1]
+
+
+def cases_for(split):
+    return [row for line in (HERE / "cases.jsonl").read_text().splitlines() if line.strip()
+            and (row := json.loads(line)) and (split == "all" or row["split"] == split)]
+
+
+def run(args):
+    cases = cases_for(args.split)
+    budgeted = sum(len(case["turns"]) * (args.repeats if case.get("critical") else 1) for case in cases)
+    if args.live:
+        host = urlsplit(args.live)
+        if host.scheme != "https" and not (host.scheme == "http" and host.hostname in {"localhost", "127.0.0.1"}):
+            raise SystemExit("Use HTTPS for a remote Fleet eval endpoint.")
+        if host.path not in ("", "/") or host.username or host.password or host.query or host.fragment:
+            raise SystemExit("Supply the app origin only.")
+        if not args.max_calls or budgeted > args.max_calls:
+            raise SystemExit(f"The selection needs {budgeted} model calls. Supply an explicit sufficient --max-calls.")
+        if any(case.get("viewerId", "person-alex") != "person-alex" for case in cases):
+            raise SystemExit("The live pilot replays only the owner scenario.")
+    process = subprocess.Popen(shlex.split(args.stub), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) if args.stub else None
+    try:
+        return evaluate(args, cases, process)
+    finally:
+        if process:
+            process.stdin.close()
+            process.wait(timeout=10)
+
+
+def evaluate(args, cases, process):
+    results = []
+    for case in cases:
+        for run_number in range(1, (args.repeats if case.get("critical") else 1) + 1):
+            view = {**EMPTY, **case.get("initial", {})}
+            history = []
+            references = None
+            for number, turn in enumerate(case["turns"], 1):
+                request = {
+                    "templateId": "fleet-maintenance", "message": turn["prompt"], "dashboard": view,
+                    "recentMessages": history[-6:], "previousJobIds": references,
+                }
+                started = time.perf_counter()
+                result = stub_turn(process, case.get("viewerId", "person-alex"), request, turn["plan"]) if process else \
+                    live_turn(args.live.rstrip("/"), request)
+                duration_ms = (time.perf_counter() - started) * 1000
+                proposal, snapshot, inference_ms, query_ms, usage = result
+                if proposal.get("query"):
+                    view = {**proposal["query"], "filters": snapshot["filters"], "sort": snapshot.get("sort")}
+                if proposal.get("answerJobIds") is not None:
+                    references = proposal["answerJobIds"]
+                history += [{"role": "user", "text": turn["prompt"]}, {"role": "assistant", "text": proposal.get("message", "")}]
+                results.append({
+                    "case": case["id"], "split": case["split"], "turn": number, "repeat": run_number,
+                    "durationMs": duration_ms, "inferenceMs": inference_ms, "queryMs": query_ms, "usage": usage,
+                    **score(turn["expect"], proposal, snapshot, view),
+                })
+    counts = len(results)
+    metrics = {
+        "turns": counts,
+        "accuracy": sum(item["passed"] for item in results) / counts,
+        "wrong_actions": sum(item["wrongAction"] for item in results),
+    }
+    for key in ("durationMs", "inferenceMs", "queryMs"):
+        series = [item[key] for item in results if item[key] is not None]
+        if series:
+            metrics[key + "_p50"] = percentile(series, .50)
+            metrics[key + "_p95"] = percentile(series, .95)
+    usage = [item["usage"] for item in results if item["usage"] is not None]
+    if usage:
+        metrics["input_tokens"] = sum(item["input"] for item in usage)
+        metrics["output_tokens"] = sum(item["output"] for item in usage)
+        if args.input_usd is not None and args.output_usd is not None:
+            metrics["estimated_usd"] = (
+                metrics["input_tokens"] * args.input_usd + metrics["output_tokens"] * args.output_usd
+            ) / 1_000_000
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "scores.json").write_text(json.dumps({"metrics": metrics, "turns": results}, indent=2) + "\n")
+    mlflow.set_tracking_uri(f"sqlite:///{args.output.resolve() / 'mlflow.sqlite'}")
+    if mlflow.get_experiment_by_name("fleet-maintenance") is None:
+        mlflow.create_experiment("fleet-maintenance", artifact_location=(args.output.resolve() / "artifacts").as_uri())
+    mlflow.set_experiment("fleet-maintenance")
+    with mlflow.start_run(run_name=f"{'live' if args.live else 'stub'}-{args.split}"):
+        mlflow.log_params({"split": args.split, "critical_repeats": args.repeats, "mode": "live" if args.live else "stub"})
+        mlflow.log_metrics(metrics)
+        mlflow.log_artifact(str(args.output / "scores.json"))
+    print(json.dumps(metrics))
+    for record in results:
+        if not record["passed"]:
+            print(record["case"], record["turn"], [name for name, passed in record["checks"].items() if not passed])
+    return 0 if metrics["accuracy"] >= args.min_accuracy and metrics["wrong_actions"] <= args.max_wrong_actions else 1
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--stub", help="Build and pass the C# replay command, with --fleet-plan-stdio.")
+    mode.add_argument("--live", help="Origin of the app with a configured model. Optional bearer stays in FLEET_EVAL_BEARER.")
+    parser.add_argument("--split", choices=["all", "tuning", "holdout"], default="all")
+    parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)
+    parser.add_argument("--max-calls", type=int)
+    parser.add_argument("--input-usd", type=float, help="Configured input price per million tokens.")
+    parser.add_argument("--output-usd", type=float, help="Configured output price per million tokens.")
+    parser.add_argument("--min-accuracy", type=float, default=1)
+    parser.add_argument("--max-wrong-actions", type=int, default=0)
+    parser.add_argument("--output", type=Path, required=True)
+    raise SystemExit(run(parser.parse_args()))

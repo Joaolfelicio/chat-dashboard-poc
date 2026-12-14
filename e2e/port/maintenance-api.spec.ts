@@ -86,3 +86,18 @@ test('empty scoped matches are distinguished from denied or malformed requests',
   expect((await search({ ...query, scope: 'person' })).status()).toBe(422);
   expect((await request.post('/api/dashboard/assignees', { data: query })).status()).toBe(405);
 });
+
+test('Fleet adoption accepts operations and rejects values, unknown fields, and conflicting replays', async ({ request }) => {
+  const body = {
+    templateId: 'fleet-maintenance',
+    interactionId: crypto.randomUUID(), sessionId: crypto.randomUUID(),
+    occurredAt: '2026-06-18T16:00:00Z', source: 'chat', actionKinds: ['set_filters', 'set_sort'],
+    operations: [{ kind: 'set_filters', field: 'assignee', mode: 'equals' }, { kind: 'set_sort', field: 'dueDate', mode: 'ascending' }],
+  };
+  const post = (data: object) => request.post('/api/analytics/interactions', { data });
+  expect((await post(body)).status()).toBe(204);
+  expect((await post(body)).status()).toBe(204);
+  expect((await post({ ...body, operations: [{ ...body.operations[0], value: 'private marker' }, body.operations[1]] })).status()).toBe(422);
+  expect((await post({ ...body, operations: [{ ...body.operations[0], field: 'private marker' }, body.operations[1]] })).status()).toBe(422);
+  expect((await post({ ...body, operations: [body.operations[0], { ...body.operations[1], mode: 'descending' }] })).status()).toBe(409);
+});

@@ -1,6 +1,6 @@
 # Fleet maintenance verification
 
-These are run steps for the implementation milestone. The base repository can run the existing suites now. Fleet fixtures, cases, and the calibration command for MLflow are deliverables to add during implementation.
+Use the fictional Fleet dataset to exercise queues, filters, job details, and model plans before a release.
 
 ## Local setup
 
@@ -34,7 +34,7 @@ npm --prefix frontend run build
 npm --prefix e2e exec -- playwright test --config e2e/port.config.ts
 ```
 
-For MLflow, the expected runner is a thin Python entry point under `e2e/maintenance-eval/`. Use an isolated Python environment with pinned dependencies, a local disposable tracking directory, and a local test URL. Run the same synthetic dataset against the stub for CI and against live model-backed interpretation only when explicitly dispatched. Document the runnable command once the harness and lockfile are added.
+The [Fleet eval README](../../e2e/maintenance-eval/README.md) covers the offline MLflow command and the manually dispatched live workflow. The local app needs a configured model for interactive chat. The offline suite exercises the same C# plan validator and executor with recorded plans.
 
 Merge deploys directly to the owner-only PoC through the existing pipeline, which provisions and seeds the synthetic Cosmos container. After deployment, verify fixture counts and authorization, literal QUERY through HTTP/2, detail retrieval, and a read-only chat reply without raw text leakage. Run a budgeted live model replay and attach the reviewed results. Confirm the old Bike-share routes and data remain available.
 

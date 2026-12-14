@@ -12,7 +12,7 @@ internal static class MaintenanceDetailsEndpoint
                 Read(context, shopId, jobId, access)
         );
 
-    private static IResult Read(
+    private static async Task<IResult> Read(
         HttpContext context,
         string shopId,
         string jobId,
@@ -21,7 +21,8 @@ internal static class MaintenanceDetailsEndpoint
     {
         context.Response.Headers.CacheControl = "no-store";
         if (
-            access?.View(shopId) is not { } scope
+            access is null
+            || await access.ViewAsync(shopId, context.RequestAborted) is not { } scope
             || scope.Jobs.FirstOrDefault(job => job.Id == jobId) is not { } job
         )
         {

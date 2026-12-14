@@ -39,16 +39,21 @@ assert not auth["login"]["tokenStore"]["enabled"]
 store = resource("cosmos", "databaseAccounts")["properties"]
 assert store["disableLocalAuth"] and store["enableFreeTier"]
 assert resource("cosmos", "sqlDatabases")["properties"]["options"]["throughput"] == 400
-trips = resource("cosmos", "containers")["properties"]["resource"]
-adoption = resource("cosmos", "containers", 1)["properties"]["resource"]
+cosmos = json.loads((directory / "cosmos.json").read_text())
+containers = {
+    entry["properties"]["resource"]["id"]: entry["properties"]["resource"]
+    for entry in cosmos["resources"] if entry["type"].endswith("/containers")
+}
+trips, adoption, maintenance = (containers[name] for name in ("trips", "adoption", "maintenance"))
 assert trips["partitionKey"]["paths"] == ["/datasetId"]
 assert adoption["partitionKey"]["paths"] == ["/pilotId"]
+assert maintenance["partitionKey"]["paths"] == ["/shopId"]
 assert "defaultTtl" not in adoption
 assert [[(path["path"], path["order"]) for path in index] for index in trips["indexingPolicy"]["compositeIndexes"]] == [
     [("/durationMinutes", "ascending"), ("/tripId", "ascending")],
     [("/durationMinutes", "descending"), ("/tripId", "ascending")],
 ]
-assert all(container["indexingPolicy"]["includedPaths"] == [{"path": "/*"}] for container in [trips, adoption])
+assert all(container["indexingPolicy"]["includedPaths"] == [{"path": "/*"}] for container in [trips, adoption, maintenance])
 
 registry = resource("main", "registries")["properties"]
 assert not registry["adminUserEnabled"] and not registry["anonymousPullEnabled"]

@@ -40,6 +40,7 @@ internal static class MaintenanceIntentContract
         Use assignee with text (name or fragment), scope (any, job, checklist, partsOrder), and mode.
         Mode person requests one person; startsWith and contains are only for explicit name groups.
         If the user picks a person after clarification, keep the scope from the clarification and use the full name.
+        For an explicitly chosen team label, put the team label in value. Otherwise leave value null on assignee steps.
         Use sort with field and mode (ascending or descending); use clearSort to restore default ordering.
         For page use number, or mode next/previous. Resolve open after the requested queue changes.
         Use open with exact job ID in text, or a mode first or previous with one-based number.
@@ -62,9 +63,28 @@ internal static class MaintenanceIntentContract
                 new
                 {
                     request.Message,
-                    request.Dashboard,
+                    dashboard = new
+                    {
+                        request.Dashboard.Page,
+                        request.Dashboard.Sort,
+                        filters = request.Dashboard.Filters.ToDictionary(
+                            pair => pair.Key,
+                            pair =>
+                                pair.Key == "assignee"
+                                    ? JsonSerializer.SerializeToElement(
+                                        new
+                                        {
+                                            scope = pair.Value.GetProperty("scope").GetString(),
+                                            selectedCount = pair
+                                                .Value.GetProperty("personIds")
+                                                .GetArrayLength(),
+                                        }
+                                    )
+                                    : pair.Value
+                        ),
+                    },
                     request.RecentMessages,
-                    request.PreviousJobIds,
+                    previousResultCount = request.PreviousJobIds?.Length ?? 0,
                     today,
                     fields = MaintenanceFields.Definitions,
                 },

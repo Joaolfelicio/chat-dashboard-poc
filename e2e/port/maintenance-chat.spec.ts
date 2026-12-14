@@ -44,6 +44,11 @@ test('compound chat edits sync before opening and retry only the detail', async 
   let release = () => {};
   const hold = new Promise<void>(resolve => { release = resolve; });
   let queries = 0;
+  const events: unknown[] = [];
+  await page.route('**/api/analytics/interactions', async (route) => {
+    events.push(route.request().postDataJSON());
+    await route.fulfill({ status: 204 });
+  });
   await page.route('**/api/dashboard', async (route) => {
     queries++;
     await hold;
@@ -64,4 +69,36 @@ test('compound chat edits sync before opening and retry only the detail', async 
   await page.getByRole('button', { name: 'Retry detail' }).click();
   await expect(page.getByRole('complementary', { name: 'Bike 100' })).toBeVisible();
   expect(queries).toBe(1);
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
+    templateId: 'fleet-maintenance', source: 'chat', actionKinds: ['set_filters', 'set_sort'],
+    operations: [
+      { kind: 'set_filters', field: 'assignee', mode: 'equals' },
+      { kind: 'set_sort', field: 'dueDate', mode: 'descending' },
+    ],
+  });
+  expect(JSON.stringify(events)).not.toContain('person-morgan');
+});
+
+test('ambiguous assignee response stays read-only after the dashboard changes', async ({ page, isMobile }) => {
+  await page.route('**/api/assistant/interpret', (route) => route.fulfill({
+    json: { message: 'Which Morgan? Morgan Lee (Repairs), Morgan Taylor (Parts).' },
+  }), { times: 1 });
+  const composer = page.getByRole('textbox', { name: 'Message' });
+  await composer.fill('Morgan, latest due first');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText(/Which Morgan/)).toBeVisible();
+  if (isMobile) await page.getByRole('button', { name: 'Show dashboard', exact: true }).click();
+  await expect(page.getByText('111 jobs')).toBeVisible();
+  await expect(page.getByLabel('Sort field')).toHaveValue('');
+  await page.getByLabel('Sort field').selectOption('dueDate');
+  await expect(page.getByLabel('Sort field')).toHaveValue('dueDate');
+  if (isMobile) await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.route('**/api/assistant/interpret', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ recentMessages: [], dashboard: { sort: { field: 'dueDate' } } });
+    await route.fulfill({ json: { message: 'Which assignee should I filter by?' } });
+  }, { times: 1 });
+  await composer.fill('that one');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Which assignee should I filter by?')).toBeVisible();
 });

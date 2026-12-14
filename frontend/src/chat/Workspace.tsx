@@ -11,7 +11,7 @@ import { ChatList } from './ChatList';
 import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
 import { type ChatSession, type DashboardView, type ReplyTiming, makeMessage, newChat, startingView } from './session';
 import { persistWorkspace, restoreWorkspace } from './sessionStorage';
-import { startFleet, type FleetQuery, type FleetView } from './fleetState';
+import { fleetOperations, startFleet, type FleetQuery, type FleetView } from './fleetState';
 
 export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => void }) {
   const [initial] = useState(() => restoreWorkspace(sessionStorage));
@@ -111,10 +111,16 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     try {
       const snapshot = await loadFleetDashboard(query);
       if (fleetReads.current.get(origin) !== id || leavingPage.current) return;
-      updateChat(origin, (item) => item.fleet?.query === view.query ? {
+      if (latest.current.find((item) => item.id === origin)?.fleet?.query !== view.query) return;
+      const committed = { ...query, filters: snapshot.filters, sort: snapshot.sort };
+      updateChat(origin, (item) => ({
         ...item, dashboardRevision: item.dashboardRevision + 1,
-        fleet: { ...item.fleet, query: { ...query, filters: snapshot.filters, sort: snapshot.sort }, snapshot },
-      } : item);
+        fleet: query.shopId === view.query.shopId
+          ? { ...item.fleet!, query: committed, snapshot }
+          : { ...view, query: committed, snapshot, requestedDetail: undefined, previousJobIds: undefined, modelRevision: undefined },
+      }));
+      const operations = fleetOperations(view.query, committed);
+      if (view.snapshot && query.shopId === view.query.shopId && operations.length) onCommit?.({ interactionId: id, source: 'ui', operations });
     } catch (cause) {
       if (fleetReads.current.get(origin) === id && !leavingPage.current) {
         const message = cause instanceof Error ? cause.message : 'Could not load this dashboard.';
@@ -136,7 +142,8 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     const started = performance.now();
     let firstFeedbackMs: number | undefined;
     let firstTextMs: number | undefined;
-    const recent = retry ? current.transcript.slice(0, -1) : current.transcript;
+    const recent = view.modelRevision === current.dashboardRevision
+      ? (retry ? current.transcript.slice(0, -1) : current.transcript) : [];
     const isPending = () => !leavingPage.current && latest.current.find((item) => item.id === chatId)?.pendingInteractionId === interaction.id;
     const stillCurrent = () => isPending() && fleetReads.current.get(chatId) === existingRead
       && latest.current.find((item) => item.id === chatId)?.dashboardRevision === interaction.baseRevision;
@@ -151,7 +158,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       const response = await interpretFleet({
         templateId: 'fleet-maintenance', message: request.text, dashboard: view.query,
         recentMessages: recent.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1500) })),
-        previousJobIds: view.previousJobIds,
+        previousJobIds: view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined,
       }, (event) => {
         if (!stillCurrent()) return;
         firstFeedbackMs ??= performance.now() - started;
@@ -190,12 +197,17 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         dashboardRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
         fleet: {
           ...item.fleet!, query, snapshot,
-          ...(proposal.answerJobIds ? { previousJobIds: proposal.answerJobIds } : {}),
+          modelRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
+          previousJobIds: proposal.answerJobIds ?? (view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined),
           ...(target ? { requestedDetail: { requestId: crypto.randomUUID(), jobId: target }, narrowPane: 'dashboard' as const,
             layout: item.fleet!.layout === 'chat' ? 'split' as const : item.fleet!.layout } : {}),
         },
         transcript: [...item.transcript, { ...makeMessage('assistant', message, response.source), id: `assistant-${interaction.id}`, replyTiming: timing }],
       }));
+      const operations = fleetOperations(view.query, query);
+      if (operations.length) onCommit?.({
+        interactionId: interaction.id, source: 'chat', fromSuggestion: request.fromSuggestion, operations,
+      });
     } catch (cause) {
       if (isPending()) {
         const message = cause instanceof Error ? cause.message : 'Could not interpret this request.';
@@ -390,14 +402,15 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
         obscured={Boolean(detail)}
         apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
-      {showDashboard && activeFleet && <MaintenanceDashboard key={chat.id} snapshot={activeFleet.snapshot} requestedDetail={activeFleet.requestedDetail}
+      {showDashboard && activeFleet && <MaintenanceDashboard key={`${chat.id}-${activeFleet.query.shopId}`} snapshot={activeFleet.snapshot} requestedDetail={activeFleet.requestedDetail}
         clearDetail={() => updateChat(chat.id, (item) => item.fleet
           ? { ...item, fleet: { ...item.fleet, requestedDetail: undefined } } : item)}
         showChat={() => editView({ narrowPane: 'chat' })} expanded={layout === 'dashboard'}
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
         failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, page })}
         onQuery={(changes) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, ...changes, page: 1 })}
-        onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query)} />}
+        onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query)}
+        onShop={(shopId) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, shopId, page: 1, filters: {}, sort: undefined })} /> }
       {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
   </div>;

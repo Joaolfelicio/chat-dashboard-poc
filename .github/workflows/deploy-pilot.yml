@@ -233,6 +233,7 @@ jobs:
           SMOKE_URL: ${{ needs.release.outputs.smoke_url }}
           PILOT_EXPECTED_REVISION: ${{ needs.release.outputs.expected_revision }}
           PILOT_SMOKE_EVIDENCE: release-smoke/protocols.json
+          PILOT_VERIFY_FLEET: ${{ github.event_name == 'push' || inputs.operation == 'deploy' }}
         run: infra/smoke.sh "$SMOKE_URL"
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' || inputs.operation != 'promote'

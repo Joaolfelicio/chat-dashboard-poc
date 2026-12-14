@@ -4,13 +4,16 @@ namespace DashboardPort.Features.Maintenance;
 
 internal static class MaintenanceQueryEndpoint
 {
-    internal static IResult Read(
+    internal static async Task<IResult> Read(
         HttpContext context,
         MaintenanceQuery query,
         MaintenanceAccess? access
     )
     {
-        if (access is null || access.View(query.ShopId) is not { } scope)
+        if (
+            access is null
+            || await access.ViewAsync(query.ShopId, context.RequestAborted) is not { } scope
+        )
         {
             return Error(404, "not_found", "This shop is unavailable.");
         }
@@ -22,7 +25,7 @@ internal static class MaintenanceQueryEndpoint
             }
 
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Ok(result);
+            return Results.Ok(result with { AvailableShops = access.Shops });
         }
         catch (InvalidMaintenanceQuery error)
         {
