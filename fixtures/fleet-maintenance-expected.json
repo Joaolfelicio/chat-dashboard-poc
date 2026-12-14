@@ -1,0 +1,18 @@
+{
+  "asOf": "2026-06-18",
+  "viewerId": "person-alex",
+  "shopId": "shop-north",
+  "counts": {
+    "overdue": 1,
+    "blocked": 1,
+    "atRisk": 1,
+    "dueSoon": 1,
+    "onTrack": 106,
+    "complete": 1
+  },
+  "total": 111,
+  "firstPageJobIds": ["job-40", "job-41", "job-42", "job-43", "job-44", "job-45", "job-46", "job-47", "job-48", "job-49"],
+  "priorityJobIds": ["job-42", "job-43"],
+  "morganJobCount": 100,
+  "blockedOverdueJob": "job-40"
+}

@@ -84,6 +84,16 @@ for check in 'GET /' 'GET /api/trips/1' 'GET /api/analytics/report' 'POST /api/a
   [[ "$(request "$method" "$path")" == 403 ]]
   jq -e '.code == "forbidden"' "$response" >/dev/null
 done
+if [[ "${PILOT_VERIFY_FLEET:-false}" == true ]]; then
+  status="$(request QUERY /api/dashboard --http2 --header 'Content-Type: application/json' \
+    --data '{"templateId":"fleet-maintenance","shopId":"shop-north","page":1,"filters":{"assignee":{"scope":"any","personIds":["person-morgan"]}}}')"
+  [[ "$status" == 200 ]]
+  jq -e '.total == 100 and (.rows | length) == 10 and .rows[0].id == "job-100"' "$response" >/dev/null
+  status="$(request QUERY /api/dashboard --http2 --header 'Content-Type: application/json' \
+    --data '{"templateId":"fleet-maintenance","shopId":"shop-south","page":1,"filters":{}}')"
+  [[ "$status" == 404 ]]
+  printf '%s\n' 'Fleet QUERY verified the authorized partition, filtered queue, and denied shop.'
+fi
 if [[ -n "${PILOT_SMOKE_EVIDENCE:-}" ]]; then
   mkdir -p "$(dirname "$PILOT_SMOKE_EVIDENCE")"
   jq -n --arg url "$url" --arg revision "${PILOT_EXPECTED_REVISION:-}" --argjson full "$full_seconds" --argjson table "$table_seconds" \

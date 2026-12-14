@@ -210,6 +210,11 @@ class ReleaseTest(unittest.TestCase):
         }
 
         files = {
+            "node": """#!/usr/bin/env python3
+import json, sys
+assert sys.argv[1:] == ['infra/seed-maintenance.mjs']
+print(json.dumps({'datasetId': 'fleet-maintenance-v1', 'verified': 112, 'byShop': {'shop-north': 111, 'shop-south': 1}}))
+""",
             "cargo": "#!/usr/bin/env bash\nexit 0\n",
             "docker": """#!/usr/bin/env python3
 import json, os, pathlib, sys

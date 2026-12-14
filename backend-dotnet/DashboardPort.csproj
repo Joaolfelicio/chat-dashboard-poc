@@ -12,5 +12,10 @@
       Link="bike-share-v1.json"
       CopyToOutputDirectory="PreserveNewest"
     />
+    <Content
+      Include="../fixtures/fleet-maintenance-v1.json"
+      Link="fleet-maintenance-v1.json"
+      CopyToOutputDirectory="PreserveNewest"
+    />
   </ItemGroup>
 </Project>

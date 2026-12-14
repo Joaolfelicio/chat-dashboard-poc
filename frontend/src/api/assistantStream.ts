@@ -5,8 +5,8 @@ export interface AssistantUsage {
   outputTokens: number;
 }
 
-interface CompletedInterpretation {
-  proposal: Interpretation;
+interface CompletedInterpretation<T> {
+  proposal: T;
   source?: AssistantSource;
   modelMs?: number;
   usage?: AssistantUsage;
@@ -25,15 +25,15 @@ export class AssistantStreamError extends Error {
   }
 }
 
-export async function readAssistantStream(
+export async function readAssistantStream<T = Interpretation>(
   body: ReadableStream<Uint8Array> | null,
   onProgress: (progress: StreamProgress) => void,
-): Promise<CompletedInterpretation> {
+): Promise<CompletedInterpretation<T>> {
   if (!body) throw new Error('Missing assistant response body.');
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let result: CompletedInterpretation | undefined;
+  let result: CompletedInterpretation<T> | undefined;
   try {
     for (;;) {
       const { done, value } = await reader.read();

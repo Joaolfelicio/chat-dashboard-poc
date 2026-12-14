@@ -4,6 +4,7 @@ using DashboardPort.Features.Assistant.Interpret;
 using DashboardPort.Features.Assistant.Interpret.Decision;
 using DashboardPort.Features.Assistant.Interpret.Structured;
 using DashboardPort.Features.Dashboard.Query;
+using DashboardPort.Features.Maintenance;
 using DashboardPort.Features.Trips.GetDetails;
 using DashboardPort.Http;
 using DashboardPort.Infrastructure;
@@ -17,6 +18,10 @@ if (mode is not ("local" or "pilot" or "hold"))
     throw new InvalidOperationException("Use local, pilot, or hold for APP_MODE.");
 }
 var pilot = mode == "pilot";
+if (pilot)
+{
+    builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+}
 var access = pilot ? PilotAccess.FromConfig(builder.Configuration) : null;
 if (mode != "hold")
 {
@@ -80,6 +85,12 @@ if (mode != "hold")
             {
                 await next(context);
             }
+            catch (MaintenanceStorageException) when (!context.Response.HasStarted)
+            {
+                await JsonRequest
+                    .Error(503, "unavailable", "The maintenance queue is temporarily unavailable.")
+                    .ExecuteAsync(context);
+            }
             catch (TripStorageException) when (!context.Response.HasStarted)
             {
                 await TripsUnavailable().ExecuteAsync(context);
@@ -117,8 +128,17 @@ using var decision =
         : DecisionClient.FromConfig(builder.Configuration, app.Services, pilot);
 if (mode != "hold")
 {
-    QueryDashboardEndpoint.Map(app, cosmos);
-    InterpretMessageEndpoint.Map(app, decision, structured, cosmos);
+    var maintenance = new MaintenanceAccess(
+        MaintenanceFixture.Load(
+            Path.Combine(AppContext.BaseDirectory, "fleet-maintenance-v1.json")
+        ),
+        pilot ? "person-alex" : builder.Configuration["FLEET_LOCAL_VIEWER"] ?? "person-alex",
+        pilot ? new MaintenanceCosmos(app.Services.GetRequiredService<CosmosDocuments>()) : null
+    );
+    QueryDashboardEndpoint.Map(app, cosmos, maintenance);
+    MaintenanceAssigneesEndpoint.Map(app, maintenance);
+    MaintenanceDetailsEndpoint.Map(app, maintenance);
+    InterpretMessageEndpoint.Map(app, decision, structured, cosmos, maintenance);
     GetTripDetailsEndpoint.Map(app, cosmos);
     RecordInteractionEndpoint.Map(app);
 }

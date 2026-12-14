@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using DashboardPort.Features.Maintenance;
 
 namespace DashboardPort.Features.Analytics.RecordInteraction;
 
@@ -17,6 +18,9 @@ internal sealed partial record AdoptionEvent
         "open_trip",
     ];
     private readonly bool? fromSuggestion;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FleetAdoptionOperation[]? Operations { get; init; }
 
     public required Guid InteractionId { get; init; }
     public required Guid SessionId { get; init; }
@@ -37,7 +41,9 @@ internal sealed partial record AdoptionEvent
     internal AdoptionEvent? Normalize()
     {
         if (
-            TemplateId != "bike-share"
+            TemplateId is not ("bike-share" or MaintenanceQuery.Template)
+            || (TemplateId == "bike-share" && Operations is not null)
+            || (TemplateId == MaintenanceQuery.Template && !ValidFleetOperations())
             || Source is not ("ui" or "chat")
             || (Source == "ui" && FromSuggestion.HasValue)
             || ActionKinds is not { Length: >= 1 and <= 6 }
@@ -51,13 +57,29 @@ internal sealed partial record AdoptionEvent
         return this with { OccurredAt = timestamp };
     }
 
+    private bool ValidFleetOperations()
+    {
+        if (
+            Operations is not { Length: > 0 and <= 27 }
+            || Operations.Any(operation => operation is null || !operation.IsAllowed())
+        )
+        {
+            return false;
+        }
+        return ActionKinds is not null
+            && Operations.Select(operation => (operation.Kind, operation.Field)).Distinct().Count()
+                == Operations.Length
+            && Operations.Select(operation => operation.Kind).ToHashSet().SetEquals(ActionKinds);
+    }
+
     internal bool SameMetadata(AdoptionEvent other) =>
         SessionId == other.SessionId
         && OccurredAt == other.OccurredAt
         && TemplateId == other.TemplateId
         && Source == other.Source
         && FromSuggestion == other.FromSuggestion
-        && ActionKinds.SequenceEqual(other.ActionKinds);
+        && ActionKinds.SequenceEqual(other.ActionKinds)
+        && (Operations ?? []).SequenceEqual(other.Operations ?? []);
 
     // Cosmos reports use lexical ranges over the same fixed-width UTC timestamp as the Rust writer.
     internal static string? NormalizeTimestamp(string timestamp, bool requireUtc = false)
@@ -95,4 +117,25 @@ internal sealed partial record AdoptionEvent
         RegexOptions.CultureInvariant
     )]
     private static partial Regex TimestampPattern();
+}
+
+internal sealed record FleetAdoptionOperation(string Kind, string Field)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+
+    internal bool IsAllowed()
+    {
+        var field = MaintenanceFields.Definitions.FirstOrDefault(definition =>
+            definition.Id == Field
+        );
+        return Kind switch
+        {
+            "set_filters" when Field == "assignee" => Mode == "equals",
+            "set_filters" => field is not null && MaintenanceFields.AllowsOperator(field, Mode),
+            "clear_filters" => Mode is null && (field is not null || Field == "assignee"),
+            "set_sort" => field is not null && Mode is "ascending" or "descending" or "default",
+            _ => false,
+        };
+    }
 }

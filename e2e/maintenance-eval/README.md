@@ -1,0 +1,17 @@
+# Fleet maintenance evaluation
+
+The Fleet evaluator records accuracy, wrong actions, and latency in a local MLflow experiment. It checks each synthetic turn against expected filters, sort, page, row order, selected details, or ordered answer references. It also checks that read-only and ambiguous requests preserve the current view. The tuning and holdout cases live in `cases.jsonl`.
+
+Run the offline replay from the repository root with .NET 10, Python 3.12, and uv.
+
+```sh
+dotnet build backend-dotnet-tests
+uv --project e2e/maintenance-eval sync --locked
+uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
+  --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
+  --repeats 3 --output /tmp/fleet-eval
+```
+
+Offline replay checks the C# plan contract and execution using recorded synthetic plans. The **Fleet model evaluation** workflow runs the same assertions on live responses from the configured model through the C# API. Choose the holdout split to measure performance on those cases separately. Critical conversations run three times. The workflow approves at most 60 inference calls for the full selection. Its report includes model request and dashboard query timing, token usage when provided, and a cost estimate when the deployment's rates are configured.
+
+`scores.json` contains case IDs, outcomes, and metrics. The local output directory also contains the SQLite MLflow experiment. The workflows upload the scores only. Use synthetic inputs for both modes.

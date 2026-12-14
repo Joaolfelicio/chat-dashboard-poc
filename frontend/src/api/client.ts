@@ -1,4 +1,6 @@
 import { readAssistantStream, AssistantStreamError, type StreamProgress } from './assistantStream';
+import type { FleetAssigneeOptions, FleetAssignment, FleetInterpretRequest, FleetMatch, FleetProposal, FleetQuery, FleetSnapshot } from '../chat/fleetState';
+import type { MaintenanceJobDetail } from '../dashboard/MaintenanceDetails';
 import {
   isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
   type Interpretation, type InterpretRequest, type TripDetail, type TripRow,
@@ -54,15 +56,32 @@ async function decodeJson<T>(response: Response): Promise<T> {
 export const loadDashboard = (query: DashboardQuery) =>
   readJson<DashboardResult>('/api/dashboard', 'QUERY', query);
 
+export const loadFleetDashboard = (query: FleetQuery) =>
+  readJson<FleetSnapshot>('/api/dashboard', 'QUERY', query);
+
+export const loadFleetAssignees = (shopId: string, scope: FleetAssignment, text: string, matchMode: FleetMatch, offset = 0) =>
+  readJson<FleetAssigneeOptions>('/api/dashboard/assignees', 'QUERY', {
+    templateId: 'fleet-maintenance', shopId, scope, text, matchMode, offset,
+  });
+
+export const loadMaintenanceDetail = (shopId: string, jobId: string) =>
+  readJson<MaintenanceJobDetail>(`/api/maintenance/shops/${encodeURIComponent(shopId)}/jobs/${encodeURIComponent(jobId)}`, 'GET');
+
 export async function loadDashboardRows(query: DashboardQuery) {
   return decodeJson<TripRow[]>(await request('/api/dashboard', 'QUERY', query, { 'Dashboard-Projection': 'table' }));
 }
 
-export async function interpret(message: InterpretRequest, onProgress: (progress: StreamProgress) => void) {
+export const interpret = (message: InterpretRequest, onProgress: (progress: StreamProgress) => void) =>
+  interpretResponse<Interpretation>(message, onProgress);
+
+export const interpretFleet = (message: FleetInterpretRequest, onProgress: (progress: StreamProgress) => void) =>
+  interpretResponse<FleetProposal>(message, onProgress);
+
+async function interpretResponse<T>(message: InterpretRequest | FleetInterpretRequest, onProgress: (progress: StreamProgress) => void) {
   const response = await request('/api/assistant/interpret', 'POST', message, { Accept: 'text/event-stream, application/json' });
   if (response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
     try {
-      const result = await readAssistantStream(response.body, onProgress);
+      const result = await readAssistantStream<T>(response.body, onProgress);
       return { ...result, source: isAssistantSource(result.source) ? result.source : undefined };
     } catch (error) {
       if (error instanceof AssistantStreamError) {
@@ -76,7 +95,7 @@ export async function interpret(message: InterpretRequest, onProgress: (progress
   const input = response.headers.get('Assistant-Input-Tokens');
   const output = response.headers.get('Assistant-Output-Tokens');
   return {
-    proposal: await decodeJson<Interpretation>(response),
+    proposal: await decodeJson<T>(response),
     source: isAssistantSource(source) ? source : undefined,
     modelMs: duration ? Number(duration) : undefined,
     usage: input !== null && output !== null ? { inputTokens: Number(input), outputTokens: Number(output) } : undefined,

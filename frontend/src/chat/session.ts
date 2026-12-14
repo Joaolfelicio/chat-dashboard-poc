@@ -2,6 +2,7 @@ import type { AssistantUsage } from '../api/assistantStream';
 import type { AssistantSource, DashboardQuery, DashboardResult, FilterSet, TrendMode, TripDetail } from '../api/contracts';
 import type { Interaction } from './interactions';
 import { bikeShare } from '../dashboard/templates';
+import type { FleetView } from './fleetState';
 
 type Layout = 'split' | 'chat' | 'dashboard';
 
@@ -47,6 +48,7 @@ export interface ChatSession {
   rankedTripIds?: number[];
   previousCountFilters?: FilterSet;
   dashboard?: DashboardView;
+  fleet?: FleetView;
 }
 
 export function newChat(number: number): ChatSession {

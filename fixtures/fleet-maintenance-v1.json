@@ -1,0 +1,1346 @@
+{
+  "asOf": "2026-06-18",
+  "shops": [
+    {
+      "id": "shop-north",
+      "displayName": "North shop",
+      "timeZone": "America/Chicago"
+    },
+    {
+      "id": "shop-south",
+      "displayName": "South shop",
+      "timeZone": "America/Chicago"
+    }
+  ],
+  "people": [
+    {
+      "id": "person-alex",
+      "displayName": "Alex Rivera",
+      "teamLabel": "Repairs"
+    },
+    {
+      "id": "person-morgan",
+      "displayName": "Morgan Lee",
+      "teamLabel": "Repairs"
+    },
+    {
+      "id": "person-morgan-parts",
+      "displayName": "Morgan Taylor",
+      "teamLabel": "Parts"
+    },
+    {
+      "id": "person-casey",
+      "displayName": "Casey Morgan",
+      "teamLabel": "Dispatch"
+    },
+    {
+      "id": "person-other-morgan",
+      "displayName": "Morgan Lee",
+      "teamLabel": "South shop"
+    }
+  ],
+  "viewers": [
+    {
+      "personId": "person-alex",
+      "allowedShopIds": [
+        "shop-north"
+      ],
+      "visibleJobIdsByShop": {}
+    },
+    {
+      "personId": "person-morgan",
+      "allowedShopIds": [
+        "shop-north",
+        "shop-south"
+      ],
+      "visibleJobIdsByShop": {}
+    },
+    {
+      "personId": "person-casey",
+      "allowedShopIds": [
+        "shop-north"
+      ],
+      "visibleJobIdsByShop": {
+        "shop-north": [
+          "job-41",
+          "job-42",
+          "job-43"
+        ]
+      }
+    }
+  ],
+  "jobs": [
+    {
+      "id": "job-40",
+      "shopId": "shop-north",
+      "bikeId": "Bike 40",
+      "title": "Replace a brake assembly",
+      "completionState": "open",
+      "checklistSteps": [
+        {
+          "id": "brake-test",
+          "title": "Run brake test",
+          "workState": "pending",
+          "required": true,
+          "prerequisiteIds": [
+            "brake-part"
+          ]
+        }
+      ],
+      "partsOrders": [
+        {
+          "id": "brake-part",
+          "title": "Brake assembly",
+          "orderState": "inProgress",
+          "required": true,
+          "priority": "normal",
+          "assigneeId": "person-morgan-parts"
+        }
+      ],
+      "ownerId": "person-morgan-parts",
+      "dueDate": "2026-06-17"
+    },
+    {
+      "id": "job-41",
+      "shopId": "shop-north",
+      "bikeId": "Bike 41",
+      "title": "Complete wheel inspection",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-casey",
+      "dueDate": "2026-06-17"
+    },
+    {
+      "id": "job-42",
+      "shopId": "shop-north",
+      "bikeId": "Bike 42",
+      "title": "Return an electric bike to service",
+      "completionState": "open",
+      "checklistSteps": [
+        {
+          "id": "inspection",
+          "title": "Inspect the frame",
+          "workState": "inProgress",
+          "required": true,
+          "prerequisiteIds": [],
+          "assigneeId": "person-alex",
+          "dueDate": "2026-06-19"
+        },
+        {
+          "id": "safety",
+          "title": "Run the final safety test",
+          "workState": "pending",
+          "required": true,
+          "prerequisiteIds": [
+            "battery",
+            "inspection"
+          ]
+        }
+      ],
+      "partsOrders": [
+        {
+          "id": "battery",
+          "title": "Confirm the battery shipment",
+          "orderState": "inProgress",
+          "required": true,
+          "priority": "high",
+          "assigneeId": "person-alex",
+          "dueDate": "2026-06-20"
+        }
+      ],
+      "ownerId": "person-morgan-parts",
+      "dueDate": "2026-06-19"
+    },
+    {
+      "id": "job-43",
+      "shopId": "shop-north",
+      "bikeId": "Bike 43",
+      "title": "Calibrate gears",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-alex",
+      "dueDate": "2026-06-20"
+    },
+    {
+      "id": "job-44",
+      "shopId": "shop-north",
+      "bikeId": "Bike 44",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-45",
+      "shopId": "shop-north",
+      "bikeId": "Bike 45",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-46",
+      "shopId": "shop-north",
+      "bikeId": "Bike 46",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-47",
+      "shopId": "shop-north",
+      "bikeId": "Bike 47",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-48",
+      "shopId": "shop-north",
+      "bikeId": "Bike 48",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-49",
+      "shopId": "shop-north",
+      "bikeId": "Bike 49",
+      "title": "Inspect a bike before its next service",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "dueDate": "2026-06-25"
+    },
+    {
+      "id": "job-100",
+      "shopId": "shop-north",
+      "bikeId": "Bike 100",
+      "title": "Standard service 1",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-101",
+      "shopId": "shop-north",
+      "bikeId": "Bike 101",
+      "title": "Standard service 2",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-102",
+      "shopId": "shop-north",
+      "bikeId": "Bike 102",
+      "title": "Standard service 3",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-103",
+      "shopId": "shop-north",
+      "bikeId": "Bike 103",
+      "title": "Standard service 4",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-104",
+      "shopId": "shop-north",
+      "bikeId": "Bike 104",
+      "title": "Standard service 5",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-105",
+      "shopId": "shop-north",
+      "bikeId": "Bike 105",
+      "title": "Standard service 6",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-106",
+      "shopId": "shop-north",
+      "bikeId": "Bike 106",
+      "title": "Standard service 7",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-107",
+      "shopId": "shop-north",
+      "bikeId": "Bike 107",
+      "title": "Standard service 8",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-108",
+      "shopId": "shop-north",
+      "bikeId": "Bike 108",
+      "title": "Standard service 9",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-109",
+      "shopId": "shop-north",
+      "bikeId": "Bike 109",
+      "title": "Standard service 10",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-110",
+      "shopId": "shop-north",
+      "bikeId": "Bike 110",
+      "title": "Standard service 11",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-111",
+      "shopId": "shop-north",
+      "bikeId": "Bike 111",
+      "title": "Standard service 12",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-112",
+      "shopId": "shop-north",
+      "bikeId": "Bike 112",
+      "title": "Standard service 13",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-113",
+      "shopId": "shop-north",
+      "bikeId": "Bike 113",
+      "title": "Standard service 14",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-114",
+      "shopId": "shop-north",
+      "bikeId": "Bike 114",
+      "title": "Standard service 15",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-115",
+      "shopId": "shop-north",
+      "bikeId": "Bike 115",
+      "title": "Standard service 16",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-116",
+      "shopId": "shop-north",
+      "bikeId": "Bike 116",
+      "title": "Standard service 17",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-117",
+      "shopId": "shop-north",
+      "bikeId": "Bike 117",
+      "title": "Standard service 18",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-118",
+      "shopId": "shop-north",
+      "bikeId": "Bike 118",
+      "title": "Standard service 19",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-119",
+      "shopId": "shop-north",
+      "bikeId": "Bike 119",
+      "title": "Standard service 20",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-120",
+      "shopId": "shop-north",
+      "bikeId": "Bike 120",
+      "title": "Standard service 21",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-121",
+      "shopId": "shop-north",
+      "bikeId": "Bike 121",
+      "title": "Standard service 22",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-122",
+      "shopId": "shop-north",
+      "bikeId": "Bike 122",
+      "title": "Standard service 23",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-123",
+      "shopId": "shop-north",
+      "bikeId": "Bike 123",
+      "title": "Standard service 24",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-124",
+      "shopId": "shop-north",
+      "bikeId": "Bike 124",
+      "title": "Standard service 25",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-125",
+      "shopId": "shop-north",
+      "bikeId": "Bike 125",
+      "title": "Standard service 26",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-126",
+      "shopId": "shop-north",
+      "bikeId": "Bike 126",
+      "title": "Standard service 27",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-127",
+      "shopId": "shop-north",
+      "bikeId": "Bike 127",
+      "title": "Standard service 28",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-128",
+      "shopId": "shop-north",
+      "bikeId": "Bike 128",
+      "title": "Standard service 29",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-129",
+      "shopId": "shop-north",
+      "bikeId": "Bike 129",
+      "title": "Standard service 30",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-130",
+      "shopId": "shop-north",
+      "bikeId": "Bike 130",
+      "title": "Standard service 31",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-131",
+      "shopId": "shop-north",
+      "bikeId": "Bike 131",
+      "title": "Standard service 32",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-132",
+      "shopId": "shop-north",
+      "bikeId": "Bike 132",
+      "title": "Standard service 33",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-133",
+      "shopId": "shop-north",
+      "bikeId": "Bike 133",
+      "title": "Standard service 34",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-134",
+      "shopId": "shop-north",
+      "bikeId": "Bike 134",
+      "title": "Standard service 35",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-135",
+      "shopId": "shop-north",
+      "bikeId": "Bike 135",
+      "title": "Standard service 36",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-136",
+      "shopId": "shop-north",
+      "bikeId": "Bike 136",
+      "title": "Standard service 37",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-137",
+      "shopId": "shop-north",
+      "bikeId": "Bike 137",
+      "title": "Standard service 38",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-138",
+      "shopId": "shop-north",
+      "bikeId": "Bike 138",
+      "title": "Standard service 39",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-139",
+      "shopId": "shop-north",
+      "bikeId": "Bike 139",
+      "title": "Standard service 40",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-140",
+      "shopId": "shop-north",
+      "bikeId": "Bike 140",
+      "title": "Standard service 41",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-141",
+      "shopId": "shop-north",
+      "bikeId": "Bike 141",
+      "title": "Standard service 42",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-142",
+      "shopId": "shop-north",
+      "bikeId": "Bike 142",
+      "title": "Standard service 43",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-143",
+      "shopId": "shop-north",
+      "bikeId": "Bike 143",
+      "title": "Standard service 44",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-144",
+      "shopId": "shop-north",
+      "bikeId": "Bike 144",
+      "title": "Standard service 45",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-145",
+      "shopId": "shop-north",
+      "bikeId": "Bike 145",
+      "title": "Standard service 46",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-146",
+      "shopId": "shop-north",
+      "bikeId": "Bike 146",
+      "title": "Standard service 47",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-147",
+      "shopId": "shop-north",
+      "bikeId": "Bike 147",
+      "title": "Standard service 48",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-148",
+      "shopId": "shop-north",
+      "bikeId": "Bike 148",
+      "title": "Standard service 49",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-149",
+      "shopId": "shop-north",
+      "bikeId": "Bike 149",
+      "title": "Standard service 50",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-150",
+      "shopId": "shop-north",
+      "bikeId": "Bike 150",
+      "title": "Standard service 51",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-151",
+      "shopId": "shop-north",
+      "bikeId": "Bike 151",
+      "title": "Standard service 52",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-152",
+      "shopId": "shop-north",
+      "bikeId": "Bike 152",
+      "title": "Standard service 53",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-153",
+      "shopId": "shop-north",
+      "bikeId": "Bike 153",
+      "title": "Standard service 54",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-154",
+      "shopId": "shop-north",
+      "bikeId": "Bike 154",
+      "title": "Standard service 55",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-155",
+      "shopId": "shop-north",
+      "bikeId": "Bike 155",
+      "title": "Standard service 56",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-156",
+      "shopId": "shop-north",
+      "bikeId": "Bike 156",
+      "title": "Standard service 57",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-157",
+      "shopId": "shop-north",
+      "bikeId": "Bike 157",
+      "title": "Standard service 58",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-158",
+      "shopId": "shop-north",
+      "bikeId": "Bike 158",
+      "title": "Standard service 59",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-159",
+      "shopId": "shop-north",
+      "bikeId": "Bike 159",
+      "title": "Standard service 60",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-160",
+      "shopId": "shop-north",
+      "bikeId": "Bike 160",
+      "title": "Standard service 61",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-161",
+      "shopId": "shop-north",
+      "bikeId": "Bike 161",
+      "title": "Standard service 62",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-162",
+      "shopId": "shop-north",
+      "bikeId": "Bike 162",
+      "title": "Standard service 63",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-163",
+      "shopId": "shop-north",
+      "bikeId": "Bike 163",
+      "title": "Standard service 64",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-164",
+      "shopId": "shop-north",
+      "bikeId": "Bike 164",
+      "title": "Standard service 65",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-165",
+      "shopId": "shop-north",
+      "bikeId": "Bike 165",
+      "title": "Standard service 66",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-166",
+      "shopId": "shop-north",
+      "bikeId": "Bike 166",
+      "title": "Standard service 67",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-167",
+      "shopId": "shop-north",
+      "bikeId": "Bike 167",
+      "title": "Standard service 68",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-168",
+      "shopId": "shop-north",
+      "bikeId": "Bike 168",
+      "title": "Standard service 69",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-169",
+      "shopId": "shop-north",
+      "bikeId": "Bike 169",
+      "title": "Standard service 70",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-170",
+      "shopId": "shop-north",
+      "bikeId": "Bike 170",
+      "title": "Standard service 71",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-171",
+      "shopId": "shop-north",
+      "bikeId": "Bike 171",
+      "title": "Standard service 72",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-172",
+      "shopId": "shop-north",
+      "bikeId": "Bike 172",
+      "title": "Standard service 73",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-173",
+      "shopId": "shop-north",
+      "bikeId": "Bike 173",
+      "title": "Standard service 74",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-174",
+      "shopId": "shop-north",
+      "bikeId": "Bike 174",
+      "title": "Standard service 75",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-175",
+      "shopId": "shop-north",
+      "bikeId": "Bike 175",
+      "title": "Standard service 76",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-176",
+      "shopId": "shop-north",
+      "bikeId": "Bike 176",
+      "title": "Standard service 77",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-177",
+      "shopId": "shop-north",
+      "bikeId": "Bike 177",
+      "title": "Standard service 78",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-178",
+      "shopId": "shop-north",
+      "bikeId": "Bike 178",
+      "title": "Standard service 79",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-179",
+      "shopId": "shop-north",
+      "bikeId": "Bike 179",
+      "title": "Standard service 80",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-180",
+      "shopId": "shop-north",
+      "bikeId": "Bike 180",
+      "title": "Standard service 81",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-181",
+      "shopId": "shop-north",
+      "bikeId": "Bike 181",
+      "title": "Standard service 82",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-182",
+      "shopId": "shop-north",
+      "bikeId": "Bike 182",
+      "title": "Standard service 83",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-183",
+      "shopId": "shop-north",
+      "bikeId": "Bike 183",
+      "title": "Standard service 84",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-184",
+      "shopId": "shop-north",
+      "bikeId": "Bike 184",
+      "title": "Standard service 85",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-185",
+      "shopId": "shop-north",
+      "bikeId": "Bike 185",
+      "title": "Standard service 86",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-186",
+      "shopId": "shop-north",
+      "bikeId": "Bike 186",
+      "title": "Standard service 87",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-187",
+      "shopId": "shop-north",
+      "bikeId": "Bike 187",
+      "title": "Standard service 88",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-188",
+      "shopId": "shop-north",
+      "bikeId": "Bike 188",
+      "title": "Standard service 89",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-189",
+      "shopId": "shop-north",
+      "bikeId": "Bike 189",
+      "title": "Standard service 90",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-190",
+      "shopId": "shop-north",
+      "bikeId": "Bike 190",
+      "title": "Standard service 91",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-191",
+      "shopId": "shop-north",
+      "bikeId": "Bike 191",
+      "title": "Standard service 92",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-192",
+      "shopId": "shop-north",
+      "bikeId": "Bike 192",
+      "title": "Standard service 93",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-193",
+      "shopId": "shop-north",
+      "bikeId": "Bike 193",
+      "title": "Standard service 94",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-194",
+      "shopId": "shop-north",
+      "bikeId": "Bike 194",
+      "title": "Standard service 95",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-195",
+      "shopId": "shop-north",
+      "bikeId": "Bike 195",
+      "title": "Standard service 96",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-196",
+      "shopId": "shop-north",
+      "bikeId": "Bike 196",
+      "title": "Standard service 97",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-197",
+      "shopId": "shop-north",
+      "bikeId": "Bike 197",
+      "title": "Standard service 98",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-198",
+      "shopId": "shop-north",
+      "bikeId": "Bike 198",
+      "title": "Standard service 99",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-199",
+      "shopId": "shop-north",
+      "bikeId": "Bike 199",
+      "title": "Standard service 100",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-morgan",
+      "dueDate": "2026-06-29"
+    },
+    {
+      "id": "job-240",
+      "shopId": "shop-north",
+      "bikeId": "Bike 240",
+      "title": "Refit the kickstand",
+      "completionState": "complete",
+      "checklistSteps": [],
+      "partsOrders": []
+    },
+    {
+      "id": "job-300",
+      "shopId": "shop-south",
+      "bikeId": "Bike 300",
+      "title": "Inspect the South shop fleet",
+      "completionState": "open",
+      "checklistSteps": [],
+      "partsOrders": [],
+      "ownerId": "person-other-morgan"
+    }
+  ]
+}

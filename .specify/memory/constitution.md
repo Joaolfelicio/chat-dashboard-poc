@@ -44,9 +44,10 @@ each require their own verification after the local milestone.
   and through Azure ingress before pilot releases.
 - Keep model calls behind the backend API so the local stub and the eventual model can serve
   the same dashboard actions. Pick the pilot model in the plan.
-- Use the owner's private GitHub repository for project source and Azure for the pilot.
-  Target free allowances where practical and review expected costs before provisioning
-  paid resources. Use synthetic data for the PoC.
+- Use the owner's public GitHub repository for project source and Azure for the pilot.
+  PoC data and evaluation fixtures MUST be synthetic. Proprietary work data, internal
+  identifiers, and credentials MUST stay out of the repository and public artifacts. Target
+  free allowances where practical and review expected costs before provisioning paid resources.
 - v0.1 supports browsing a preset dashboard. Resizing, replacing, and changing the metrics
   of individual widgets belong in a separate spec.
 
@@ -62,7 +63,7 @@ each require their own verification after the local milestone.
 
 The project owner approves the initial constitution and amendments. Document the reason
 and impact of an amendment, then review any affected specs, plans, tasks, and acceptance
-criteria. Commit and push each completed Spec Kit step to the private repository so the
+criteria. Commit and push each completed Spec Kit step to the project repository so the
 project history records what changed and when. Commit and push review updates as separate
 changes so the original draft stays visible in history.
 
@@ -74,4 +75,8 @@ The December 6, 2026 amendment permits the owner-approved ASP.NET Core Minimal A
 port alongside the Rust pilot. The affected port spec must require public-contract parity,
 eval and timing evidence, and a verified release before cutover.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-04 | **Last Amended**: 2026-12-06
+The December 13, 2026 amendment records the owner's approval of the public repository
+with synthetic data only. The change removes the former private-repository constraint.
+The Azure pilot remains owner-only.
+
+**Version**: 2.0.0 | **Ratified**: 2026-12-04 | **Last Amended**: 2026-12-13

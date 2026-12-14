@@ -8,3 +8,5 @@ export const bikeShare = {
   stations,
   startingView: { templateId, filters: {}, sort: 'fixture', page: 1 } satisfies DashboardQuery,
 } as const;
+
+export const fleetMaintenance = { id: 'fleet-maintenance', title: 'Fleet maintenance' } as const;

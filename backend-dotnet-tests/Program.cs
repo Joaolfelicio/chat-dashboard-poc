@@ -6,6 +6,12 @@ using DashboardPort.Features.Assistant.Interpret.DashboardActions;
 using DashboardPort.Features.Assistant.Interpret.Decision;
 using DashboardPort.Features.Dashboard.Query;
 
+if (args is ["--fleet-plan-stdio"])
+{
+    MaintenanceReplay.Run();
+    return;
+}
+
 var input = new InterpretRequest
 {
     Message = "electric bike",
@@ -150,6 +156,14 @@ await AssistantStreamChecks.RunAsync();
 await AdoptionChecks.RunAsync(input, proposed);
 await CosmosTripChecks.RunAsync();
 PilotAccessChecks.Run();
+MaintenanceFixtureChecks.Run();
+MaintenanceStatusChecks.Run();
+MaintenanceQueryChecks.Run();
+MaintenanceAssigneeChecks.Run();
+MaintenanceAssistantChecks.Run();
+MaintenanceTelemetryChecks.Run();
+await MaintenanceCosmosChecks.RunAsync();
+Console.WriteLine("Passed maintenance fixture, access, priority, and queue checks.");
 
 static void Require(bool value, string description)
 {

@@ -8,5 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../backend-dotnet/DashboardPort.csproj" />
+    <Content
+      Include="../fixtures/fleet-maintenance-expected.json"
+      Link="fleet-maintenance-expected.json"
+      CopyToOutputDirectory="PreserveNewest"
+    />
   </ItemGroup>
 </Project>

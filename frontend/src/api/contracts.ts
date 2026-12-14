@@ -108,11 +108,18 @@ interface AdoptionMetadata {
   interactionId: string;
   sessionId: string;
   occurredAt: string;
-  templateId: typeof templateId;
   actionKinds: ActionKind[];
 }
 
+export type FleetOperation =
+  | { kind: 'set_filters'; field: string; mode: string }
+  | { kind: 'clear_filters'; field: string }
+  | { kind: 'set_sort'; field: string; mode: 'ascending' | 'descending' | 'default' };
+
 export type AdoptionEvent = AdoptionMetadata & (
+  | { templateId: typeof templateId }
+  | { templateId: 'fleet-maintenance'; operations: FleetOperation[] }
+) & (
   | { source: 'ui' }
   | { source: 'chat'; fromSuggestion?: boolean }
 );

@@ -59,6 +59,22 @@ resource trips 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@20
   }
 }
 
+resource maintenance 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'maintenance'
+  properties: {
+    resource: {
+      id: 'maintenance'
+      partitionKey: { paths: ['/shopId'], kind: 'Hash', version: 2 }
+      indexingPolicy: {
+        automatic: true
+        indexingMode: 'consistent'
+        includedPaths: [{ path: '/*' }]
+      }
+    }
+  }
+}
+
 resource adoption 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
   parent: database
   name: 'adoption'
@@ -84,6 +100,8 @@ var roles = [
   { name: 'record-adoption', actions: [metadata, itemsRead, itemsCreate] }
   { name: 'seed-trips', actions: [metadata, itemsRead, itemsCreate, executeQuery] }
   { name: 'report-adoption', actions: [metadata, executeQuery] }
+  { name: 'read-maintenance', actions: [metadata, itemsRead, executeQuery] }
+  { name: 'seed-maintenance', actions: [metadata, itemsRead, itemsCreate] }
 ]
 resource definition 'Microsoft.DocumentDB/databaseAccounts/sqlRoleDefinitions@2025-04-15' = [for role in roles: {
   parent: account
@@ -98,11 +116,14 @@ resource definition 'Microsoft.DocumentDB/databaseAccounts/sqlRoleDefinitions@20
 
 var tripScope = '${account.id}/dbs/${database.name}/colls/${trips.name}'
 var adoptionScope = '${account.id}/dbs/${database.name}/colls/${adoption.name}'
+var maintenanceScope = '${account.id}/dbs/${database.name}/colls/${maintenance.name}'
 var grants = [
   { principal: runtimePrincipal, scope: tripScope, role: 0 }
   { principal: runtimePrincipal, scope: adoptionScope, role: 1 }
   { principal: deployPrincipal, scope: tripScope, role: 2 }
   { principal: ownerPrincipal, scope: adoptionScope, role: 3 }
+  { principal: runtimePrincipal, scope: maintenanceScope, role: 4 }
+  { principal: deployPrincipal, scope: maintenanceScope, role: 5 }
 ]
 resource grant 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = [for (item, i) in grants: {
   parent: account

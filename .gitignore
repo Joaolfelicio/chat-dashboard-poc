@@ -12,3 +12,10 @@ test-results/
 /backend-dotnet/obj/
 /backend-dotnet-tests/bin/
 /backend-dotnet-tests/obj/
+
+# Local Fleet evaluation environment and run output
+.venv/
+__pycache__/
+*.pyc
+mlruns/
+mlflow.db
