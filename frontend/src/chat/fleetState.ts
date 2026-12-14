@@ -63,12 +63,19 @@ export interface FleetSnapshot {
   fields: FleetField[];
 }
 
+export interface FleetAssigneeQuestion {
+  shopId: string;
+  scope: FleetAssignment;
+  personIds: string[];
+}
+
 export interface FleetInterpretRequest {
   templateId: 'fleet-maintenance';
   message: string;
   dashboard: FleetQuery;
   recentMessages: { role: 'user' | 'assistant'; text: string }[];
   previousJobIds?: string[];
+  assigneeQuestion?: FleetAssigneeQuestion;
 }
 
 export interface FleetProposal {
@@ -76,6 +83,7 @@ export interface FleetProposal {
   query?: FleetQuery;
   detailJobId?: string;
   answerJobIds?: string[];
+  assigneeQuestion?: FleetAssigneeQuestion;
   openFirst: boolean;
 }
 
@@ -84,6 +92,7 @@ export interface FleetView {
   snapshot?: FleetSnapshot;
   requestedDetail?: { requestId: string; jobId: string };
   previousJobIds?: string[];
+  assigneeQuestion?: FleetAssigneeQuestion;
   modelRevision?: number;
   layout: 'split' | 'chat' | 'dashboard';
   narrowPane: 'chat' | 'dashboard';

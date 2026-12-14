@@ -75,8 +75,12 @@ jobs:
           if [[ -n "$MODEL_INPUT_USD" && -n "$MODEL_OUTPUT_USD" ]]; then
             rates+=(--input-usd "$MODEL_INPUT_USD" --output-usd "$MODEL_OUTPUT_USD")
           fi
+          repeats=3
+          if [[ "$EVAL_SPLIT" == all ]]; then
+            repeats=2
+          fi
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
-            --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats 3 --max-calls "$FOUNDRY_MAX_REQUESTS" \
+            --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats "$repeats" --max-calls "$FOUNDRY_MAX_REQUESTS" \
             --output "$RUNNER_TEMP/fleet-eval" "${rates[@]}"
       - uses: actions/upload-artifact@v7
         if: always()

@@ -117,7 +117,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         ...item, dashboardRevision: item.dashboardRevision + 1,
         fleet: query.shopId === view.query.shopId
           ? { ...item.fleet!, query: committed, snapshot }
-          : { ...view, query: committed, snapshot, requestedDetail: undefined, previousJobIds: undefined, modelRevision: undefined },
+          : { ...view, query: committed, snapshot, requestedDetail: undefined, previousJobIds: undefined, assigneeQuestion: undefined, modelRevision: undefined },
       }));
       const operations = fleetOperations(view.query, committed);
       if (view.snapshot && query.shopId === view.query.shopId && operations.length) onCommit?.({ interactionId: id, source: 'ui', operations });
@@ -158,6 +158,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       const response = await interpretFleet({
         templateId: 'fleet-maintenance', message: request.text, dashboard: view.query,
         recentMessages: recent.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1500) })),
+        assigneeQuestion: view.modelRevision === current.dashboardRevision ? view.assigneeQuestion : undefined,
         previousJobIds: view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined,
       }, (event) => {
         if (!stillCurrent()) return;
@@ -197,6 +198,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         dashboardRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
         fleet: {
           ...item.fleet!, query, snapshot,
+          assigneeQuestion: proposal.assigneeQuestion ?? undefined,
           modelRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
           previousJobIds: proposal.answerJobIds ?? (view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined),
           ...(target ? { requestedDetail: { requestId: crypto.randomUUID(), jobId: target }, narrowPane: 'dashboard' as const,

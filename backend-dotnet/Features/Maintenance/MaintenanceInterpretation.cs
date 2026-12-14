@@ -7,7 +7,9 @@ internal sealed record MaintenanceProposal(
     MaintenanceQuery? Query = null,
     string? DetailJobId = null,
     string[]? AnswerJobIds = null,
-    bool OpenFirst = false
+    bool OpenFirst = false,
+    MaintenanceAssigneeQuestion? AssigneeQuestion = null,
+    string? Reason = null
 );
 
 internal static class MaintenanceInterpretation
@@ -19,7 +21,30 @@ internal static class MaintenanceInterpretation
         DateOnly today
     )
     {
+        if (plan.Target == "workRecords")
+        {
+            return new(
+                "Fleet can show work, but it cannot change work records.",
+                Reason: "work_records_read_only"
+            );
+        }
+        if (plan.Target is not ("dashboardView" or "information" or "clarification"))
+        {
+            return new("Which Fleet change would you like?");
+        }
         if (plan.Steps is not { Length: > 0 and <= 12 } || plan.Steps.Any(step => step is null))
+        {
+            return new("Which Fleet change would you like?");
+        }
+
+        if (
+            plan.Target != "dashboardView"
+            && plan.Steps.Any(step =>
+                plan.Target == "information"
+                    ? step.Operation is not ("priorities" or "blockers")
+                    : step.Operation != "clarify"
+            )
+        )
         {
             return new("Which Fleet change would you like?");
         }
@@ -41,7 +66,10 @@ internal static class MaintenanceInterpretation
                         return new(
                             step.Text is { Length: > 0 and <= 240 }
                                 ? step.Text
-                                : "Which Fleet change would you like?"
+                                : "Which Fleet change would you like?",
+                            AssigneeQuestion: input.AssigneeQuestion?.Resolve(scope) is not null
+                                ? input.AssigneeQuestion
+                                : null
                         );
                     case "filter":
                         filters[Need(step.Field)] = Filter(step);
@@ -49,19 +77,35 @@ internal static class MaintenanceInterpretation
                     case "clearFilter":
                         filters.Remove(Need(step.Field));
                         break;
-                    case "clearAll":
+                    case "resetViewFilters":
                         filters.Clear();
+                        break;
+                    case "selectAssignee":
+                        if (input.AssigneeQuestion?.Resolve(scope) is not { } candidates)
+                        {
+                            return new(
+                                "That assignee choice is no longer available. Please search again."
+                            );
+                        }
+                        if (step.Number is not > 0 || step.Number > candidates.Length)
+                        {
+                            return new(
+                                "Which assignee from the list did you mean?",
+                                AssigneeQuestion: input.AssigneeQuestion
+                            );
+                        }
+                        filters["assignee"] = AssigneeFilter(
+                            input.AssigneeQuestion.Scope,
+                            [candidates[step.Number.Value - 1]]
+                        );
                         break;
                     case "assignee":
                         var selection = Assignee(step, scope);
                         if (selection.Message is { } clarification)
                         {
-                            return new(clarification);
+                            return new(clarification, AssigneeQuestion: selection.Question);
                         }
-                        filters["assignee"] = JsonSerializer.SerializeToElement(
-                            selection.Filter,
-                            JsonSerializerOptions.Web
-                        );
+                        filters["assignee"] = selection.Filter;
                         break;
                     case "sort":
                         next = next with { Sort = new(Need(step.Field), Need(step.Mode)) };
@@ -185,10 +229,11 @@ internal static class MaintenanceInterpretation
         return new(string.Join('\n', lines), AnswerJobIds: rows.Select(row => row.Id).ToArray());
     }
 
-    private static (object? Filter, string? Message) Assignee(
-        MaintenanceStep step,
-        MaintenanceScope scope
-    )
+    private static (
+        JsonElement Filter,
+        string? Message,
+        MaintenanceAssigneeQuestion? Question
+    ) Assignee(MaintenanceStep step, MaintenanceScope scope)
     {
         var text = Need(step.Text).Trim();
         var assignment = step.Scope ?? "any";
@@ -216,21 +261,30 @@ internal static class MaintenanceInterpretation
         }
         if (matches.Length == 0)
         {
-            return (null, "No eligible assignees match that name.");
+            return (default, "No eligible assignees match that name.", null);
         }
         if (mode == "person" && matches.Length > 1)
         {
+            var options = matches.Take(5).ToArray();
             var labels = string.Join(
                 ", ",
-                matches.Take(5).Select(person => $"{person.DisplayName} ({person.TeamLabel})")
+                options.Select(
+                    (person, index) => $"{index + 1}. {person.DisplayName} ({person.TeamLabel})"
+                )
             );
-            return (null, $"Which person should I use for {assignment} assignments? {labels}");
+            return (
+                default,
+                $"Which person should I use for {assignment} assignments? {labels}",
+                new(scope.Shop.Id, assignment, options.Select(person => person.Id).ToArray())
+            );
         }
-        return (
-            new { scope = assignment, personIds = matches.Select(person => person.Id).ToArray() },
-            null
-        );
+        return (AssigneeFilter(assignment, matches), null, null);
     }
+
+    private static JsonElement AssigneeFilter(string assignment, MaintenancePerson[] people) =>
+        JsonSerializer.SerializeToElement(
+            new { scope = assignment, personIds = people.Select(person => person.Id).ToArray() }
+        );
 
     private static string Need(string? value) =>
         !string.IsNullOrWhiteSpace(value)

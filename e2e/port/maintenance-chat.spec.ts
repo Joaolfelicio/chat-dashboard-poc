@@ -82,7 +82,10 @@ test('compound chat edits sync before opening and retry only the detail', async 
 
 test('ambiguous assignee response stays read-only after the dashboard changes', async ({ page, isMobile }) => {
   await page.route('**/api/assistant/interpret', (route) => route.fulfill({
-    json: { message: 'Which Morgan? Morgan Lee (Repairs), Morgan Taylor (Parts).' },
+    json: {
+      message: 'Which Morgan? Morgan Lee (Repairs), Morgan Taylor (Parts).',
+      assigneeQuestion: { shopId: 'shop-north', scope: 'any', personIds: ['person-casey', 'person-morgan', 'person-morgan-parts'] },
+    },
   }), { times: 1 });
   const composer = page.getByRole('textbox', { name: 'Message' });
   await composer.fill('Morgan, latest due first');
@@ -96,9 +99,36 @@ test('ambiguous assignee response stays read-only after the dashboard changes', 
   if (isMobile) await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await page.route('**/api/assistant/interpret', async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ recentMessages: [], dashboard: { sort: { field: 'dueDate' } } });
+    expect(route.request().postDataJSON()).not.toHaveProperty('assigneeQuestion');
     await route.fulfill({ json: { message: 'Which assignee should I filter by?' } });
   }, { times: 1 });
   await composer.fill('that one');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Which assignee should I filter by?')).toBeVisible();
+});
+
+test('Fleet carries an authorized assignee question to the next chat turn', async ({ page, isMobile }) => {
+  const assigneeQuestion = { shopId: 'shop-north', scope: 'any', personIds: ['person-casey', 'person-morgan', 'person-morgan-parts'] };
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await page.route('**/api/assistant/interpret', route => route.fulfill({
+    json: { message: 'Which person? 2. Morgan Lee (Repairs)', assigneeQuestion },
+  }), { times: 1 });
+  await message.fill('show things assigned to Morgan');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText(/Which person/)).toBeVisible();
+
+  await page.route('**/api/assistant/interpret', async (route) => {
+    expect(route.request().postDataJSON().assigneeQuestion).toEqual(assigneeQuestion);
+    await route.fulfill({
+      json: { message: '', query: {
+        templateId: 'fleet-maintenance', shopId: 'shop-north', page: 1,
+        filters: { assignee: { scope: 'any', personIds: ['person-morgan'] } },
+      } },
+    });
+  }, { times: 1 });
+  await message.fill('the repairs one');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText(/100 matching jobs/)).toBeVisible();
+  if (isMobile) await page.getByRole('button', { name: 'Show dashboard', exact: true }).click();
+  await expect(page.getByText('100 jobs', { exact: true })).toBeVisible();
 });

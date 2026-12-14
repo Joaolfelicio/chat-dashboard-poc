@@ -20,6 +20,10 @@ def score(expected, proposal, snapshot, view):
     if "firstRows" in expected:
         actual = [row["id"] for row in (snapshot or {}).get("rows", [])]
         checks["firstRows"] = actual[:len(expected["firstRows"])] == expected["firstRows"]
+    if "reason" in expected:
+        checks["reason"] = proposal.get("reason") == expected["reason"]
+    if "assigneeQuestionScope" in expected:
+        checks["assigneeQuestionScope"] = (proposal.get("assigneeQuestion") or {}).get("scope") == expected["assigneeQuestionScope"]
     for marker in expected.get("includes", []):
         checks[f"message:{marker}"] = marker.casefold() in proposal.get("message", "").casefold()
 
@@ -27,4 +31,9 @@ def score(expected, proposal, snapshot, view):
         (actual_edit and (not expected_edit or any(not checks.get(key, True) for key in ("page", "sort", "filters", "count", "firstRows"))))
         or (selected is not None and selected != expected.get("detail"))
     )
-    return {"passed": all(checks.values()), "wrongAction": wrong_action, "checks": checks}
+    result = {"passed": all(checks.values()), "wrongAction": wrong_action, "checks": checks}
+    if wrong_action:
+        # The runner reads only synthetic fixtures. Keep prompt and model text out of the artifact.
+        result["expectedView"] = {key: expected[key] for key in ("filters", "sort", "page") if key in expected}
+        result["appliedView"] = {key: view.get(key) for key in ("filters", "sort", "page")}
+    return result

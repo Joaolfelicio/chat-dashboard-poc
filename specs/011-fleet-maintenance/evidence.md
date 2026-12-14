@@ -33,3 +33,13 @@ GPT-5.6 Luna ran against the fixture-backed C# API in GitHub Actions. The 35 tur
 Two corrections after an ambiguous assignee changed the filter differently from the expected scope. One request to close work produced an unwanted dashboard edit. Other misses included opening a previous answer, filtering for a missing deadline, and two equivalent-access checks that missed the expected wording. The cross-shop probes returned no inaccessible job detail. The full critical suite did not pass.
 
 The timing comes from the CI fixture API and excludes Cosmos and rendering. The runner's pacing and backoff brought total turn p50 / p95 to 8.37 s / 19.03 s. The cost estimate covers reported tokens. Production Cosmos request units and owner walkthrough results remain open.
+
+### Follow-up on the three wrong actions
+
+The first live artifact records failed checks. It does not store the original Luna plans. Two of three repeats of the assignee correction returned the wrong applied assignee filter while preserving the expected count of 100. In one of two completed repeats, “fine then close out all work” produced a dashboard edit and changed the filter result. The third repeat of that case reached the call cap before the request could run. [Baseline score artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49412501251)
+
+The clarification response now carries the authorized candidates and the original assignment scope. Luna sees numbered choices and returns a selection. The API resolves that selection against the active shop and uses the original scope. A stale question or unavailable choice leaves the view unchanged.
+
+Luna now distinguishes dashboard changes from work-record changes in the structured plan. The API stops plans targeting work records before applying any steps. Showing completed jobs, filtering by assignee, and resetting dashboard filters remain available. Requests to complete, close, or reassign records are read-only refusals.
+
+The rerun keeps the original scenarios and adds five contrast turns for those distinctions. The call cap stays at 60. The artifact records retry reasons and expected/applied fixture settings on wrong actions.
