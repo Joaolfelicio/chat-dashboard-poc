@@ -11,3 +11,6 @@ The fictional Fleet template uses the same workspace as Bike-share. The fixture 
 | Adoption | UI and chat record the applied operation, field, operator or direction, and source. Tests reject raw filter values and verify that a detail retry does not duplicate the committed queue event. |
 
 Pending release measurements include live model accuracy, source timings, token cost, and the authorized owner's deployed walkthrough. iPhone testing here uses browser emulation. The deployment smoke step uses HTTP/2 to check the Fleet result in Azure after main deploys. [Live eval workflow](../../.github/workflows/fleet-model-eval.yml) · [Verification walkthrough](quickstart.md)
+
+
+The first live holdout reached Luna and completed several requests before an HTTP 503 stopped the original runner. That run emitted no scores. The runner now keeps completed results, records unavailable turns by error code, and bounds transient retries within the configured request cap. [First live workflow run](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49209380048)

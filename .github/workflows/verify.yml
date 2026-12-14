@@ -74,6 +74,7 @@ jobs:
         run: |
           python -m pip install uv==0.13.13
           uv --project e2e/maintenance-eval sync --locked
+          uv --project e2e/maintenance-eval run --no-sync python -m unittest discover -s e2e/maintenance-eval
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
             --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
             --repeats 3 --output "$RUNNER_TEMP/fleet-eval"
