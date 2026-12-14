@@ -95,7 +95,7 @@ Use these acceptance checks as traceability anchors when writing tasks.
 | Compare direct and chat filters, ordering, and pages | FR-004, FR-005, FR-008, FR-013, SC-002 |
 | Explain a blocked job and return focus on close | FR-003, FR-007, FR-010, SC-004 |
 | Resolve an ambiguous assignee, complete a group, and reject a forbidden shop | FR-002, FR-008, FR-013, SC-003 |
-| Replay the blocked-jobs demo without editing work records | FR-008, FR-009, SC-005 |
+| Replay the blocked-jobs demo, then inject an unresolved filter and a later detail failure to verify both outcomes | FR-008, FR-009, SC-005 |
 | Reconcile successful events and scan captured runtime telemetry | FR-011, FR-012, FR-013, SC-006 |
 
 Deterministic checks remain PR gates. Deploy the owner-only PoC directly on merge. Run pilot smoke checks, the budget-capped live replay, and the laptop and phone demo after deployment. Treat critical failures, unauthorized disclosure, and unintended changes as failed verification and record the follow-up needed. Keep the run ID and case-level report with the release evidence. The existing owner-access and telemetry boundaries apply throughout.

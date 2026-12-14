@@ -46,6 +46,8 @@ Keep `POST /api/assistant/interpret` and existing JSON/SSE framing. Fleet reques
 
 A value that contains words like “sort” remains a name argument. A named single-person filter without one resolved person cannot be applied. Resolve the name and execute the query without a second model call. Never report a filter change until the resulting work query succeeds. A clarification response leaves filters and sort as they were. Scope changes and stale revisions invalidate candidate and data responses.
 
+For a combined filter, sort, and open request, resolve and validate all queue changes, then query and commit them as one view change. If a queue filter needs clarification or the query fails, retain the prior view. After the queue commits, resolve “the first job” from that result and fetch its authorized detail. A detail failure keeps the new queue and reports the failed open. Retrying the detail does not repeat the filter or sort. Record adoption metadata once for the committed queue change. Guard both steps against stale revisions and scope changes.
+
 ## Job details
 
 `GET /api/maintenance/shops/{shopId}/jobs/{jobId}` returns the authorized service job with checklist steps, parts orders, blockers, due dates, and approved display labels. Verify access before returning any identifying data. Use the same not-found response for missing and inaccessible job IDs. Keep the Bike trip-details route available.

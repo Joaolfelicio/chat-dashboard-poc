@@ -52,10 +52,10 @@ Write the listed tests before their feature code. `[P]` identifies work that can
 **Independent check** Open a known fixture job by job ID from the authorized queue. See which child is blocking the job, who owns it, and what date matters. Close it and confirm the queue stays in place.
 
 - [ ] T028 [P] [US3] Add HTTP detail tests for expected child records, missing and inaccessible IDs, hidden labels, and protected direct requests in `e2e/port/maintenance-details-api.spec.ts`.
-- [ ] T029 [P] [US3] Write slideout tests for keyboard opening, focus return, blocked and overdue reasons, mobile layout, closing, and preserving filters and sort in `e2e/port/maintenance-details.spec.ts`.
+- [ ] T029 [P] [US3] Write slideout tests for keyboard opening, focus return, blocked and overdue reasons, mobile layout, closing, and preserving filters and sort in `e2e/port/maintenance-details.spec.ts`. Cover the filter-sort-open sequence, a failed detail after a successful queue update, and an ambiguous filter that preserves the whole previous view.
 - [ ] T030 [US3] Implement authorized detail retrieval and the dependency explanation in `backend-dotnet/Features/Maintenance/MaintenanceDetailsEndpoint.cs`. Project child fields and labels according to [data-model.md](data-model.md#persistent-records). Return the same missing result for unknown and inaccessible IDs.
 - [ ] T031 [US3] Build the accessible slideout and navigate to it from both queues using `frontend/src/dashboard/MaintenanceDetails.tsx` and `frontend/src/dashboard/MaintenanceDashboard.tsx`. Keep the active view and original opener so closing restores focus.
-- [ ] T032 [US3] Add chat lookup and open proposals for safe job references in `backend-dotnet/Features/Maintenance/MaintenanceInterpretation.cs`, pass them through the same authorization and detail fetch, and register the two detail suites in `e2e/port.config.ts`.
+- [ ] T032 [US3] Add chat lookup and open proposals for safe job references in `backend-dotnet/Features/Maintenance/MaintenanceInterpretation.cs`. In `frontend/src/chat/interactions.ts`, open a combined request's job from the newly committed queue and preserve that queue on a detail failure. Authorize and check revisions at each step. Register the two detail suites in `e2e/port.config.ts`.
 
 ## Phase 6. US4 · Ask what to work on next (P2)
 
@@ -70,7 +70,7 @@ Write the listed tests before their feature code. `[P]` identifies work that can
 
 ## Phase 7. Telemetry, cloud data, and release verification
 
-- [ ] T039 [P] Write adoption and runtime privacy tests in `frontend/src/analytics/adoption.test.ts` and `backend-dotnet-tests/MaintenanceTelemetryChecks.cs`. Check exact operation fields, source, retry deduplication, and that prompts, raw names and IDs, search terms, and marker text stay out of collection. Include failed and no-op changes.
+- [ ] T039 [P] Write adoption and runtime privacy tests in `frontend/src/analytics/adoption.test.ts` and `backend-dotnet-tests/MaintenanceTelemetryChecks.cs`. Check exact operation fields, source, retry deduplication, and that prompts, raw names and IDs, search terms, and marker text stay out of collection. Include failed and no-op changes and a committed queue change followed by a failed detail fetch.
 - [ ] T040 Extend the approved success-only event shape and validation in `frontend/src/analytics/adoption.ts` and `backend-dotnet/Features/Analytics/RecordInteraction/AdoptionEvent.cs`. Preserve support for older Bike events and confirm request bodies are excluded from operational logs.
 - [ ] T041 [P] Write continuation, exact results, and cross-shop authorization checks for the pilot data adapter in `backend-dotnet-tests/MaintenanceCosmosChecks.cs`, including empty and incomplete reads.
 - [ ] T042 Add the maintenance container and read/seed identity permissions in `infra/cosmos.bicep`. Seed and verify the fictional shop partitions idempotently and keep the existing Bike fixture proof in `infra/release.sh` and `.github/workflows/deploy-pilot.yml`.
