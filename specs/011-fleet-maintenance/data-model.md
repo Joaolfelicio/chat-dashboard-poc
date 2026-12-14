@@ -4,13 +4,16 @@
 
 All PoC records and names are fictional. A read-only fixture contains the same domain records as the pilot seed. The seed job records verification evidence by counts and fixture hash.
 
-| Entity | Fields and relationships |
+| Entity | Canonical fields and relationships |
 | --- | --- |
-| Shop | Stable ID, display name, and time zone. The ID is the partition key for maintenance jobs and the authorized boundary for a dashboard view. A viewer profile has a server-defined set of visible shops and, where configured, visible jobs within them. |
-| Person | Stable person ID, display name, optional approved team label. A name can be shared by multiple IDs. Jobs and children refer to the same ID. Display values come from the authorized assignment projection. |
-| Service job | Shop ID, job ID, bike ID, title, owner, optional due date, and completion state. Contains its checklist steps and parts orders. |
-| Checklist step | ID scoped to the job, title, assignee, optional due date, work state, required flag, and prerequisite IDs within the job. |
-| Parts order | ID scoped to the job, title, assignee or supplier, optional due date, order state, required flag, and recorded priority `high`, `normal`, or `low`. |
+| Shop | `Shop.id` is the stable shop identifier and job partition key. `Shop.displayName` is required. `Shop.timeZone` is a valid IANA time-zone identifier for the shop's date rules. |
+| Person | `Person.id` is a stable identifier and `Person.displayName` is required. `Person.teamLabel` is an optional approved label for distinguishing shared names. Assignments on jobs and children use the same person identifiers. |
+| Viewer profile | `ViewerProfile.personId` links the authorized viewer to a fictional person. `ViewerProfile.allowedShopIds` is a server-defined set. `ViewerProfile.visibleJobIdsByShop` optionally narrows an allowed shop to a set of visible jobs. An empty set permits zero jobs in that shop. An absent entry adds no job-level restriction. |
+| Service job | `ServiceJob.shopId` refers to the shop and `ServiceJob.id` is unique within that shop. `ServiceJob.bikeId` and `ServiceJob.title` are required. `ServiceJob.ownerId` is an optional person reference. `ServiceJob.dueDate` is optional and date-only. `ServiceJob.completionState` is `open` or `complete`. `ServiceJob.checklistSteps` and `ServiceJob.partsOrders` are child lists that may be empty. |
+| Checklist step | `ChecklistStep.id` is unique among children of its job. `ChecklistStep.title` is required. `ChecklistStep.assigneeId` is an optional person reference. `ChecklistStep.dueDate` is optional and date-only. `ChecklistStep.workState` is `pending`, `inProgress`, `blocked`, or `complete`. `ChecklistStep.required` is a boolean. `ChecklistStep.prerequisiteIds` is a list of checklist-step or parts-order IDs from the same job and can be empty. |
+| Parts order | `PartsOrder.id` is unique among children of its job. `PartsOrder.title` is required. `PartsOrder.assigneeId` is an optional person reference and `PartsOrder.supplier` is an optional fictional supplier label. `PartsOrder.dueDate` is optional and date-only. `PartsOrder.orderState` is `pending`, `inProgress`, `blocked`, or `fulfilled`. `PartsOrder.required` is a boolean. `PartsOrder.priority` is `high`, `normal`, or `low`. |
+
+Identifiers and required labels must be non-empty. Every person reference resolves to a fictional person in the fixture. A completed job must meet the completion rule in the spec before the dashboard shows Complete.
 
 Use one service-job document with embedded children in the maintenance container. Seed fields for assignment labels from a canonical fictional people fixture during import and keep one approved label per distinct person ID when building the assignee projection. Deny the pilot data identity permission to write job records. Derive caller scope from the authenticated principal and server-side profile, then enforce it before including job or child assignments in a query or picker result.
 

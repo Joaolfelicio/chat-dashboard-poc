@@ -30,7 +30,7 @@ The picker and chat share a shop-scoped list of distinct assignees across job, c
 - **Validated actions.** Filter, sort, page, and open actions affect a read-only view. Invalid, stale, ambiguous, and unauthorized operations leave the committed view intact.
 - **Responsive design.** Keep the current split and expanded modes. Verify the picker, table, slideout, focus return, and keyboard handling on desktop and mobile.
 - **Verification.** Run the fixture and deterministic cases first. Run the model replay and Azure route checks as separate gates. Track tests to functional requirements and success criteria.
-- **Deployment.** Use the existing required PR check and infrastructure pipeline. Keep the original Bike-share routes, data, and eval thresholds. Review expected usage before creating the maintenance container.
+- **Deployment.** Use the existing required PR check and infrastructure pipeline. Merge deploys directly to the owner-only pilot. Keep the original Bike-share routes, data, and eval thresholds. Review expected usage before creating the maintenance container.
 
 Post-design check passed. The [API contract](contracts/dashboard.md) covers the shared route and authorization. The [data model](data-model.md) defines state and ordering. The [quickstart](quickstart.md) covers fixture, browser, cloud and live model verification. The synthetic fixture limit bounds the first implementation and is not a claim about work data performance.
 
@@ -98,4 +98,4 @@ Use these acceptance checks as traceability anchors when writing tasks.
 | Replay the blocked-jobs demo without editing work records | FR-008, FR-009, SC-005 |
 | Reconcile successful events and scan captured runtime telemetry | FR-011, FR-012, FR-013, SC-006 |
 
-Deterministic checks are PR gates. Release requires all critical cases passing, zero unauthorized disclosures, zero unintended changes, and a reviewed laptop and phone demo. Live replay is an explicit, budget-capped workflow after deterministic parity. Keep its run ID and case-level report with the release evidence.
+Deterministic checks remain PR gates. Deploy the owner-only PoC directly on merge. Run pilot smoke checks, the budget-capped live replay, and the laptop and phone demo after deployment. Treat critical failures, unauthorized disclosure, and unintended changes as failed verification and record the follow-up needed. Keep the run ID and case-level report with the release evidence. The existing owner-access and telemetry boundaries apply throughout.
