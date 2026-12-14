@@ -1,4 +1,5 @@
 import { readAssistantStream, AssistantStreamError, type StreamProgress } from './assistantStream';
+import type { FleetQuery, FleetSnapshot } from '../chat/fleetState';
 import {
   isAssistantSource, type AdoptionEvent, type DashboardQuery, type DashboardResult,
   type Interpretation, type InterpretRequest, type TripDetail, type TripRow,
@@ -53,6 +54,9 @@ async function decodeJson<T>(response: Response): Promise<T> {
 
 export const loadDashboard = (query: DashboardQuery) =>
   readJson<DashboardResult>('/api/dashboard', 'QUERY', query);
+
+export const loadFleetDashboard = (query: FleetQuery) =>
+  readJson<FleetSnapshot>('/api/dashboard', 'QUERY', query);
 
 export async function loadDashboardRows(query: DashboardQuery) {
   return decodeJson<TripRow[]>(await request('/api/dashboard', 'QUERY', query, { 'Dashboard-Projection': 'table' }));

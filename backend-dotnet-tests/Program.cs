@@ -150,6 +150,9 @@ await AssistantStreamChecks.RunAsync();
 await AdoptionChecks.RunAsync(input, proposed);
 await CosmosTripChecks.RunAsync();
 PilotAccessChecks.Run();
+MaintenanceFixtureChecks.Run();
+MaintenanceStatusChecks.Run();
+Console.WriteLine("Passed maintenance fixture, access, priority, and queue checks.");
 
 static void Require(bool value, string description)
 {

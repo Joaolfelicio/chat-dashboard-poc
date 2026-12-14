@@ -12,7 +12,7 @@ WORKDIR /src
 COPY backend-dotnet/DashboardPort.csproj backend-dotnet/
 RUN dotnet restore backend-dotnet/DashboardPort.csproj
 COPY backend-dotnet/ backend-dotnet/
-COPY fixtures/bike-share-v1.json fixtures/
+COPY fixtures/bike-share-v1.json fixtures/fleet-maintenance-v1.json fixtures/
 RUN dotnet publish backend-dotnet/DashboardPort.csproj --no-restore --configuration Release --output /release
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5

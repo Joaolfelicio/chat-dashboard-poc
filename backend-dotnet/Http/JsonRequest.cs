@@ -16,8 +16,16 @@ internal static class JsonRequest
     internal static Task<IResult> Read<T>(HttpRequest request, Func<T, IResult> handler)
         where T : class => Read<T>(request, value => Task.FromResult(handler(value)));
 
-    internal static async Task<IResult> Read<T>(HttpRequest request, Func<T, Task<IResult>> handler)
-        where T : class
+    internal static Task<IResult> Read<T>(HttpRequest request, Func<T, Task<IResult>> handler)
+        where T : class => ReadBody(request, value => handler(Decode<T>(value)));
+
+    internal static T Decode<T>(JsonElement value)
+        where T : class => value.Deserialize<T>(Json) ?? throw new JsonException();
+
+    internal static async Task<IResult> ReadBody(
+        HttpRequest request,
+        Func<JsonElement, Task<IResult>> handler
+    )
     {
         if (!request.HasJsonContentType())
         {
@@ -44,10 +52,7 @@ internal static class JsonRequest
         {
             try
             {
-                if (body.Deserialize<T>(Json) is { } parsed)
-                {
-                    return await handler(parsed);
-                }
+                return await handler(body.RootElement);
             }
             catch (JsonException)
             {

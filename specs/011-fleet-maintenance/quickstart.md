@@ -37,3 +37,7 @@ npm --prefix e2e exec -- playwright test --config e2e/port.config.ts
 For MLflow, the expected runner is a thin Python entry point under `e2e/maintenance-eval/`. Use an isolated Python environment with pinned dependencies, a local disposable tracking directory, and a local test URL. Run the same synthetic dataset against the stub for CI and against live model-backed interpretation only when explicitly dispatched. Document the runnable command once the harness and lockfile are added.
 
 Merge deploys directly to the owner-only PoC through the existing pipeline, which provisions and seeds the synthetic Cosmos container. After deployment, verify fixture counts and authorization, literal QUERY through HTTP/2, detail retrieval, and a read-only chat reply without raw text leakage. Run a budgeted live model replay and attach the reviewed results. Confirm the old Bike-share routes and data remain available.
+
+## Local fixture baseline
+
+Before Fleet implementation, the C# Decision, structured assistant, SSE, adoption, Cosmos, and pilot access checks passed. All 10 frontend tests and the production frontend build passed. A local desktop Chrome and C# contract run passed 15 existing tests. That run excluded the Rust parity test because the Rust server was unavailable locally and left the mobile-only test to WebKit CI.

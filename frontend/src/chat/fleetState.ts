@@ -1,0 +1,57 @@
+export interface FleetQuery {
+  templateId: 'fleet-maintenance';
+  shopId: string;
+  page: number;
+  filters: Record<string, unknown>;
+}
+
+export type FleetStatus = 'overdue' | 'blocked' | 'atRisk' | 'dueSoon' | 'onTrack' | 'complete';
+
+export interface FleetRow {
+  id: string;
+  bikeId: string;
+  title: string;
+  status: FleetStatus;
+  overdue: boolean;
+  dueDate: string | null;
+  assignee: string | null;
+  waitingOn: string | null;
+  checklistComplete: number;
+  checklistTotal: number;
+  partsFulfilled: number;
+  partsTotal: number;
+  action: { title: string; deadline: string | null } | null;
+}
+
+export interface FleetSnapshot {
+  shopId: string;
+  shopName: string;
+  viewerName: string;
+  counts: Record<FleetStatus, number>;
+  priorities: FleetRow[];
+  rows: FleetRow[];
+  total: number;
+  page: number;
+  pageCount: number;
+}
+
+export interface FleetView {
+  query: FleetQuery;
+  snapshot?: FleetSnapshot;
+  layout: 'split' | 'chat' | 'dashboard';
+  narrowPane: 'chat' | 'dashboard';
+}
+
+export function startFleet(): FleetView {
+  return {
+    query: { templateId: 'fleet-maintenance', shopId: 'shop-north', page: 1, filters: {} },
+    layout: 'split', narrowPane: 'dashboard',
+  };
+}
+
+export function fleetPreferences(view: FleetView): FleetView {
+  return {
+    query: { templateId: 'fleet-maintenance', shopId: view.query.shopId, page: view.query.page, filters: {} },
+    layout: view.layout, narrowPane: view.narrowPane,
+  };
+}

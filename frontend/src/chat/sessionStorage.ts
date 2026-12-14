@@ -1,4 +1,5 @@
 import { newChat, type ChatSession } from './session';
+import { fleetPreferences } from './fleetState';
 
 const key = 'bike-share.workspace.v1';
 
@@ -43,7 +44,11 @@ function interruptPending(chat: ChatSession): ChatSession {
 
 export function persistWorkspace(storage: Pick<Storage, 'setItem'>, workspace: WorkspaceSession): void {
   try {
-    storage.setItem(key, JSON.stringify(workspace));
+    const chats = workspace.chats.map(chat => chat.fleet ? {
+      id: chat.id, title: chat.title, dashboardRevision: chat.dashboardRevision,
+      draft: '', transcript: [], fleet: fleetPreferences(chat.fleet),
+    } : chat);
+    storage.setItem(key, JSON.stringify({ ...workspace, chats }));
   } catch {
     // Keep the current tab usable when storage is unavailable.
   }

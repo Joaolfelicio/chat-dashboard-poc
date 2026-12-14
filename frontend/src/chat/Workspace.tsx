@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { loadDashboard } from '../api/client';
+import { loadDashboard, loadFleetDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
+import { MaintenanceDashboard } from '../dashboard/MaintenanceDashboard';
 import { TripDetails } from '../dashboard/TripDetails';
 import { DashboardPicker } from '../dashboard/DashboardPicker';
-import { bikeShare } from '../dashboard/templates';
+import { bikeShare, fleetMaintenance } from '../dashboard/templates';
 import { AssistantRuntime, Transcript } from './AssistantRuntime';
 import { Composer } from './Composer';
 import { ChatList } from './ChatList';
 import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
 import { type ChatSession, type DashboardView, makeMessage, newChat, startingView } from './session';
 import { persistWorkspace, restoreWorkspace } from './sessionStorage';
+import { startFleet, type FleetView } from './fleetState';
 
 export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => void }) {
   const [initial] = useState(() => restoreWorkspace(sessionStorage));
@@ -24,7 +26,9 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   const latest = useRef(chats);
   const detailOpeners = useRef(new Map<string, HTMLElement>());
   const latestActive = useRef(activeId);
+  const fleetReads = useRef(new Map<string, string>());
   const chat = chats.find(({ id }) => id === activeId) ?? chats[0];
+  const activeFleet = chat.fleet;
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -70,8 +74,8 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     persistWorkspace(sessionStorage, { chats: latest.current, activeId: id });
   }
 
-  async function attach() {
-    if (chat.dashboard) {
+  async function attach(template: typeof bikeShare.id | typeof fleetMaintenance.id) {
+    if (chat.dashboard || chat.fleet) {
       setPicker(false);
       editView({ narrowPane: 'dashboard' });
       return;
@@ -81,8 +85,14 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     setLoadingIds((ids) => [...ids, origin]);
     setAttachErrors((errors) => ({ ...errors, [origin]: '' }));
     try {
-      const snapshot = await loadDashboard(bikeShare.startingView);
-      updateChat(origin, (item) => ({ ...item, dashboard: startingView(snapshot), dashboardRevision: item.dashboardRevision + 1 }));
+      if (template === fleetMaintenance.id) {
+        const view = startFleet();
+        const snapshot = await loadFleetDashboard(view.query);
+        updateChat(origin, (item) => ({ ...item, fleet: { ...view, snapshot }, dashboardRevision: item.dashboardRevision + 1 }));
+      } else {
+        const snapshot = await loadDashboard(bikeShare.startingView);
+        updateChat(origin, (item) => ({ ...item, dashboard: startingView(snapshot), dashboardRevision: item.dashboardRevision + 1 }));
+      }
       if (latestActive.current === origin) {
         setPicker(false);
       }
@@ -94,9 +104,44 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     }
   }
 
+  async function readFleet(origin: string, view: FleetView, page: number) {
+    const id = crypto.randomUUID();
+    fleetReads.current.set(origin, id);
+    setAttachErrors((errors) => ({ ...errors, [origin]: '' }));
+    const query = { ...view.query, page };
+    try {
+      const snapshot = await loadFleetDashboard(query);
+      if (fleetReads.current.get(origin) !== id || leavingPage.current) return;
+      updateChat(origin, (item) => item.fleet?.query === view.query ? {
+        ...item, dashboardRevision: item.dashboardRevision + 1,
+        fleet: { ...item.fleet, query, snapshot },
+      } : item);
+    } catch (cause) {
+      if (fleetReads.current.get(origin) === id && !leavingPage.current) {
+        const message = cause instanceof Error ? cause.message : 'Could not load this dashboard.';
+        setAttachErrors((errors) => ({ ...errors, [origin]: message }));
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (activeFleet && !activeFleet.snapshot) {
+      void readFleet(chat.id, activeFleet, activeFleet.query.page);
+    }
+  }, [chat.id, activeFleet?.query]);
+
   async function submit(chatId: string, request: SubmittedRequest, retry?: Interaction) {
     const current = latest.current.find((item) => item.id === chatId);
     if (!current || (request.source === 'chat' && current.pendingInteractionId)) return;
+    if (current.fleet && request.source === 'chat') {
+      updateChat(chatId, (item) => ({
+        ...item, draft: '', transcript: [
+          ...item.transcript, makeMessage('user', request.text),
+          makeMessage('assistant', 'Chat controls are not available for Fleet maintenance yet.'),
+        ],
+      }));
+      return;
+    }
     const interaction: Interaction = {
       id: retry?.id ?? crypto.randomUUID(),
       chatId,
@@ -184,7 +229,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   function editView(patch: Partial<Pick<DashboardView, 'layout' | 'narrowPane'>>) {
     updateChat(chat.id, (item) => item.dashboard
       ? { ...item, dashboard: { ...item.dashboard, ...patch } }
-      : item);
+      : item.fleet ? { ...item, fleet: { ...item.fleet, ...patch } } : item);
   }
 
   function closeDetails() {
@@ -214,11 +259,11 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
   }
 
   const issue = chat.failure;
-  const attachError = attachErrors[chat.id];
-  const showDashboard = Boolean(chat.dashboard && !picker);
+  const attachError = activeFleet ? undefined : attachErrors[chat.id];
+  const showDashboard = Boolean((chat.dashboard || activeFleet) && !picker);
   const detail = !picker ? chat.dashboard?.tripDetail : undefined;
-  const layout = showDashboard ? chat.dashboard?.layout : 'split';
-  const narrowChat = chat.dashboard?.narrowPane === 'chat';
+  const layout = showDashboard ? (chat.dashboard?.layout ?? activeFleet?.layout) : 'split';
+  const narrowChat = (chat.dashboard?.narrowPane ?? activeFleet?.narrowPane) === 'chat';
   const chatProgress = chat.pendingInteraction?.submittedRequest.source === 'chat' ? progress[chat.id] : undefined;
   const visibleTranscript = chatProgress?.text.trim() && chat.pendingInteractionId
     ? [...chat.transcript, { id: `assistant-${chat.pendingInteractionId}`, role: 'assistant' as const, text: chatProgress.text }]
@@ -246,7 +291,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
               onClick={() => editView({ layout: layout === 'chat' ? 'split' : 'chat' })}>
               {layout === 'chat' ? 'Split view' : 'Expand chat'}
             </button>}
-            {chat.dashboard && narrowChat && !picker && <button type="button" className="narrow-control"
+            {showDashboard && narrowChat && <button type="button" className="narrow-control"
               onClick={() => editView({ narrowPane: 'dashboard' })}>Show dashboard</button>}
             <button type="button" className={chat.dashboard && narrowChat && !picker ? 'wide-control' : undefined}
               aria-expanded={picker} onClick={() => setPicker(!picker)}>Dashboards</button>
@@ -266,12 +311,18 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
             }))} />
         </AssistantRuntime>
       </section>
-      {picker && <DashboardPicker attached={Boolean(chat.dashboard)} onChoose={() => void attach()} onClose={() => setPicker(false)} />}
+      {picker && <DashboardPicker attached={chat.dashboard?.templateId ?? activeFleet?.query.templateId}
+        onChoose={(id) => void attach(id)} onClose={() => setPicker(false)} />}
       {showDashboard && chat.dashboard && <DashboardPanel key={chat.id} view={chat.dashboard} browse={() => setPicker(true)}
         showChat={() => editView({ narrowPane: 'chat' })}
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
         obscured={Boolean(detail)}
         apply={(action) => void submit(chat.id, { source: 'ui', actions: [action] })} />}
+      {showDashboard && activeFleet && <MaintenanceDashboard key={chat.id} snapshot={activeFleet.snapshot}
+        showChat={() => editView({ narrowPane: 'chat' })} expanded={layout === 'dashboard'}
+        toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
+        failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, page)}
+        onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query.page)} />}
       {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
   </div>;

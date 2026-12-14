@@ -197,3 +197,20 @@ th { color: var(--muted); }
   .wide-control { display: none; }
   .narrow-control { display: inline-block; }
 }
+
+.fleet-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: .75rem; }
+.fleet-card, .fleet-section { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 1rem; }
+.fleet-card { display: grid; gap: .35rem; }
+.fleet-card strong { font-size: 1.5rem; }
+.fleet-section h3 { margin: 0; }
+.fleet-section > p { margin-bottom: 0; }
+.fleet-priorities { list-style: none; padding: 0; margin: .65rem 0 0; }
+.fleet-priorities li { border-top: 1px solid var(--line); padding: .6rem 0; display: grid; gap: .2rem; }
+.fleet-table { overflow-x: auto; }
+.fleet-table table { min-width: 660px; width: 100%; border-collapse: collapse; }
+.fleet-table :is(th, td) { padding: .65rem .5rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.fleet-table tbody th { font-weight: normal; }
+.fleet-badge { display: inline-block; padding: .12rem .36rem; background: #e3f3eb; color: #214f41; border-radius: 6px; margin: 0 .25rem .15rem 0; white-space: nowrap; }
+.fleet-overdue, .fleet-blocked { background: #ffe9e3; color: #802b19; }
+.fleet-atRisk, .fleet-dueSoon { background: #faedca; color: #664b0d; }
+.fleet-pagination { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; padding-top: .9rem; }
