@@ -54,9 +54,8 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
   }
 
   return <><section className="dashboard fleet-dashboard" aria-label="Fleet maintenance" inert={Boolean(detail)}>
-    <header className="dashboard-header">
+    <header className="dashboard-header fleet-heading">
       <div>
-        <button type="button" className="narrow-control" onClick={showChat}>Chat</button>
         <h2>Fleet maintenance</h2>
         {snapshot && (snapshot.availableShops.length > 1
           ? <label>Shop <select value={snapshot.shopId} onChange={(event) => onShop(event.target.value)}>
@@ -64,6 +63,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
           </select></label>
           : <p className="muted">{snapshot.shopName}</p>)}
       </div>
+      <button type="button" className="narrow-control" onClick={showChat}>Chat</button>
       <button type="button" className="wide-control" onClick={toggleLayout}>{expanded ? 'Split view' : 'Expand dashboard'}</button>
     </header>
     {failed && <div role="alert">Could not load the maintenance queue. <button type="button" onClick={onRetry}>Try again</button></div>}
@@ -72,7 +72,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
     {!snapshot && !failed && <p role="status">Loading maintenance work…</p>}
     {snapshot && <>
       <div className="fleet-counts" aria-label="Status counts">
-        {(Object.keys(labels) as FleetStatus[]).map(status => <button type="button" className="fleet-card" key={status}
+        {(Object.keys(labels) as FleetStatus[]).map(status => <button type="button" className={`fleet-card fleet-tone-${status}`} key={status}
           aria-pressed={(snapshot.filters.status as { value?: string } | undefined)?.value === status}
           onClick={() => {
             const filters = { ...snapshot.filters };
@@ -80,39 +80,52 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
             else filters.status = { operator: 'equals', value: status };
             onQuery({ filters, sort: snapshot.sort });
           }}>
-          <span className="muted">{labels[status]}</span>
+          <span className="fleet-card-label">{labels[status]}</span>
           <strong>{snapshot.counts[status]}</strong>
         </button>)}
       </div>
-      <MaintenanceFilters snapshot={snapshot} apply={onQuery} />
-      <section className="fleet-section" aria-label="My priorities">
+      <section className="fleet-section fleet-priority-section" aria-label="My priorities">
         <h3>My priorities</h3>
         {snapshot.priorities.length === 0 && <p className="muted">You have no urgent actions.</p>}
         {snapshot.priorities.length > 0 && <ul className="fleet-priorities">
           {snapshot.priorities.map(row => <li key={row.id}>
-            <button type="button" className="trip-link" onClick={(event) => void open(row.id, event.currentTarget)}>{row.bikeId} · {row.title}</button>
-            <span>{row.action?.title} · {due(row.action?.deadline)}</span>
+            <button type="button" className="fleet-priority-button" onClick={(event) => void open(row.id, event.currentTarget)}
+              aria-label={`${row.bikeId} · ${row.title}${row.action?.title && row.action.title !== row.title ? `. ${row.action.title}` : ''}`}>
+              <span className="fleet-priority-meta"><span>{row.bikeId}</span><span>{row.action?.deadline ? `Due ${due(row.action.deadline)}` : due(null)}</span></span>
+              <strong>{row.action?.title ?? row.title}</strong>
+              {row.action?.title !== row.title && <span className="fleet-priority-job">{row.title}</span>}
+            </button>
           </li>)}
         </ul>}
       </section>
-      <section className="fleet-section" aria-label="All accessible work">
-        <div className="panel-heading"><h3>All accessible work</h3><span className="muted">{snapshot.total} jobs</span></div>
-        <div className="fleet-table">
-          <table>
-            <thead><tr><th scope="col">Bike and job</th><th scope="col">Status</th><th scope="col">Due date</th><th scope="col">Assigned to</th><th scope="col">Waiting on</th><th scope="col">Progress</th></tr></thead>
-            <tbody>
-              {snapshot.rows.map(row => <tr key={row.id}>
-                <th scope="row"><button type="button" className="trip-link" onClick={(event) => void open(row.id, event.currentTarget)}>{row.bikeId} · {row.title}</button></th>
-                <td><span className={`fleet-badge fleet-${row.status}`}>{labels[row.status]}</span>
-                  {row.overdue && row.status !== 'overdue' && <span className="fleet-badge fleet-overdue">Overdue</span>}</td>
-                <td>{due(row.dueDate)}</td>
-                <td>{row.assignee ?? 'Unassigned'}</td>
-                <td>{row.waitingOn ?? '—'}</td>
-                <td>{row.checklistComplete}/{row.checklistTotal} steps · {row.partsFulfilled}/{row.partsTotal} orders</td>
+      <section className="fleet-section fleet-queue" aria-label="All accessible work">
+        <div className="panel-heading fleet-queue-heading">
+          <h3>All accessible work</h3><span className="fleet-result-count">{snapshot.total} jobs</span>
+        </div>
+        <MaintenanceFilters snapshot={snapshot} apply={onQuery} />
+        {snapshot.rows.length === 0 && <p className="fleet-empty">No jobs match the current filters.</p>}
+        {snapshot.rows.length > 0 && <div className="fleet-table">
+          <table role="table">
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Bike and job</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Due date</th><th scope="col" role="columnheader">Assigned to</th><th scope="col" role="columnheader">Waiting on</th><th scope="col" role="columnheader">Progress</th></tr></thead>
+            <tbody role="rowgroup">
+              {snapshot.rows.map(row => <tr key={row.id} role="row">
+                <th scope="row" role="rowheader"><button type="button" className="fleet-job-link"
+                  onClick={(event) => void open(row.id, event.currentTarget)}><span>{row.bikeId}</span><strong>{row.title}</strong></button></th>
+                <td role="cell" className="fleet-job-status">
+                  <span className={`fleet-badge fleet-${row.status}`}>{labels[row.status]}</span>
+                  {row.overdue && row.status !== 'overdue' && <span className="fleet-badge fleet-overdue">Overdue</span>}
+                </td>
+                <td role="cell"><span className="fleet-cell-label" aria-hidden="true">Due date</span>{due(row.dueDate)}</td>
+                <td role="cell"><span className="fleet-cell-label" aria-hidden="true">Assigned to</span>{row.assignee ?? 'Unassigned'}</td>
+                <td role="cell"><span className="fleet-cell-label" aria-hidden="true">Waiting on</span>{row.waitingOn ?? '—'}</td>
+                <td role="cell"><span className="fleet-cell-label" aria-hidden="true">Progress</span>
+                  <span className="fleet-progress">{row.checklistComplete}/{row.checklistTotal} steps</span>
+                  <span className="fleet-progress">{row.partsFulfilled}/{row.partsTotal} orders</span>
+                </td>
               </tr>)}
             </tbody>
           </table>
-        </div>
+        </div>}
         <nav className="fleet-pagination" aria-label="Maintenance pages">
           <button type="button" onClick={() => onPage(snapshot.page - 1)} disabled={snapshot.page <= 1}>Previous</button>
           <span>Page {snapshot.page} of {snapshot.pageCount}</span>

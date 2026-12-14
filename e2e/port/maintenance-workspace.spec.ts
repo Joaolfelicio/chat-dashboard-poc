@@ -47,3 +47,24 @@ test('a maintenance reply can only attach the dashboard to its starting chat', a
   await page.getByRole('button', { name: 'Chat A', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Fleet maintenance' })).toBeVisible();
 });
+
+test('Fleet puts priorities before the work controls and keeps jobs within the viewport', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Dashboards', exact: true }).click();
+  await page.getByRole('button', { name: 'Fleet maintenance', exact: true }).click();
+  const priorities = page.getByRole('region', { name: 'My priorities' });
+  const queue = page.getByRole('region', { name: 'All accessible work' });
+  const filters = queue.getByRole('button', { name: 'Filters', exact: true });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(queue.getByLabel('Filter field')).toBeHidden();
+  const priorityBounds = await priorities.boundingBox();
+  const queueBounds = await queue.boundingBox();
+  expect(priorityBounds!.y).toBeLessThan(queueBounds!.y);
+
+  const job = queue.getByRole('row', { name: /Replace a brake assembly/ });
+  await job.scrollIntoViewIfNeeded();
+  const bounds = await job.boundingBox();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(job.getByText('Morgan Taylor')).toBeVisible();
+});

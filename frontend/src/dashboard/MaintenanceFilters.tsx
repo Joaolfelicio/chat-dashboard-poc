@@ -33,7 +33,9 @@ export function MaintenanceFilters({ snapshot, apply }: { snapshot: FleetSnapsho
   const [operator, setOperator] = useState<keyof typeof operatorLabels>('equals');
   const [value, setValue] = useState('');
   const [upper, setUpper] = useState('');
-  const [assigning, setAssigning] = useState(false);
+  const [openPanel, setOpenPanel] = useState<'filter' | 'assignee'>();
+  const editing = openPanel === 'filter';
+  const assigning = openPanel === 'assignee';
 
   function filter(id: string, criterion: unknown) {
     apply({ filters: { ...snapshot.filters, [id]: criterion }, sort: snapshot.sort });
@@ -43,9 +45,25 @@ export function MaintenanceFilters({ snapshot, apply }: { snapshot: FleetSnapsho
     apply({ filters: snapshot.filters, sort: field ? { field, direction } : undefined });
   }
 
-  return <section aria-label="Maintenance filters" className="fleet-section">
-    <h3>Filters and sorting</h3>
-    <form className="fleet-controls" onSubmit={(event) => {
+  return <section aria-label="Maintenance filters" className="fleet-filters">
+    <div className="fleet-controls fleet-toolbar">
+      <div className="fleet-toolbar-buttons">
+        <button type="button" aria-expanded={editing} onClick={() => setOpenPanel(editing ? undefined : 'filter')}>Filters</button>
+        <button type="button" aria-expanded={assigning} onClick={() => setOpenPanel(assigning ? undefined : 'assignee')}>Assignees</button>
+      </div>
+      <label>Sort field
+        <select value={snapshot.sort?.field ?? ''} onChange={(event) => sort(event.target.value, snapshot.sort?.direction ?? 'ascending')}>
+          <option value="">Priority order</option>
+          {snapshot.fields.map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
+        </select>
+      </label>
+      {snapshot.sort && <label>Sort direction
+        <select value={snapshot.sort.direction} onChange={(event) => sort(snapshot.sort!.field, event.target.value as FleetSort['direction'])}>
+          <option value="ascending">Ascending</option><option value="descending">Descending</option>
+        </select>
+      </label>}
+    </div>
+    {editing && <form className="fleet-controls fleet-filter-editor" onSubmit={(event) => {
       event.preventDefault();
       const parsed = (input: string) => field.kind === 'number' ? Number(input) : input.trim();
       filter(field.id, operator === 'missing' ? { operator }
@@ -68,34 +86,21 @@ export function MaintenanceFilters({ snapshot, apply }: { snapshot: FleetSnapsho
       </label>
       {operator !== 'missing' && <FilterValue field={field} label="Filter value" value={value} change={setValue} />}
       {operator === 'between' && <FilterValue field={field} label="Range end" value={upper} change={setUpper} />}
-      <button type="submit">Apply filter</button>
-    </form>
-    <div className="fleet-controls">
-      <label>Sort field
-        <select value={snapshot.sort?.field ?? ''} onChange={(event) => sort(event.target.value, snapshot.sort?.direction ?? 'ascending')}>
-          <option value="">Priority order</option>
-          {snapshot.fields.map((entry) => <option value={entry.id} key={entry.id}>{entry.label}</option>)}
-        </select>
-      </label>
-      <label>Sort direction
-        <select disabled={!snapshot.sort} value={snapshot.sort?.direction ?? 'ascending'} onChange={(event) => {
-          if (snapshot.sort) sort(snapshot.sort.field, event.target.value as FleetSort['direction']);
-        }}>
-          <option value="ascending">Ascending</option><option value="descending">Descending</option>
-        </select>
-      </label>
-      <button type="button" aria-expanded={assigning} onClick={() => setAssigning(!assigning)}>Assignees</button>
-    </div>
+      <button type="submit" className="primary">Apply filter</button>
+    </form>}
     {assigning && <MaintenanceAssigneePicker shopId={snapshot.shopId} apply={(criterion) => filter('assignee', criterion)} />}
-    {Object.keys(snapshot.filters).length > 0 && <div className="fleet-controls" aria-label="Applied filters">
+    {Object.keys(snapshot.filters).length > 0 && <div className="fleet-applied" aria-label="Applied filters">
       {Object.entries(snapshot.filters).map(([id, criterion]) => {
         const label = snapshot.fields.find((entry) => entry.id === id)?.label ?? 'Assignee';
         const count = id === 'assignee' ? (criterion as { personIds: string[] }).personIds.length : null;
+        const filter = criterion as { value?: string | number; upper?: string | number; operator?: string };
+        const detail = count ? `${count} selected` : filter.operator === 'missing' ? 'Is empty'
+          : filter.upper !== undefined ? `${filter.value}–${filter.upper}` : filter.value;
         return <button type="button" key={id} onClick={() => {
           const filters = { ...snapshot.filters };
           delete filters[id];
           apply({ filters, sort: snapshot.sort });
-        }} aria-label={`Clear ${label} filter`}>{label}{count && ` (${count})`} ×</button>;
+        }} aria-label={`Clear ${label} filter`}><span>{label}{count && ` (${count})`}</span>{!count && detail !== undefined && <span>{detail}</span>} <span aria-hidden="true">×</span></button>;
       })}
     </div>}
   </section>;
