@@ -21,7 +21,7 @@ Use the existing `QUERY /api/dashboard` with a Fleet body. Validate the template
 
 Return the active view, headline counts, My priorities, and a paginated work queue with the full matched count. Job rows include safe display labels and job identifiers. Use the explicit overdue deadline filter for all overdue jobs. A card click uses headline status and keeps the cards as disjoint buckets. Job assignment filtering uses any of the selected IDs. Multiple child criteria on one type must match the same child. Unknown fields, unsupported operations, and incomplete read results must fail without an applied change.
 
-The field registry supplies the filter type and sort direction for every displayed column. Sort display labels using the same comparison in both data modes. For a job column aggregating several matching children, use the first matching child value in that sort direction, followed by stable job ID. Sort child lists by child fields independently. The data row may show assignee names resolved for that row without requiring a membership roster.
+The field registry supplies the filter type and supported sort directions for every displayed column. Sort display labels using the same comparison in both data modes. For a job column aggregating several matching children, use the first matching known child value in that sort direction, followed by stable job ID. Missing values sort last. Sort child lists by child fields independently. The data row may show assignee names resolved for that row without requiring a membership roster. A committed filter or sort change resets the affected queue to page one. An empty result keeps the requested filters and returns an empty first page. Failed or cancelled changes preserve the applied view. Superseded responses cannot replace the current view.
 
 ## Assignee options
 
@@ -29,7 +29,7 @@ The field registry supplies the filter type and sort direction for every display
 
 Build candidates from the full set of authorized jobs and assigned children in that shop. Deduplicate by person ID. A browse request with no search text provides all options through its own pages, independent of the work queue page. A search provides matching options from the same authorized set. Return `personId`, `displayName`, and an approved distinguishing label, with continuation or a complete result indicator. Permission and shop scopes are server-derived on each request. Status, page, sort, and unrelated job filters do not narrow the options list.
 
-The UI picker can select one result by ID or explicitly apply the full name group. A group request submits a match mode and text for server resolution, including when the picker has loaded only part of the option results. The app resolves every distinct eligible ID that matches, then applies those IDs to the work query before pagination. When the match is empty, preserve the view and explain that there were no eligible matches. Never apply an incomplete group.
+The UI picker can select one result by ID or explicitly apply the full name group. A dashboard read for a new group supplies `filters.assignee` as `{ "scope": "any", "nameGroup": { "mode": "contains", "text": "Morgan" } }`. Provide either `nameGroup` or `personIds` for a filter. The assistant can propose the same scoped group selector. The app resolves every distinct eligible ID, applies those IDs before pagination, and returns the committed filter as canonical IDs and a count. The browser does not need the raw search text to replay the applied filter. Validate stored IDs against current access on every read. Reject a direct ID selection outside that scope without revealing the identity, and discard any restored results when access changes. When a group has no matches or lookup is incomplete, preserve the view and return a no-match or unavailable outcome.
 
 Ideal work data product contract: return distinct stable assignee IDs and display names for items visible to the caller in the selected scope. It may expose this as a separate lookup or a browseable filtered projection. A list of people from only the current work page is insufficient. Cache options only within the authorized shop/profile, and clear them on shop or access scope changes.
 
@@ -39,7 +39,7 @@ Keep `POST /api/assistant/interpret` and existing JSON/SSE framing. Fleet reques
 
 | User request | Typed selector | Result |
 | --- | --- | --- |
-| “Assigned to Morgan” | Single person with name fragment | Prefer an exact full-name match when unique. Otherwise resolve an eligible prefix, ask if multiple distinct IDs match, or explain that none match. |
+| “Assigned to Morgan” | Single person with name fragment | Use exact full-display-name candidates if any exist. Otherwise match prefixes of the full display name or a name word, including surnames. Trim input and compare case-insensitively. Apply a single match, ask if several remain, or explain that none match. |
 | “All assignees whose name starts with Morgan” | Name group with `startsWith` | Apply every matching permitted ID. |
 | “Everyone whose name contains Morgan” | Name group with `contains` | Apply every matching permitted ID. |
 | “Morgan Lee from Repairs” after clarification | Candidate reference | Validate the selected candidate against the active shop, conversation, and current access. |

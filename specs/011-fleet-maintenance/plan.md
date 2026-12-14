@@ -17,10 +17,10 @@ The picker and chat share a shop-scoped list of distinct assignees across job, c
 | Runtime | Existing React and assistant-ui workspace and ASP.NET Core Minimal APIs on .NET 10. Use the existing vertical slice conventions and CSharpier. |
 | Data | One new maintenance container in the existing Cosmos database. Partition by fictional shop ID. Seed a matching local fixture. |
 | Client state | Use the current chat and dashboard revision flow. Add a Fleet state variant and keep Fleet transcript and pending raw text in memory. |
-| Models | Use the existing model-backed assistant endpoint and a Fleet-specific catalog of typed intents. Run the same provider-neutral application contract with a deterministic stub locally. |
+| Models | Use the existing model-backed assistant endpoint and a Fleet-specific catalog of typed intents. Use the current single-call GPT-5.6 Luna deployment as the pilot baseline. Run the same provider-neutral application contract with a deterministic stub locally. |
 | Observation | Add approved field IDs, filter operators, and sort directions to success-only adoption data. Keep the existing PoC sink. Carry the same event shape to Application Insights where already approved. |
 | Testing | Spec acceptance cases, C# and TypeScript unit tests, HTTP and data-path integration tests, Playwright, and MLflow with deterministic synthetic scorers. |
-| Scale | One authorized shop per dashboard view. Use a bounded synthetic fixture with multiple shops and at least 100 matching jobs behind the initial page in one shop. Gate partial data and measure latency and Cosmos request units before extending scale. |
+| Scale | One authorized shop per dashboard view. Use a bounded synthetic fixture with multiple shops and at least 100 matching jobs behind the initial page in one shop. Reject partial data. Report p50 and p95 for dashboard and assignee reads separately from model interpretation and report Cosmos request units per read. Record cold and warm runs before drawing conclusions about scale. |
 | Target | Local demo plus the existing owner-only Azure PoC. Verify the browser route through the established HTTP/2 ingress. Cover iPhone-size WebKit and desktop Chromium in CI. |
 
 ## Constitution check
@@ -85,5 +85,17 @@ Use the current dashboard `QUERY` route with a strict template discriminator and
 Generate repetitive filter and sort cases from the field registry and assert known ordered results. Hand-author adversarial fixtures for shop membership, overlapping statuses, and history-dependent chat behavior. A generated case count is useful only when the assertions would catch a wrong result.
 
 Use separate capability and access checks. The reference corpus must include a single clear name, two visible people sharing a first name, two people with identical display names but different labels, a surname-only contains match, and a lookalike in a hidden shop. Include multiple visible assignments for the same person and roles on different children so distinct-person and same-child assertions can each fail independently. Hold back a subset of conversations for evaluation after prompt edits.
+
+Use these acceptance checks as traceability anchors when writing tasks.
+
+| Acceptance check | Requirements |
+| --- | --- |
+| Attach in two chats and restore each view | FR-001, FR-010 |
+| Compare cards and both queues against the scoped fixture | FR-002, FR-003, FR-006, FR-007, SC-001 |
+| Compare direct and chat filters, ordering, and pages | FR-004, FR-005, FR-008, FR-013, SC-002 |
+| Explain a blocked job and return focus on close | FR-003, FR-007, FR-010, SC-004 |
+| Resolve an ambiguous assignee, complete a group, and reject a forbidden shop | FR-002, FR-008, FR-013, SC-003 |
+| Replay the blocked-jobs demo without editing work records | FR-008, FR-009, SC-005 |
+| Reconcile successful events and scan captured runtime telemetry | FR-011, FR-012, FR-013, SC-006 |
 
 Deterministic checks are PR gates. Release requires all critical cases passing, zero unauthorized disclosures, zero unintended changes, and a reviewed laptop and phone demo. Live replay is an explicit, budget-capped workflow after deterministic parity. Keep its run ID and case-level report with the release evidence.

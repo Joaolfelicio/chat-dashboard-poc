@@ -18,7 +18,7 @@
 
 ## Display-name matching
 
-**Decision.** Resolve a person selector and a name-group selector differently. Prefer an exact full display-name match for a single-person selector. Otherwise look for eligible prefix matches and ask when multiple distinct IDs qualify. Run explicit starts-with and contains predicates case-insensitively, dedupe by ID, and resolve groups server-side over the full eligible set. Use the storage adapter's case-insensitive lookup if a future data path pushes this into the database. [Prefix search](https://learn.microsoft.com/en-us/cosmos-db/query/startswith) · [Substring search](https://learn.microsoft.com/en-us/cosmos-db/query/contains)
+**Decision.** Resolve a person selector and a name-group selector differently. For a single person, use eligible exact full-display-name matches first, or look for prefixes of the display name or a name word if there are no exact matches. Ask when multiple distinct IDs qualify. Explicit starts-with and contains predicates operate on the full display name. All modes trim the input, compare case-insensitively, and deduplicate by ID over the full eligible set. [Prefix search](https://learn.microsoft.com/en-us/cosmos-db/query/startswith) · [Substring search](https://learn.microsoft.com/en-us/cosmos-db/query/contains)
 
 **Why.** “Morgan” identifies one person, potentially ambiguously. “Everyone whose name contains Morgan” identifies a group. A picker can show a limited page of candidates while a deliberate group action still resolves every match.
 
