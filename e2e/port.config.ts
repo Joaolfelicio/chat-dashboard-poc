@@ -13,8 +13,8 @@ export default defineConfig({
     ...(referenceOnly ? [] : [
       { name: 'dotnet-contract', testMatch: ['api.spec.ts', 'maintenance-api.spec.ts'], use: { baseURL: dotnetURL } },
       { name: 'dotnet-pilot-access', testMatch: 'pilot.spec.ts', use: { baseURL: pilotURL } },
-      { name: 'dotnet-chromium', testMatch: ['**/port/dashboard.spec.ts', '**/port/maintenance-workspace.spec.ts', '**/adoption.spec.ts'], use: { ...devices['Desktop Chrome'], baseURL: dotnetURL } },
-      { name: 'dotnet-webkit', testMatch: ['**/port/dashboard.spec.ts', '**/port/maintenance-workspace.spec.ts', '**/adoption.spec.ts'], use: { ...devices['iPhone 15'], baseURL: dotnetURL } },
+      { name: 'dotnet-chromium', testMatch: ['**/port/dashboard.spec.ts', '**/port/maintenance-workspace.spec.ts', '**/port/maintenance-filters.spec.ts', '**/adoption.spec.ts'], use: { ...devices['Desktop Chrome'], baseURL: dotnetURL } },
+      { name: 'dotnet-webkit', testMatch: ['**/port/dashboard.spec.ts', '**/port/maintenance-workspace.spec.ts', '**/port/maintenance-filters.spec.ts', '**/adoption.spec.ts'], use: { ...devices['iPhone 15'], baseURL: dotnetURL } },
     ]),
   ],
   webServer: [

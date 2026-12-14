@@ -1,4 +1,5 @@
 import type { FleetSnapshot, FleetStatus } from '../chat/fleetState';
+import { MaintenanceFilters, type FleetQueryChange } from './MaintenanceFilters';
 
 const labels: Record<FleetStatus, string> = {
   overdue: 'Overdue', blocked: 'Blocked', atRisk: 'At risk',
@@ -11,12 +12,13 @@ function due(date: string | null | undefined) {
   }).format(new Date(date)) : 'No deadline';
 }
 
-export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onRetry, failed }: {
+export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed }: {
   snapshot?: FleetSnapshot;
   showChat: () => void;
   expanded: boolean;
   toggleLayout: () => void;
   onPage: (page: number) => void;
+  onQuery: (change: FleetQueryChange) => void;
   onRetry: () => void;
   failed: boolean;
 }) {
@@ -38,6 +40,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
           <strong>{snapshot.counts[status]}</strong>
         </div>)}
       </div>
+      <MaintenanceFilters snapshot={snapshot} apply={onQuery} />
       <section className="fleet-section" aria-label="My priorities">
         <h3>My priorities</h3>
         {snapshot.priorities.length === 0 && <p className="muted">You have no urgent actions.</p>}

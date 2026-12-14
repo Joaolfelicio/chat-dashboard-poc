@@ -3,6 +3,28 @@ export interface FleetQuery {
   shopId: string;
   page: number;
   filters: Record<string, unknown>;
+  sort?: FleetSort;
+}
+
+export interface FleetSort {
+  field: string;
+  direction: 'ascending' | 'descending';
+}
+
+export interface FleetField {
+  id: string;
+  label: string;
+  kind: 'text' | 'date' | 'number' | 'choice';
+  values?: string[];
+}
+
+export type FleetAssignment = 'any' | 'job' | 'checklist' | 'partsOrder';
+export type FleetMatch = 'person' | 'startsWith' | 'contains';
+
+export interface FleetAssigneeOptions {
+  people: { personId: string; displayName: string; teamLabel: string }[];
+  total: number;
+  continuation: number | null;
 }
 
 export type FleetStatus = 'overdue' | 'blocked' | 'atRisk' | 'dueSoon' | 'onTrack' | 'complete';
@@ -33,6 +55,9 @@ export interface FleetSnapshot {
   total: number;
   page: number;
   pageCount: number;
+  filters: FleetQuery['filters'];
+  sort?: FleetSort;
+  fields: FleetField[];
 }
 
 export interface FleetView {
@@ -51,7 +76,7 @@ export function startFleet(): FleetView {
 
 export function fleetPreferences(view: FleetView): FleetView {
   return {
-    query: { templateId: 'fleet-maintenance', shopId: view.query.shopId, page: view.query.page, filters: {} },
+    query: { templateId: 'fleet-maintenance', shopId: view.query.shopId, page: Object.keys(view.query.filters).length ? 1 : view.query.page, filters: {}, sort: view.query.sort },
     layout: view.layout, narrowPane: view.narrowPane,
   };
 }

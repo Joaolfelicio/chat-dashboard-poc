@@ -11,7 +11,7 @@ import { ChatList } from './ChatList';
 import { type CommitNotice, type Interaction, type SubmittedRequest, resolveInteraction } from './interactions';
 import { type ChatSession, type DashboardView, makeMessage, newChat, startingView } from './session';
 import { persistWorkspace, restoreWorkspace } from './sessionStorage';
-import { startFleet, type FleetView } from './fleetState';
+import { startFleet, type FleetQuery, type FleetView } from './fleetState';
 
 export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => void }) {
   const [initial] = useState(() => restoreWorkspace(sessionStorage));
@@ -104,17 +104,16 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     }
   }
 
-  async function readFleet(origin: string, view: FleetView, page: number) {
+  async function readFleet(origin: string, view: FleetView, query: FleetQuery) {
     const id = crypto.randomUUID();
     fleetReads.current.set(origin, id);
     setAttachErrors((errors) => ({ ...errors, [origin]: '' }));
-    const query = { ...view.query, page };
     try {
       const snapshot = await loadFleetDashboard(query);
       if (fleetReads.current.get(origin) !== id || leavingPage.current) return;
       updateChat(origin, (item) => item.fleet?.query === view.query ? {
         ...item, dashboardRevision: item.dashboardRevision + 1,
-        fleet: { ...item.fleet, query, snapshot },
+        fleet: { ...item.fleet, query: { ...query, filters: snapshot.filters, sort: snapshot.sort }, snapshot },
       } : item);
     } catch (cause) {
       if (fleetReads.current.get(origin) === id && !leavingPage.current) {
@@ -126,7 +125,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
 
   useEffect(() => {
     if (activeFleet && !activeFleet.snapshot) {
-      void readFleet(chat.id, activeFleet, activeFleet.query.page);
+      void readFleet(chat.id, activeFleet, activeFleet.query);
     }
   }, [chat.id, activeFleet?.query]);
 
@@ -321,8 +320,9 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
       {showDashboard && activeFleet && <MaintenanceDashboard key={chat.id} snapshot={activeFleet.snapshot}
         showChat={() => editView({ narrowPane: 'chat' })} expanded={layout === 'dashboard'}
         toggleLayout={() => editView({ layout: layout === 'dashboard' ? 'split' : 'dashboard' })}
-        failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, page)}
-        onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query.page)} />}
+        failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, page })}
+        onQuery={(changes) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, ...changes, page: 1 })}
+        onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query)} />}
       {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
   </div>;

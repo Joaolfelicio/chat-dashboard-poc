@@ -9,6 +9,7 @@ internal sealed record MaintenanceQuery
     public required string TemplateId { get; init; }
     public required string ShopId { get; init; }
     public required Dictionary<string, JsonElement> Filters { get; init; }
+    public MaintenanceSort? Sort { get; init; }
     public required int Page { get; init; }
 }
 
@@ -37,7 +38,10 @@ internal sealed record MaintenanceResult(
     MaintenanceRow[] Rows,
     int Total,
     int Page,
-    int PageCount
+    int PageCount,
+    Dictionary<string, JsonElement> Filters,
+    MaintenanceSort? Sort,
+    MaintenanceField[] Fields
 );
 
 internal static class MaintenanceQueue
@@ -54,14 +58,33 @@ internal static class MaintenanceQueue
         "complete",
     ];
 
-    internal static MaintenanceResult? Read(MaintenanceScope scope, DateOnly today, int page)
+    internal static MaintenanceResult? Read(MaintenanceScope scope, DateOnly today, int page) =>
+        Read(
+            scope,
+            today,
+            new MaintenanceQuery
+            {
+                TemplateId = MaintenanceQuery.Template,
+                ShopId = scope.Shop.Id,
+                Filters = [],
+                Page = page,
+            }
+        );
+
+    internal static MaintenanceResult? Read(
+        MaintenanceScope scope,
+        DateOnly today,
+        MaintenanceQuery query
+    )
     {
+        var fields = new MaintenanceFields(scope, query);
+        var page = query.Page;
         var all = scope
             .Jobs.Select(job =>
             {
                 var condition = MaintenanceStatus.Describe(job, today);
                 var assignee = job.OwnerId is { } id ? scope.People[id].DisplayName : null;
-                return new MaintenanceRow(
+                var row = new MaintenanceRow(
                     job.Id,
                     job.BikeId,
                     job.Title,
@@ -76,9 +99,11 @@ internal static class MaintenanceQueue
                     job.PartsOrders.Length,
                     MaintenanceStatus.FirstAction(job, condition, scope.Viewer.Id, today)
                 );
+                return (Job: job, Row: row);
             })
             .ToArray();
-        var pageCount = Math.Max(1, (all.Length + PageSize - 1) / PageSize);
+        var matched = all.Where(entry => fields.Matches(entry.Job, entry.Row)).ToArray();
+        var pageCount = Math.Max(1, (matched.Length + PageSize - 1) / PageSize);
         if (page < 1 || page > pageCount)
         {
             return null;
@@ -86,27 +111,35 @@ internal static class MaintenanceQueue
 
         var counts = Statuses.ToDictionary(
             status => status,
-            status => all.Count(row => row.Status == status)
+            status =>
+                all.Count(entry =>
+                    entry.Row.Status == status
+                    && fields.Matches(entry.Job, entry.Row, skipStatus: true)
+                )
         );
-        var ordered = all.OrderBy(row => row.Overdue ? 0 : Array.IndexOf(Statuses, row.Status))
-            .ThenBy(row => row.DueDate ?? DateOnly.MaxValue)
-            .ThenBy(row => row.Id, StringComparer.Ordinal);
-        var priorities = all.Where(row => row.Action is not null)
-            .OrderBy(row => row.Action!.Deadline ?? DateOnly.MaxValue)
-            .ThenByDescending(row => row.Action!.Priority)
-            .ThenBy(row => row.Id, StringComparer.Ordinal)
-            .Take(5)
-            .ToArray();
+        var ordered = fields.Order(matched, row =>
+            row.Overdue ? 0 : Array.IndexOf(Statuses, row.Status)
+        );
+        var priorityEntries = matched.Where(entry => entry.Row.Action is not null);
+        var priorities = query.Sort is null
+            ? priorityEntries
+                .OrderBy(entry => entry.Row.Action!.Deadline ?? DateOnly.MaxValue)
+                .ThenByDescending(entry => entry.Row.Action!.Priority)
+                .ThenBy(entry => entry.Row.Id, StringComparer.Ordinal)
+            : fields.Order(priorityEntries, _ => 0);
         return new(
             scope.Shop.Id,
             scope.Shop.DisplayName,
             scope.Viewer.DisplayName,
             counts,
-            priorities,
-            ordered.Skip((page - 1) * PageSize).Take(PageSize).ToArray(),
-            all.Length,
+            priorities.Take(5).Select(entry => entry.Row).ToArray(),
+            ordered.Skip((page - 1) * PageSize).Take(PageSize).Select(entry => entry.Row).ToArray(),
+            matched.Length,
             page,
-            pageCount
+            pageCount,
+            fields.Canonical,
+            query.Sort,
+            MaintenanceFields.Definitions
         );
     }
 }
