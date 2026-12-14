@@ -26,6 +26,7 @@ internal static class MaintenanceInterpretEndpoint
                 turn is null || turn.Role is not ("user" or "assistant") || turn.Text.Length > 1500
             ) == true
             || input.PreviousJobIds is { Length: > 5 }
+            || input.AssigneeQuestion is { PersonIds: not { Length: >= 2 and <= 5 } }
         )
         {
             return Invalid("The Fleet conversation state is invalid.");
@@ -65,7 +66,8 @@ internal static class MaintenanceInterpretEndpoint
         {
             var started = Stopwatch.GetTimestamp();
             var result = await structured.RequestPlanAsync(
-                deployment => MaintenanceIntentContract.Request(deployment, input, access.Today),
+                deployment =>
+                    MaintenanceIntentContract.Request(deployment, input, access.Today, scope),
                 MaintenanceIntentContract.DecodePlan,
                 context.RequestAborted
             );

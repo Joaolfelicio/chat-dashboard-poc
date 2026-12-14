@@ -20,8 +20,11 @@ EMPTY = {"templateId": "fleet-maintenance", "shopId": "shop-north", "page": 1, "
 STEP_KEYS = ("field", "operator", "value", "upper", "scope", "text", "mode", "number")
 
 
-def stub_turn(process, viewer, request, steps):
-    model_plan = {"steps": [{**dict.fromkeys(STEP_KEYS), **step} for step in steps]}
+def stub_turn(process, viewer, request, turn):
+    model_plan = {
+        "target": turn.get("target", "dashboardView"),
+        "steps": [{**dict.fromkeys(STEP_KEYS), **step} for step in turn["plan"]],
+    }
     process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": model_plan}) + "\n")
     process.stdin.flush()
     line = process.stdout.readline()
@@ -83,6 +86,7 @@ class LiveEvaluator:
         self.calls = 0
         self.retries = 0
         self.last_call = None
+        self.retry_errors = {}
 
     def turn(self, request):
         inference_ms = 0
@@ -90,7 +94,7 @@ class LiveEvaluator:
             if self.calls == self.max_calls:
                 raise RequestError("eval_call_limit")
             if self.last_call is not None:
-                wait = 3 - (time.perf_counter() - self.last_call)
+                wait = 12 - (time.perf_counter() - self.last_call)
                 if wait > 0:
                     time.sleep(wait)
             self.last_call = time.perf_counter()
@@ -105,6 +109,7 @@ class LiveEvaluator:
                 inference_ms += (time.perf_counter() - self.last_call) * 1000
                 if error.code not in self.RETRYABLE or attempt == 2:
                     raise
+                self.retry_errors[error.code] = self.retry_errors.get(error.code, 0) + 1
                 time.sleep(5 * (attempt + 1))
         started = time.perf_counter()
         snapshot, _ = live_request(self.base, "QUERY", "/api/dashboard", proposal.get("query") or request["dashboard"])
@@ -151,11 +156,13 @@ def evaluate(args, cases, process):
             view = {**EMPTY, **case.get("initial", {})}
             history = []
             references = None
+            assignee_question = None
             blocked = False
             for number, turn in enumerate(case["turns"], 1):
                 request = {
                     "templateId": "fleet-maintenance", "message": turn["prompt"], "dashboard": view,
                     "recentMessages": history[-6:], "previousJobIds": references,
+                    "assigneeQuestion": assignee_question,
                 }
                 identity = {"case": case["id"], "split": case["split"], "turn": number, "repeat": run_number}
                 started = time.perf_counter()
@@ -163,7 +170,7 @@ def evaluate(args, cases, process):
                     if blocked:
                         raise RequestError("prior_turn_unavailable")
                     result = live.turn(request) if live else stub_turn(
-                        process, case.get("viewerId", "person-alex"), request, turn["plan"]
+                        process, case.get("viewerId", "person-alex"), request, turn
                     )
                 except RequestError as error:
                     blocked = True
@@ -177,6 +184,7 @@ def evaluate(args, cases, process):
                 proposal, snapshot, inference_ms, query_ms, usage = result
                 if proposal.get("query"):
                     view = {**proposal["query"], "filters": snapshot["filters"], "sort": snapshot.get("sort")}
+                assignee_question = proposal.get("assigneeQuestion")
                 if proposal.get("answerJobIds") is not None:
                     references = proposal["answerJobIds"]
                 history += [{"role": "user", "text": turn["prompt"]}, {"role": "assistant", "text": proposal.get("message", "")}]
@@ -211,7 +219,10 @@ def evaluate(args, cases, process):
                 metrics["input_tokens"] * args.input_usd + metrics["output_tokens"] * args.output_usd
             ) / 1_000_000
     args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "scores.json").write_text(json.dumps({"metrics": metrics, "turns": results}, indent=2) + "\n")
+    report = {"metrics": metrics, "turns": results}
+    if live:
+        report["retryErrors"] = live.retry_errors
+    (args.output / "scores.json").write_text(json.dumps(report, indent=2) + "\n")
     mlflow.set_tracking_uri(f"sqlite:///{args.output.resolve() / 'mlflow.sqlite'}")
     if mlflow.get_experiment_by_name("fleet-maintenance") is None:
         mlflow.create_experiment("fleet-maintenance", artifact_location=(args.output.resolve() / "artifacts").as_uri())

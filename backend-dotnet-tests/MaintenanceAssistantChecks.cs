@@ -53,6 +53,145 @@ internal static class MaintenanceAssistantChecks
             "Ambiguous assignment cannot partially apply a sort."
         );
 
+        RequireFleet(
+            ambiguous.AssigneeQuestion is { Scope: "any", PersonIds.Length: 3 },
+            "Clarification should return a structured question over authorized candidates."
+        );
+        var question = ambiguous.AssigneeQuestion!;
+        var choice = new MaintenanceStep(
+            "selectAssignee",
+            null,
+            null,
+            default,
+            default,
+            "job",
+            null,
+            null,
+            2
+        );
+        var followUp = MaintenanceInterpretation.Apply(
+            new([choice]),
+            input with
+            {
+                AssigneeQuestion = question,
+            },
+            scope,
+            fixture.AsOf
+        );
+        var chosen = followUp.Query!.Filters["assignee"];
+        RequireFleet(
+            chosen.GetProperty("scope").GetString() == "any"
+                && chosen.GetProperty("personIds")[0].GetString() == "person-morgan"
+                && followUp.Query.Sort is null,
+            "A choice uses its original scope and does not revive a dropped sort."
+        );
+
+        foreach (
+            var stale in new[]
+            {
+                question with
+                {
+                    ShopId = "wrong-shop",
+                },
+                question with
+                {
+                    PersonIds = ["person-morgan", "person-other-morgan"],
+                },
+                question with
+                {
+                    PersonIds = ["person-morgan", "person-morgan"],
+                },
+            }
+        )
+        {
+            var rejected = MaintenanceInterpretation.Apply(
+                new([choice]),
+                input with
+                {
+                    AssigneeQuestion = stale,
+                },
+                scope,
+                fixture.AsOf
+            );
+            RequireFleet(
+                rejected.Query is null && rejected.AssigneeQuestion is null,
+                "Stale or invalid choices cannot edit the view."
+            );
+        }
+        var invalidChoice = MaintenanceInterpretation.Apply(
+            new([choice with { Number = 42 }]),
+            input with
+            {
+                AssigneeQuestion = question,
+            },
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            invalidChoice.Query is null && invalidChoice.AssigneeQuestion == question,
+            "The active question remains usable after an invalid selection."
+        );
+
+        var appliedInput = input with { Dashboard = followUp.Query };
+        var reset = new MaintenanceStep(
+            "resetViewFilters",
+            null,
+            null,
+            default,
+            default,
+            null,
+            null,
+            null,
+            null
+        );
+        var write = MaintenanceInterpretation.Apply(
+            new([reset], "workRecords"),
+            appliedInput,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            write is { Query: null, DetailJobId: null, Reason: "work_records_read_only" },
+            "A work-record request cannot apply dashboard steps even if the model includes them."
+        );
+        var viewReset = MaintenanceInterpretation.Apply(
+            new([reset], "dashboardView"),
+            appliedInput,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            viewReset.Query is { Filters.Count: 0 },
+            "An explicit dashboard reset remains available."
+        );
+        var infoWithEdit = MaintenanceInterpretation.Apply(
+            new([reset], "information"),
+            appliedInput,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            infoWithEdit.Query is null,
+            "An information request cannot edit the current view."
+        );
+
+        var providerRequest = JsonSerializer.SerializeToElement(
+            MaintenanceIntentContract.Request(
+                "fixture",
+                appliedInput with
+                {
+                    AssigneeQuestion = question,
+                },
+                fixture.AsOf,
+                scope
+            )
+        );
+        var providerInput = providerRequest.GetProperty("input").GetString()!;
+        RequireFleet(
+            providerInput.Contains("Morgan Lee") && !providerInput.Contains("person-morgan"),
+            "Send the candidate labels and numbered choices to the provider without stable person IDs."
+        );
+
         var edited = Apply(
             new MaintenanceStep(
                 "assignee",
@@ -147,7 +286,7 @@ internal static class MaintenanceAssistantChecks
         {
             MaintenanceIntentContract.DecodePlan(
                 JsonSerializer.SerializeToElement(
-                    new { steps = new[] { new { operation = "page" } } }
+                    new { target = "dashboardView", steps = new[] { new { operation = "page" } } }
                 )
             );
             throw new InvalidOperationException("Missing provider fields must fail validation.");
