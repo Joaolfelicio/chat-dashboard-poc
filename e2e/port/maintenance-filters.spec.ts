@@ -30,6 +30,7 @@ test('explicit groups, sorting, and filtering preserve unrelated settings', asyn
   await expect(page.getByLabel('Sort field')).toHaveValue('dueDate');
   await page.getByLabel('Sort direction').selectOption('descending');
   await expect(page.getByLabel('Sort direction')).toHaveValue('descending');
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('Filter field').selectOption('deadlineState');
   await page.getByLabel('Filter value').selectOption('overdue');
   await page.getByRole('button', { name: 'Apply filter' }).click();

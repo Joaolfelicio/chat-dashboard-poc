@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('opens blocked work by keyboard and restores focus to its row', async ({ page }) => {
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByLabel('Filter field').selectOption('deadlineState');
   await page.getByLabel('Filter value').selectOption('overdue');
   await page.getByRole('button', { name: 'Apply filter' }).click();

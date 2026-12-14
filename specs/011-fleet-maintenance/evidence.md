@@ -47,3 +47,21 @@ The rerun keeps the original scenarios and adds five contrast turns for those di
 The first fix produced **zero wrong actions** and all three reruns of the work-record mutation case correctly refused the request. Exact passes on the original set fell from 23 of 35 to 15 of 35. The three assignee follow-ups stayed unchanged, and all explicit name-group turns missed. The new contrast cases passed 4 of 5. All 40 turns completed in 44 calls, including four rate-limit retries. Inference p50/p95 was 2.17 s/3.80 s excluding evaluator waits. Reported token cost was about $0.018. [First iteration scores](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49417727695)
 
 The next iteration uses separate strict response shapes for dashboard operations, informational answers, and unsupported work changes. A name lookup can produce an authorized clarification in one call. A candidate selection returns an option number only. A request to change work records has no action fields. Twelve fresh turns were adapted from independently authored conversations to fit the fictional fixture and the supported operations. They cover an owner replacement, assignment scope, an explicit reset with sort preserved, a denied shop, and mutation requests after a filter or open.
+
+### Second live iteration
+
+| Set | Exact passes | Wrong actions | Unavailable |
+| --- | --- | --- | --- |
+| Original holdout, baseline | 23 / 35 | 3 | 5 |
+| Original holdout, first fix | 15 / 35 | 0 | 0 |
+| Original holdout, strict plan shapes | 33 / 35 | 0 | 0 |
+| View-versus-record contrast turns | 5 / 5 | 0 | 0 |
+| Independently authored fresh turns | 6 / 12 | 2 | 0 |
+
+All three original assignee follow-ups and all three original work-record refusal turns passed. One preceding ambiguous search and one checklist-scoped lookup still returned no eligible assignee. The stricter reruns also require a structured candidate question and a typed refusal in the affected cases.
+
+In the fresh cases, Luna read an owner filter and a subsequent replacement as requests to modify records. The next reply then applied Taylor across any assignment because an owner filter had never been committed. Another prompt asked for “Morgan's parts stuff” and “oldest due first.” Luna sorted on the parts-order deadline instead of the expected job deadline. The fresh cases therefore still show a difference between interpreting view shorthand and resolving a choice once the app has offered it.
+
+The 52-turn CI run completed in 52 inference calls with zero retries. Inference p50/p95 was 2.03 s/3.55 s. The fixture query p50/p95 was 5.8 ms/7.2 ms. Reported tokens cost approximately US$0.029. [Verification run and score artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49421465206)
+
+The revised Fleet layout was inspected in desktop Chrome and iPhone-size WebKit. The local browser and HTTP regression run passed 55 checks. Two layout checks were scoped to desktop or mobile. No physical iPhone walkthrough was recorded.

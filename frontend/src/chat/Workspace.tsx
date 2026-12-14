@@ -357,7 +357,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
 
   return <div className="app" ref={viewportRoot}>
     <header className="app-header">
-      <a href="/" className="app-name">Bike-share workspace</a>
+      <a href="/" className="app-name">Dashboard assistant</a>
       <ChatList chats={chats} activeId={activeId} switchChat={switchChat} />
       <button type="button" onClick={() => {
         const item = newChat(latest.current.length);
