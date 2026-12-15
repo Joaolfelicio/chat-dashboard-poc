@@ -21,7 +21,10 @@ STEP_FIELDS = {
     "filter": ("field", "operator", "value", "upper"),
     "clearFilter": ("field",),
     "resetViewFilters": (),
-    "assignee": ("text", "scope", "mode", "team"),
+    "assignee": ("text", "scope", "team"),
+    "assigneeGroup": ("text", "scope", "mode", "team"),
+    "deadlineState": ("mode",),
+    "headlineStatus": ("mode",),
     "selectAssignee": ("number", "scope"),
     "unassigned": ("scope",),
     "rescopeAssignee": ("scope",),
@@ -44,8 +47,16 @@ def stub_turn(process, viewer, request, turn):
         step = dict(entry)
         if step["operation"] == "assignee":
             step["team"] = step.get("team", step.pop("value", None))
-        if step["operation"] == "filter" and step.get("field") == "owner" and step.get("operator") == "missing":
-            step = {"operation": "unassigned", "scope": "job"}
+            if step.get("mode") in ("startsWith", "contains"):
+                step["operation"] = "assigneeGroup"
+        if step["operation"] == "filter":
+            field, operator, value = step["field"], step["operator"], step.get("value")
+            if field == "owner" and operator == "missing":
+                step = {"operation": "unassigned", "scope": "job"}
+            elif field == "deadlineState" and operator == "equals":
+                step = {"operation": "deadlineState", "mode": value}
+            elif field == "status" and operator == "equals":
+                step = {"operation": "headlineStatus", "mode": "markedOverdue" if value == "overdue" else value}
         steps.append(step)
     operations = [step["operation"] for step in steps]
     if operations and all(op in ("priorities", "blockers") for op in operations):
@@ -117,9 +128,10 @@ class LiveEvaluator:
         "provider_unreachable", "provider_failure",
     }
 
-    def __init__(self, base, max_calls):
+    def __init__(self, base, max_calls, pace_seconds=12):
         self.base = base
         self.max_calls = max_calls
+        self.pace_seconds = pace_seconds
         self.calls = 0
         self.retries = 0
         self.last_call = None
@@ -131,7 +143,7 @@ class LiveEvaluator:
             if self.calls == self.max_calls:
                 raise RequestError("eval_call_limit")
             if self.last_call is not None:
-                wait = 12 - (time.perf_counter() - self.last_call)
+                wait = self.pace_seconds - (time.perf_counter() - self.last_call)
                 if wait > 0:
                     time.sleep(wait)
             self.last_call = time.perf_counter()
@@ -158,16 +170,24 @@ def percentile(values, fraction):
     return sorted(values)[math.ceil(len(values) * fraction) - 1]
 
 
+CASE_FILES = {
+    "independent": "independent-cases.jsonl",
+    "fresh-dec15": "fresh-dec15-cases.jsonl",
+    "assignee-deadline-check": "assignee-deadline-check.jsonl",
+    "fresh-assignee-deadline": "fresh-assignee-deadline.jsonl",
+}
+
+
 def cases_for(split):
     splits = {"holdout", "fresh"} if split == "verification" else {split}
-    path = HERE / {"independent": "independent-cases.jsonl", "fresh-dec15": "fresh-dec15-cases.jsonl"}.get(split, "cases.jsonl")
+    path = HERE / CASE_FILES.get(split, "cases.jsonl")
     return [row for line in path.read_text().splitlines() if line.strip()
             and (row := json.loads(line)) and (split == "all" or row["split"] in splits)]
 
 def run(args):
     cases = cases_for(args.split)
     if args.review_synthetic and (
-        args.split not in {"independent", "fresh-dec15"} or not args.live or urlsplit(args.live).hostname not in {"127.0.0.1", "localhost"}
+        args.split not in CASE_FILES or not args.live or urlsplit(args.live).hostname not in {"127.0.0.1", "localhost"}
     ):
         raise SystemExit("Synthetic review export is limited to the independent or fresh suite on a local fixture API.")
     budgeted = sum(len(case["turns"]) * (args.repeats if case.get("critical") else 1) for case in cases)
@@ -193,7 +213,7 @@ def run(args):
 def evaluate(args, cases, process):
     results = []
     reviewer_samples = []
-    live = LiveEvaluator(args.live.rstrip("/"), args.max_calls) if args.live else None
+    live = LiveEvaluator(args.live.rstrip("/"), args.max_calls, args.pace_seconds) if args.live else None
     for case in cases:
         for run_number in range(1, (args.repeats if case.get("critical") else 1) + 1):
             view = {**EMPTY, **case.get("initial", {})}
@@ -309,9 +329,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", help="Build and pass the C# replay command, with --fleet-plan-stdio.")
     mode.add_argument("--live", help="Origin of the app with a configured model. Optional bearer stays in FLEET_EVAL_BEARER.")
-    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification", "independent", "fresh-dec15"], default="all")
+    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification", *CASE_FILES], default="all")
     parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)
     parser.add_argument("--max-calls", type=int)
+    parser.add_argument("--pace-seconds", type=int, choices=range(12, 25), default=12)
     parser.add_argument("--input-usd", type=float, help="Configured input price per million tokens.")
     parser.add_argument("--output-usd", type=float, help="Configured output price per million tokens.")
     parser.add_argument("--min-accuracy", type=float, default=1)

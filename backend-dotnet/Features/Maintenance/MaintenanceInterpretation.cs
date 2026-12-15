@@ -116,7 +116,16 @@ internal static class MaintenanceInterpretation
                             new { @operator = "missing" }
                         );
                         break;
-                    case "filter" when step.Field != "owner":
+                    case "deadlineState" when step.Mode is "overdue" or "notOverdue":
+                        filters["deadlineState"] = Filter("equals", step.Mode);
+                        break;
+                    case "headlineStatus" when step.Mode is not null:
+                        filters["status"] = Filter(
+                            "equals",
+                            step.Mode == "markedOverdue" ? "overdue" : step.Mode
+                        );
+                        break;
+                    case "filter" when step.Field is not ("owner" or "deadlineState" or "status"):
                         filters[Need(step.Field)] = Filter(step);
                         break;
                     case "clearFilter":
@@ -160,6 +169,7 @@ internal static class MaintenanceInterpretation
                             step.Scope is not { } newScope
                             || !MaintenanceAssignees.ValidScope(newScope)
                             || !filters.TryGetValue("assignee", out var currentAssignee)
+                            || !currentAssignee.TryGetProperty("personIds", out var ids)
                         )
                         {
                             return new(
@@ -167,9 +177,7 @@ internal static class MaintenanceInterpretation
                                 Reason: "assignment_scope_unclear"
                             );
                         }
-                        var currentIds = currentAssignee
-                            .GetProperty("personIds")
-                            .EnumerateArray()
+                        var currentIds = ids.EnumerateArray()
                             .Select(value => value.GetString())
                             .ToArray();
                         var eligible = MaintenanceAssignees
@@ -186,6 +194,7 @@ internal static class MaintenanceInterpretation
                         filters["assignee"] = AssigneeFilter(newScope, eligible);
                         break;
                     case "assignee":
+                    case "assigneeGroup":
                         var assignmentScope =
                             input.AssigneeQuestion?.Resolve(scope) is not null
                                 ? input.AssigneeQuestion.Scope
@@ -355,7 +364,7 @@ internal static class MaintenanceInterpretation
     {
         var text = Need(step.Text).Trim();
         var assignment = step.Scope ?? activeAssignmentScope ?? "any";
-        var mode = step.Mode ?? "person";
+        var mode = step.Operation == "assignee" ? "person" : step.Mode;
         if (
             !MaintenanceAssignees.ValidScope(assignment)
             || mode is not ("person" or "startsWith" or "contains")
@@ -366,16 +375,10 @@ internal static class MaintenanceInterpretation
         }
 
         var matches = MaintenanceAssignees.Find(
-            MaintenanceAssignees.Candidates(scope, assignment),
+            MaintenanceAssignees.Candidates(scope, assignment, step.Team),
             text,
             mode
         );
-        if (mode == "person" && step.Team?.Trim() is { Length: > 0 } team)
-        {
-            matches = matches
-                .Where(person => StringComparer.OrdinalIgnoreCase.Equals(person.TeamLabel, team))
-                .ToArray();
-        }
         if (matches.Length == 0)
         {
             return (default, "No eligible assignees match that name.", null);
