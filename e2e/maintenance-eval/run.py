@@ -25,6 +25,7 @@ STEP_FIELDS = {
     "assigneeGroup": ("text", "scope", "mode", "team"),
     "deadlineState": ("mode",),
     "headlineStatus": ("mode",),
+    "replaceAssignee": ("text",),
     "selectAssignee": ("number", "scope"),
     "unassigned": ("scope",),
     "rescopeAssignee": ("scope",),
@@ -57,6 +58,8 @@ def stub_turn(process, viewer, request, turn):
                 step = {"operation": "deadlineState", "mode": value}
             elif field == "status" and operator == "equals":
                 step = {"operation": "headlineStatus", "mode": "markedOverdue" if value == "overdue" else value}
+        if step.get("scope") == "job":
+            step["scope"] = "ownerOnly"
         steps.append(step)
     operations = [step["operation"] for step in steps]
     if operations and all(op in ("priorities", "blockers") for op in operations):

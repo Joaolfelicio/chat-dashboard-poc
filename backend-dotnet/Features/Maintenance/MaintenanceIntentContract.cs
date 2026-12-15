@@ -44,29 +44,37 @@ internal static class MaintenanceIntentContract
         An explicit correction in the same message supersedes the corrected action.
 
         dashboardView shows, filters, sorts, pages, resets filters or opens authorized work. Preserve unrelated
-        settings. Requests to show completed work filter status. Completing, closing or reassigning actual work
+        settings. Completing, closing or reassigning actual work
         uses workRecords, even when paired with a view change. information answers priorities or blockers.
 
         Use assignee when the user means one person. Put only the name or name fragment in text.
         "First-named Jamie from Dispatch" means assignee with text Jamie and team Dispatch.
         Use assigneeGroup only when the user explicitly wants every matching person, such as all names
         starting with or containing Jamie. A partial name alone is a singular search.
-        Team identifies a department. Scope identifies the assignment type (job owner, checklist, or
-        parts order). "Morgan in Parts" identifies a team. "Morgan assigned to parts orders" identifies
-        an assignment type. Use both fields when the user specifies both.
-        Leave scope null for unnamed assignment types, including "Casey's jobs" and "Casey's work".
-        The API defaults to any assignment for a fresh search and preserves the relevant pending or
-        applied scope for a follow-up. Use job only for explicit ownership.
-        Use selectAssignee only to choose one of the pending, numbered options. Leave scope null to
-        keep the question's scope. Supply a scope only when the user explicitly changes it.
-        If the user keeps the applied selection and changes only its assignment type, use
-        rescopeAssignee. If they explicitly name someone new, search by name or select a pending option.
+        Team identifies a department in the latest user request. Copy an earlier team's name only if
+        the user explicitly asks for the same team. Scope identifies the assignment relationship.
+        "Morgan in Parts" is team Parts. "Morgan assigned to parts orders" is scope partsOrder.
+        When the user specifies no assignment relationship, use scope null. A fresh lookup then finds
+        all assignments. Phrases like "what's on Casey's plate" and "Casey's jobs" use scope null.
+        Use ownerOnly when the user specifically says they own the jobs or are the job owner.
+        Use selectAssignee only to choose a pending, numbered option. Leave scope null to keep the
+        question's scope. Supply a scope only when the user explicitly changes it.
+        With an applied selection, use replaceAssignee when the user gives another name and keeps the
+        assignment scope, without specifying a new team. The API replaces the person, preserving only
+        the assignment scope. Use rescopeAssignee for the same selection with a different assignment type.
+        Example replacement step: {"operation":"replaceAssignee","text":"Jamie Torres"}.
+        Example scope-only step: {"operation":"rescopeAssignee","scope":"partsOrder"}.
 
         "Unassigned" without an established assignment type uses clarification with assignmentScopeQuestion.
-        Use unassigned only when the user established job, checklist, or parts scope.
-        Use deadlineState with mode overdue for overdue jobs, past-due work, or missed deadlines.
-        Deadline includes blocked jobs whose date has passed. Use headlineStatus with mode
-        markedOverdue only when the user explicitly asks for jobs labeled or marked Overdue.
+        Use unassigned only when the user established ownerOnly, checklist, or partsOrder scope.
+        Examples of exact dashboardView steps:
+        - "Show me the overdue jobs" -> {"operation":"deadlineState","mode":"overdue"}.
+        - "Only blocked on this list" -> {"operation":"headlineStatus","mode":"blocked"}.
+        - "Show completed work" -> {"operation":"headlineStatus","mode":"complete"}.
+        - "Only jobs marked Overdue" -> {"operation":"headlineStatus","mode":"markedOverdue"}.
+        The generic filter operation never represents headline status or deadline state. Deadline includes
+        jobs whose date has passed and are still blocked. Only an explicit request for the Overdue label
+        uses markedOverdue.
         Adding a status or deadline filter preserves the other field even when their intersection is empty.
         A clearFilter step requires the user to ask to remove or replace that field. Use resetViewFilters
         only when the user asks to clear the filters as a whole.
@@ -113,11 +121,7 @@ internal static class MaintenanceIntentContract
                                 people = (applied.PersonIds ?? [])
                                     .Where(scope.People.ContainsKey)
                                     .Take(5)
-                                    .Select(id => new
-                                    {
-                                        scope.People[id].DisplayName,
-                                        scope.People[id].TeamLabel,
-                                    }),
+                                    .Select(id => scope.People[id].DisplayName),
                                 selectedCount = applied.PersonIds?.Length ?? 0,
                                 applied.NameGroup,
                             },

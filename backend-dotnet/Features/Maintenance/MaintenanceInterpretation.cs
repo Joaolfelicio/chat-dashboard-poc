@@ -195,13 +195,32 @@ internal static class MaintenanceInterpretation
                         break;
                     case "assignee":
                     case "assigneeGroup":
-                        var assignmentScope =
-                            input.AssigneeQuestion?.Resolve(scope) is not null
-                                ? input.AssigneeQuestion.Scope
-                            : filters.TryGetValue("assignee", out var activeAssignee)
-                                ? activeAssignee.GetProperty("scope").GetString()
+                    case "replaceAssignee":
+                        var appliedScope = filters.TryGetValue("assignee", out var activeAssignee)
+                            ? activeAssignee.GetProperty("scope").GetString()
                             : null;
-                        var selection = Assignee(step, scope, assignmentScope);
+                        if (step.Operation == "replaceAssignee" && appliedScope is null)
+                        {
+                            return new(
+                                "There is no current assignee selection to replace.",
+                                Reason: "assignment_scope_unclear"
+                            );
+                        }
+                        var pendingScope = input.AssigneeQuestion?.Resolve(scope) is not null
+                            ? input.AssigneeQuestion.Scope
+                            : null;
+                        var selection =
+                            step.Operation == "replaceAssignee"
+                                ? Assignee(
+                                    step with
+                                    {
+                                        Scope = null,
+                                        Team = null,
+                                    },
+                                    scope,
+                                    appliedScope
+                                )
+                                : Assignee(step, scope, pendingScope ?? appliedScope);
                         if (selection.Message is { } clarification)
                         {
                             return new(
@@ -364,7 +383,7 @@ internal static class MaintenanceInterpretation
     {
         var text = Need(step.Text).Trim();
         var assignment = step.Scope ?? activeAssignmentScope ?? "any";
-        var mode = step.Operation == "assignee" ? "person" : step.Mode;
+        var mode = step.Operation == "assigneeGroup" ? step.Mode : "person";
         if (
             !MaintenanceAssignees.ValidScope(assignment)
             || mode is not ("person" or "startsWith" or "contains")

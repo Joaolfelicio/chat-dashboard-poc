@@ -289,6 +289,63 @@ internal static class MaintenanceAssistantChecks
             availablePlan.Contains("rescopeAssignee") && !availablePlan.Contains("selectAssignee"),
             "Only a live question offers numbered selection. An applied filter offers scope changes."
         );
+        var replacing = MaintenanceIntentContract.DecodePlan(
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    shopRelation = "active",
+                    plan = new
+                    {
+                        target = "dashboardView",
+                        steps = new[]
+                        {
+                            new { operation = "replaceAssignee", text = "Morgan Taylor" },
+                        },
+                    },
+                }
+            )
+        );
+        var previouslyQualified = input with
+        {
+            Dashboard = qualified.Query!,
+            AssigneeQuestion = question,
+        };
+        var replacement = MaintenanceInterpretation.Apply(
+            replacing,
+            previouslyQualified,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            replacement.Query is not null
+                && replacement.Query.Filters["assignee"].GetProperty("scope").GetString() == "any"
+                && replacement.Query.Filters["assignee"].GetProperty("personIds")[0].GetString()
+                    == "person-morgan-parts",
+            "Replacing a committed person keeps the applied scope and accepts a person from another team."
+        );
+        RequireFleet(
+            MaintenanceInterpretation.Apply(replacing, input, scope, fixture.AsOf)
+                is { Query: null },
+            "A replacement plan needs an applied filter."
+        );
+        var ownerOnly = MaintenanceIntentContract.DecodePlan(
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    shopRelation = "active",
+                    plan = new
+                    {
+                        target = "dashboardView",
+                        steps = new[] { new { operation = "unassigned", scope = "ownerOnly" } },
+                    },
+                }
+            )
+        );
+        RequireFleet(
+            ownerOnly.Steps[0].Scope == "job",
+            "The model's owner-only selection maps to the existing dashboard scope."
+        );
+
         var partsInput = input with { Dashboard = changedScope.Query! };
         var reassignedScope = MaintenanceInterpretation.Apply(
             new([choice with { Operation = "rescopeAssignee", Scope = "job", Number = null }]),
