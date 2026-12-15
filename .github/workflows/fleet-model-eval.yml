@@ -6,7 +6,7 @@ on:
       split:
         description: Synthetic conversation split
         type: choice
-        options: [holdout, fresh, verification, tuning, all]
+        options: [holdout, fresh, verification, independent, tuning, all]
         default: holdout
       preflight:
         description: Verified model access and evaluation budget
@@ -76,17 +76,23 @@ jobs:
           if [[ -n "$MODEL_INPUT_USD" && -n "$MODEL_OUTPUT_USD" ]]; then
             rates+=(--input-usd "$MODEL_INPUT_USD" --output-usd "$MODEL_OUTPUT_USD")
           fi
+          review=()
+          if [[ "$EVAL_SPLIT" == independent ]]; then
+            review+=(--review-synthetic)
+          fi
           repeats=3
           if [[ "$EVAL_SPLIT" == all ]]; then
             repeats=1
           fi
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
             --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats "$repeats" --max-calls "$FOUNDRY_MAX_REQUESTS" \
-            --output "$RUNNER_TEMP/fleet-eval" "${rates[@]}"
+            --output "$RUNNER_TEMP/fleet-eval" "${rates[@]}" "${review[@]}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fleet-model-scores
-          path: ${{ runner.temp }}/fleet-eval/scores.json
+          path: |
+            ${{ runner.temp }}/fleet-eval/scores.json
+            ${{ runner.temp }}/fleet-eval/review.json
           if-no-files-found: ignore
           retention-days: 7
