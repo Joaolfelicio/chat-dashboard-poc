@@ -21,8 +21,10 @@ STEP_FIELDS = {
     "filter": ("field", "operator", "value", "upper"),
     "clearFilter": ("field",),
     "resetViewFilters": (),
-    "assignee": ("text", "scope", "mode", "value"),
-    "selectAssignee": ("number",),
+    "assignee": ("text", "scope", "mode", "team"),
+    "selectAssignee": ("number", "scope"),
+    "unassigned": ("scope",),
+    "rescopeAssignee": ("scope",),
     "sort": ("field", "mode"),
     "clearSort": (),
     "page": ("mode", "number"),
@@ -30,14 +32,24 @@ STEP_FIELDS = {
     "priorities": ("scope",),
     "blockers": ("scope",),
     "clarify": ("text",),
+    "shopBoundary": (),
+    "sortUnavailable": (),
 }
 
 
 def stub_turn(process, viewer, request, turn):
-    operations = [step["operation"] for step in turn["plan"]]
+    steps = []
+    for entry in turn["plan"]:
+        step = dict(entry)
+        if step["operation"] == "assignee":
+            step["team"] = step.get("team", step.pop("value", None))
+        if step["operation"] == "filter" and step.get("field") == "owner" and step.get("operator") == "missing":
+            step = {"operation": "unassigned", "scope": "job"}
+        steps.append(step)
+    operations = [step["operation"] for step in steps]
     if operations and all(op in ("priorities", "blockers") for op in operations):
         default_target = "information"
-    elif operations == ["clarify"]:
+    elif operations and all(op in ("clarify", "shopBoundary", "sortUnavailable") for op in operations):
         default_target = "clarification"
     else:
         default_target = "dashboardView"
@@ -45,9 +57,9 @@ def stub_turn(process, viewer, request, turn):
     if model_plan["target"] != "workRecords":
         model_plan["steps"] = [
             {"operation": step["operation"], **{key: step.get(key) for key in STEP_FIELDS[step["operation"]]}}
-            for step in turn["plan"]
+            for step in steps
         ]
-    process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": {"plan": model_plan}}) + "\n")
+    process.stdin.write(json.dumps({"viewerId": viewer, "request": request, "modelPlan": {"shopRelation": turn.get("shopRelation", "active"), "plan": model_plan}}) + "\n")
     process.stdin.flush()
     line = process.stdout.readline()
     if not line:
@@ -147,16 +159,16 @@ def percentile(values, fraction):
 
 def cases_for(split):
     splits = {"holdout", "fresh"} if split == "verification" else {split}
-    path = HERE / ("independent-cases.jsonl" if split == "independent" else "cases.jsonl")
+    path = HERE / {"independent": "independent-cases.jsonl", "fresh-dec15": "fresh-dec15-cases.jsonl"}.get(split, "cases.jsonl")
     return [row for line in path.read_text().splitlines() if line.strip()
             and (row := json.loads(line)) and (split == "all" or row["split"] in splits)]
 
 def run(args):
     cases = cases_for(args.split)
     if args.review_synthetic and (
-        args.split != "independent" or not args.live or urlsplit(args.live).hostname not in {"127.0.0.1", "localhost"}
+        args.split not in {"independent", "fresh-dec15"} or not args.live or urlsplit(args.live).hostname not in {"127.0.0.1", "localhost"}
     ):
-        raise SystemExit("Synthetic review export is limited to the independent suite on a local fixture API.")
+        raise SystemExit("Synthetic review export is limited to the independent or fresh suite on a local fixture API.")
     budgeted = sum(len(case["turns"]) * (args.repeats if case.get("critical") else 1) for case in cases)
     if args.live:
         host = urlsplit(args.live)
@@ -296,7 +308,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", help="Build and pass the C# replay command, with --fleet-plan-stdio.")
     mode.add_argument("--live", help="Origin of the app with a configured model. Optional bearer stays in FLEET_EVAL_BEARER.")
-    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification", "independent"], default="all")
+    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification", "independent", "fresh-dec15"], default="all")
     parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)
     parser.add_argument("--max-calls", type=int)
     parser.add_argument("--input-usd", type=float, help="Configured input price per million tokens.")

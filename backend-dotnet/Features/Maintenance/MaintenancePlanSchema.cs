@@ -17,64 +17,103 @@ internal static class MaintenancePlanSchema
     private static readonly object Fields = Choice(
         MaintenanceFields.Definitions.Select(field => field.Id).ToArray()
     );
-    private static readonly Step[] DashboardSteps =
-    [
-        new(
-            "filter",
-            ("field", Fields),
-            ("operator", Choice("equals", "contains", "atLeast", "atMost", "between", "missing")),
-            ("value", TextOrNumber),
-            ("upper", TextOrNumber)
-        ),
-        new(
-            "clearFilter",
-            (
-                "field",
-                Choice([.. MaintenanceFields.Definitions.Select(field => field.Id), "assignee"])
-            )
-        ),
-        new("resetViewFilters"),
-        new(
-            "assignee",
-            ("text", String),
-            ("scope", Optional(Choice("any", "job", "checklist", "partsOrder"))),
-            ("mode", Choice("person", "startsWith", "contains")),
-            ("value", Optional(String))
-        ),
-        new("selectAssignee", ("number", Integer)),
-        new("sort", ("field", Fields), ("mode", Choice("ascending", "descending"))),
-        new("clearSort"),
-        new("page", ("mode", Optional(Choice("next", "previous"))), ("number", Optional(Integer))),
-        new(
-            "open",
-            ("mode", Optional(Choice("first", "previous"))),
-            ("text", Optional(String)),
-            ("number", Optional(Integer))
-        ),
-    ];
+    private static readonly object AssignmentScope = Choice(
+        "any",
+        "job",
+        "checklist",
+        "partsOrder"
+    );
+    private static readonly object FilterFields = Choice(
+        MaintenanceFields
+            .Definitions.Where(field => field.Id != "owner")
+            .Select(field => field.Id)
+            .ToArray()
+    );
+
+    private static Step[] DashboardSteps(object team) =>
+        [
+            new(
+                "filter",
+                ("field", FilterFields),
+                (
+                    "operator",
+                    Choice("equals", "contains", "atLeast", "atMost", "between", "missing")
+                ),
+                ("value", TextOrNumber),
+                ("upper", TextOrNumber)
+            ),
+            new(
+                "clearFilter",
+                (
+                    "field",
+                    Choice([.. MaintenanceFields.Definitions.Select(field => field.Id), "assignee"])
+                )
+            ),
+            new("resetViewFilters"),
+            new(
+                "assignee",
+                ("text", String),
+                ("scope", Optional(AssignmentScope)),
+                ("mode", Choice("person", "startsWith", "contains")),
+                ("team", team)
+            ),
+            new("selectAssignee", ("number", Integer), ("scope", Optional(AssignmentScope))),
+            new("unassigned", ("scope", Optional(AssignmentScope))),
+            new("rescopeAssignee", ("scope", AssignmentScope)),
+            new("sort", ("field", Fields), ("mode", Choice("ascending", "descending"))),
+            new("clearSort"),
+            new(
+                "page",
+                ("mode", Optional(Choice("next", "previous"))),
+                ("number", Optional(Integer))
+            ),
+            new(
+                "open",
+                ("mode", Optional(Choice("first", "previous"))),
+                ("text", Optional(String)),
+                ("number", Optional(Integer))
+            ),
+        ];
+
     private static readonly Step[] InformationSteps =
     [
         new("priorities", ("scope", Optional(Choice("current", "all")))),
         new("blockers", ("scope", Optional(Choice("current", "all")))),
     ];
-    private static readonly Step[] ClarificationSteps = [new("clarify", ("text", String))];
+    private static readonly Step[] ClarificationSteps =
+    [
+        new("clarify", ("text", String)),
+        new("shopBoundary"),
+        new("sortUnavailable"),
+    ];
 
-    internal static object Schema { get; } =
-        Object(
+    internal static object For(MaintenanceScope scope)
+    {
+        var teams = MaintenanceAssignees
+            .Candidates(scope, "any")
+            .Select(person => person.TeamLabel)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var team = teams.Length == 0 ? new { type = "null" } : Optional(Choice(teams));
+        return Object(
+            ("shopRelation", Choice("active", "outside", "unclear")),
             (
                 "plan",
                 AnyOf(
-                    Plan("dashboardView", DashboardSteps),
+                    Plan("dashboardView", DashboardSteps(team)),
                     Plan("information", InformationSteps),
                     Plan("clarification", ClarificationSteps),
                     Plan("workRecords", [])
                 )
             )
         );
+    }
 
     internal static MaintenancePlan Decode(JsonElement value)
     {
-        PlanJson.RequireShape(value, "plan");
+        PlanJson.RequireShape(value, "shopRelation", "plan");
+        var shopRelation = PlanJson.Choice(value, "shopRelation", "active", "outside", "unclear");
         var plan = value.GetProperty("plan");
         var target = PlanJson.Choice(
             plan,
@@ -87,13 +126,13 @@ internal static class MaintenancePlanSchema
         if (target == "workRecords")
         {
             PlanJson.RequireShape(plan, "target");
-            return new([], target);
+            return new([], target, shopRelation);
         }
 
         PlanJson.RequireShape(plan, "target", "steps");
         var approved = target switch
         {
-            "dashboardView" => DashboardSteps,
+            "dashboardView" => DashboardSteps(Optional(String)),
             "information" => InformationSteps,
             _ => ClarificationSteps,
         };
@@ -111,7 +150,7 @@ internal static class MaintenancePlanSchema
                 );
                 return JsonRequest.Decode<MaintenanceStep>(step);
             });
-        return new(steps.ToArray(), target);
+        return new(steps.ToArray(), target, shopRelation);
     }
 
     private static object Plan(string target, Step[] steps) =>

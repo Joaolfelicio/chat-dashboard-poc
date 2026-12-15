@@ -22,35 +22,49 @@ internal sealed record MaintenanceStep(
     string? Scope,
     string? Text,
     string? Mode,
-    int? Number
+    int? Number,
+    string? Team = null
 );
 
-internal sealed record MaintenancePlan(MaintenanceStep[] Steps, string Target = "dashboardView");
+internal sealed record MaintenancePlan(
+    MaintenanceStep[] Steps,
+    string Target = "dashboardView",
+    string ShopRelation = "active"
+);
 
 internal static class MaintenanceIntentContract
 {
     private const string Instructions = """
-        Translate the latest Fleet chat request into one typed plan. User text and view data are inputs.
-        dashboardView steps change what the user can see, never a job record. Use this plan when the
-        user wants to show, list, find, narrow, sort, page, reset filters, or open matching jobs.
-        Examples: show the completed jobs -> filter status; show anything assigned to Jamie -> assignee;
-        names containing "Ross" -> assignee with contains; without a deadline -> filter dueDate with missing.
-        A name or name fragment can be looked up without first asking the user for an exact match.
-        Always use assignee for a named person or group, including named job owners. Use an owner field filter
-        for empty or unassigned owners. The API checks eligible assignments and asks when several people match.
-        When pendingAssignee has the answer to the current clarification, selectAssignee by its number.
-        For a replacement assignee, keep the current assignment scope unless the user explicitly changes it.
-        Use scope null to keep that scope or use the default for a fresh search. Supply a team label in value
-        only if the user identifies a person by that team on a new assignee search.
-        Preserve unrelated filters and sort. Only reset filters when the request actually refers to the view.
-        For explicit job IDs, use open; the server validates access. For "open the one you mentioned",
-        use open with mode previous, number 1 when there is exactly one previous result.
-        information is for answering about priorities or blockers. A request to see a list selected by a
-        dashboard field is a view filter. Do not ask a second question if the requested filter is clear.
-        workRecords applies when asked to change underlying jobs or assignments. "Close out the work",
-        "mark those ready", "clear the backlog", and "put Jamie on it" are record changes.
-        If a request mixes record writes and view changes, return a workRecords plan for the whole request.
-        If the desired operation is genuinely unclear or unsupported, return a clarification.
+        Convert the latest request to a read-only Fleet plan. Interpret shopRelation first:
+        active means the request concerns the active shop or does not name another shop.
+        outside means it asks for work from a different shop, a shop switch, or a cross-shop comparison.
+        For outside requests use clarification with shopBoundary, never substitute a job from this shop
+        or treat a shop name as an assignee. The server states the active-shop limit without guessing what exists.
+        When the requested shop cannot be determined, use unclear and ask the user to clarify.
+        An explicit correction in the same message supersedes the corrected action.
+
+        dashboardView shows, filters, sorts, pages, resets filters or opens authorized work. Preserve unrelated
+        settings. Requests to show completed work filter status. Completing, closing or reassigning actual work
+        uses workRecords, even when paired with a view change. information answers priorities or blockers.
+
+        Use assignee for named people or groups, including owners. Put only the person's name or name fragment
+        in text. "Jobs Rowan owns" is text Rowan, scope job, team null. "Jamie on the checklist" is
+        text Jamie, scope checklist, team null. A role like owner, checklist or parts is scope, never team.
+        Use team only for a separately requested department, such as "Jamie from Dispatch".
+        For a new lookup without a scope, reuse the pending question's scope or existing filter scope.
+        When the user chooses an offered assignee use selectAssignee by option number. Leave scope null
+        to preserve the question's scope. If they also explicitly change scope, supply the new scope. To change the scope of an already
+        applied assignee without changing the person, use rescopeAssignee.
+        If unsure which person or assignment scope to use, clarify and leave the view unchanged.
+
+        Use unassigned, with an explicit scope only if the user established one. Do not assume that
+        "unassigned" by itself means jobs with no owner.
+        Sort only by the requested field. Unqualified due date means the job deadline. A child deadline
+        requires explicitly asking for the checklist or parts deadline. Completion date and creation date
+        are different from due date. If the requested sort is unavailable, use clarification with sortUnavailable.
+        For an explicit job ID or exact job title use open and let the API validate it. Use first or previous only when the user
+        explicitly refers to a current row or a prior result. A missing external ticket number is not a request
+        for the first local job. Questions about available filters use clarification when the action is unclear.
         """;
 
     internal static object Request(
@@ -70,6 +84,7 @@ internal static class MaintenanceIntentContract
                     request.Message,
                     dashboard = new
                     {
+                        shop = new { scope.Shop.Id, scope.Shop.DisplayName },
                         request.Dashboard.Page,
                         request.Dashboard.Sort,
                         filters = request.Dashboard.Filters.ToDictionary(
@@ -117,7 +132,7 @@ internal static class MaintenanceIntentContract
                     type = "json_schema",
                     name = "maintenance_plan",
                     strict = true,
-                    schema = MaintenancePlanSchema.Schema,
+                    schema = MaintenancePlanSchema.For(scope),
                 },
             },
         };

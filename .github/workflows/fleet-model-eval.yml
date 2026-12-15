@@ -6,7 +6,7 @@ on:
       split:
         description: Synthetic conversation split
         type: choice
-        options: [holdout, fresh, verification, independent, tuning, all]
+        options: [holdout, fresh, verification, independent, fresh-dec15, tuning, all]
         default: holdout
       preflight:
         description: Verified model access and evaluation budget
@@ -77,7 +77,7 @@ jobs:
             rates+=(--input-usd "$MODEL_INPUT_USD" --output-usd "$MODEL_OUTPUT_USD")
           fi
           review=()
-          if [[ "$EVAL_SPLIT" == independent ]]; then
+          if [[ "$EVAL_SPLIT" == independent || "$EVAL_SPLIT" == fresh-dec15 ]]; then
             review+=(--review-synthetic)
           fi
           repeats=3
