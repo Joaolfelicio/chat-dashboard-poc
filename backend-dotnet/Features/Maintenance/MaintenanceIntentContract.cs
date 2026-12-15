@@ -55,10 +55,17 @@ internal static class MaintenanceIntentContract
         When the user chooses an offered assignee use selectAssignee by option number. Leave scope null
         to preserve the question's scope. If they also explicitly change scope, supply the new scope. To change the scope of an already
         applied assignee without changing the person, use rescopeAssignee.
+        "Rowan's jobs" or "show Rowan's work" does not specify ownership. For a fresh named search use any
+        unless ownership or a child assignment type is explicitly requested. For a replacement with no new
+        scope, leave scope null so the server preserves the applied assignment type.
         If unsure which person or assignment scope to use, clarify and leave the view unchanged.
 
-        Use unassigned, with an explicit scope only if the user established one. Do not assume that
-        "unassigned" by itself means jobs with no owner.
+        "Unassigned" without an established assignment type uses clarification with assignmentScopeQuestion.
+        Use unassigned only when the user established job, checklist, or parts scope.
+        An added filter intersects existing conditions. Status and deadlineState are different fields
+        and can appear together. Do not drop one when adding the other, even if the result may be empty.
+        A clearFilter step requires the user to ask to remove or replace that field. Use resetViewFilters
+        only when the user asks to clear the filters as a whole.
         Sort only by the requested field. Unqualified due date means the job deadline. A child deadline
         requires explicitly asking for the checklist or parts deadline. Completion date and creation date
         are different from due date. If the requested sort is unavailable, use clarification with sortUnavailable.

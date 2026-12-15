@@ -58,7 +58,7 @@ internal static class MaintenancePlanSchema
                 ("team", team)
             ),
             new("selectAssignee", ("number", Integer), ("scope", Optional(AssignmentScope))),
-            new("unassigned", ("scope", Optional(AssignmentScope))),
+            new("unassigned", ("scope", Choice("job", "checklist", "partsOrder"))),
             new("rescopeAssignee", ("scope", AssignmentScope)),
             new("sort", ("field", Fields), ("mode", Choice("ascending", "descending"))),
             new("clearSort"),
@@ -85,6 +85,7 @@ internal static class MaintenancePlanSchema
         new("clarify", ("text", String)),
         new("shopBoundary"),
         new("sortUnavailable"),
+        new("assignmentScopeQuestion"),
     ];
 
     internal static object For(MaintenanceScope scope)

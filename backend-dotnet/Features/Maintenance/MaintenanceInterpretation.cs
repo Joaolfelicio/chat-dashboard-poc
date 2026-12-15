@@ -64,7 +64,8 @@ internal static class MaintenanceInterpretation
             && plan.Steps.Any(step =>
                 plan.Target == "information"
                     ? step.Operation is not ("priorities" or "blockers")
-                    : step.Operation is not ("clarify" or "sortUnavailable")
+                    : step.Operation
+                        is not ("clarify" or "sortUnavailable" or "assignmentScopeQuestion")
             )
         )
         {
@@ -98,14 +99,12 @@ internal static class MaintenanceInterpretation
                             "That sort field isn't available in Fleet. The current order is unchanged.",
                             Reason: "sort_unavailable"
                         );
-                    case "unassigned":
-                        if (step.Scope is null or "any")
-                        {
-                            return new(
-                                "Do you mean jobs without an owner, or unassigned checklist or parts work?",
-                                Reason: "assignment_scope_unclear"
-                            );
-                        }
+                    case "assignmentScopeQuestion":
+                        return new(
+                            "Do you mean jobs without an owner, or unassigned checklist or parts work?",
+                            Reason: "assignment_scope_unclear"
+                        );
+                    case "unassigned" when step.Scope is "job" or "checklist" or "partsOrder":
                         if (step.Scope != "job")
                         {
                             return new(

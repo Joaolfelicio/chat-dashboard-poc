@@ -34,6 +34,7 @@ STEP_FIELDS = {
     "clarify": ("text",),
     "shopBoundary": (),
     "sortUnavailable": (),
+    "assignmentScopeQuestion": (),
 }
 
 
@@ -49,7 +50,7 @@ def stub_turn(process, viewer, request, turn):
     operations = [step["operation"] for step in steps]
     if operations and all(op in ("priorities", "blockers") for op in operations):
         default_target = "information"
-    elif operations and all(op in ("clarify", "shopBoundary", "sortUnavailable") for op in operations):
+    elif operations and all(op in ("clarify", "shopBoundary", "sortUnavailable", "assignmentScopeQuestion") for op in operations):
         default_target = "clarification"
     else:
         default_target = "dashboardView"

@@ -171,7 +171,17 @@ internal static class MaintenanceAssistantChecks
         var named = Apply(openFirst with { Mode = null, Text = "Calibrate gears" });
         RequireFleet(named.DetailJobId == "job-43", "Open an exact unique authorized title.");
         var unnamedScope = Apply(
-            new MaintenanceStep("unassigned", null, null, default, default, null, null, null, null)
+            new MaintenanceStep(
+                "assignmentScopeQuestion",
+                null,
+                null,
+                default,
+                default,
+                null,
+                null,
+                null,
+                null
+            )
         );
         RequireFleet(
             unnamedScope is { Query: null, Reason: "assignment_scope_unclear" },
