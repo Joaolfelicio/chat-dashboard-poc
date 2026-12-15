@@ -26,6 +26,23 @@ internal static class MaintenanceInterpretation
         DateOnly today
     )
     {
+        if (
+            plan.ShopRelation == "outside"
+            || plan.Steps?.Any(step => step?.Operation == "shopBoundary") == true
+        )
+        {
+            return new(
+                $"Fleet can only show work from the active shop ({scope.Shop.DisplayName}). The view is unchanged.",
+                Reason: "shop_unavailable"
+            );
+        }
+        if (plan.ShopRelation != "active")
+        {
+            return new(
+                $"Which shop did you mean? This chat is showing {scope.Shop.DisplayName}.",
+                Reason: "shop_unclear"
+            );
+        }
         if (plan.Target == "workRecords")
         {
             return new(
@@ -47,7 +64,7 @@ internal static class MaintenanceInterpretation
             && plan.Steps.Any(step =>
                 plan.Target == "information"
                     ? step.Operation is not ("priorities" or "blockers")
-                    : step.Operation != "clarify"
+                    : step.Operation is not ("clarify" or "sortUnavailable")
             )
         )
         {
@@ -76,7 +93,31 @@ internal static class MaintenanceInterpretation
                                 ? input.AssigneeQuestion
                                 : null
                         );
-                    case "filter":
+                    case "sortUnavailable":
+                        return new(
+                            "That sort field isn't available in Fleet. The current order is unchanged.",
+                            Reason: "sort_unavailable"
+                        );
+                    case "unassigned":
+                        if (step.Scope is null or "any")
+                        {
+                            return new(
+                                "Do you mean jobs without an owner, or unassigned checklist or parts work?",
+                                Reason: "assignment_scope_unclear"
+                            );
+                        }
+                        if (step.Scope != "job")
+                        {
+                            return new(
+                                "Fleet can filter for jobs without an owner. Unassigned child work isn't a view filter.",
+                                Reason: "filter_unavailable"
+                            );
+                        }
+                        filters["owner"] = JsonSerializer.SerializeToElement(
+                            new { @operator = "missing" }
+                        );
+                        break;
+                    case "filter" when step.Field != "owner":
                         filters[Need(step.Field)] = Filter(step);
                         break;
                     case "clearFilter":
@@ -99,17 +140,58 @@ internal static class MaintenanceInterpretation
                                 AssigneeQuestion: input.AssigneeQuestion
                             );
                         }
-                        filters["assignee"] = AssigneeFilter(
-                            input.AssigneeQuestion.Scope,
-                            [candidates[step.Number.Value - 1]]
-                        );
+                        var person = candidates[step.Number.Value - 1];
+                        var chosenScope = step.Scope ?? input.AssigneeQuestion.Scope;
+                        if (
+                            !MaintenanceAssignees.ValidScope(chosenScope)
+                            || !MaintenanceAssignees
+                                .Candidates(scope, chosenScope)
+                                .Any(candidate => candidate.Id == person.Id)
+                        )
+                        {
+                            return new(
+                                "That person isn't available in the requested assignment scope.",
+                                Reason: "assignee_not_found"
+                            );
+                        }
+                        filters["assignee"] = AssigneeFilter(chosenScope, [person]);
+                        break;
+                    case "rescopeAssignee":
+                        if (
+                            step.Scope is not { } newScope
+                            || !MaintenanceAssignees.ValidScope(newScope)
+                            || !filters.TryGetValue("assignee", out var currentAssignee)
+                        )
+                        {
+                            return new(
+                                "Which assignee and assignment scope should I use?",
+                                Reason: "assignment_scope_unclear"
+                            );
+                        }
+                        var currentIds = currentAssignee
+                            .GetProperty("personIds")
+                            .EnumerateArray()
+                            .Select(value => value.GetString())
+                            .ToArray();
+                        var eligible = MaintenanceAssignees
+                            .Candidates(scope, newScope)
+                            .Where(candidate => currentIds.Contains(candidate.Id))
+                            .ToArray();
+                        if (eligible.Length != currentIds.Length)
+                        {
+                            return new(
+                                "The current assignee selection isn't available in that assignment scope.",
+                                Reason: "assignee_not_found"
+                            );
+                        }
+                        filters["assignee"] = AssigneeFilter(newScope, eligible);
                         break;
                     case "assignee":
-                        var assignmentScope = filters.TryGetValue(
-                            "assignee",
-                            out var activeAssignee
-                        )
-                            ? activeAssignee.GetProperty("scope").GetString()
+                        var assignmentScope =
+                            input.AssigneeQuestion?.Resolve(scope) is not null
+                                ? input.AssigneeQuestion.Scope
+                            : filters.TryGetValue("assignee", out var activeAssignee)
+                                ? activeAssignee.GetProperty("scope").GetString()
                             : null;
                         var selection = Assignee(step, scope, assignmentScope);
                         if (selection.Message is { } clarification)
@@ -183,7 +265,10 @@ internal static class MaintenanceInterpretation
                     onlyJob,
                 "previous" when open.Number is > 0 && open.Number <= input.PreviousJobIds?.Length =>
                     input.PreviousJobIds[open.Number.Value - 1],
-                null => open?.Text?.Trim(),
+                null when open?.Text?.Trim() is { Length: > 0 } reference => FindJob(
+                    scope,
+                    reference
+                ),
                 _ => null,
             };
             var query = changed || next.Page != current.Page ? next : null;
@@ -204,6 +289,21 @@ internal static class MaintenanceInterpretation
         {
             return new(exception.Message);
         }
+    }
+
+    private static string? FindJob(MaintenanceScope scope, string reference)
+    {
+        var byId = scope.Jobs.FirstOrDefault(job =>
+            StringComparer.OrdinalIgnoreCase.Equals(job.Id, reference)
+        );
+        if (byId is not null)
+        {
+            return byId.Id;
+        }
+        var titles = scope
+            .Jobs.Where(job => StringComparer.OrdinalIgnoreCase.Equals(job.Title, reference))
+            .Take(2);
+        return titles.ToArray() is [var match] ? match.Id : null;
     }
 
     private static MaintenanceProposal Answer(
@@ -271,9 +371,8 @@ internal static class MaintenanceInterpretation
             text,
             mode
         );
-        if (mode == "person" && step.Value.ValueKind == JsonValueKind.String)
+        if (mode == "person" && step.Team?.Trim() is { Length: > 0 } team)
         {
-            var team = step.Value.GetString()?.Trim();
             matches = matches
                 .Where(person => StringComparer.OrdinalIgnoreCase.Equals(person.TeamLabel, team))
                 .ToArray();

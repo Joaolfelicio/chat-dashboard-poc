@@ -64,7 +64,7 @@ internal static class MaintenanceAssistantChecks
             null,
             default,
             default,
-            "job",
+            null,
             null,
             null,
             2
@@ -130,6 +130,52 @@ internal static class MaintenanceAssistantChecks
         RequireFleet(
             invalidChoice.Query is null && invalidChoice.AssigneeQuestion == question,
             "The active question remains usable after an invalid selection."
+        );
+
+        var changedScope = MaintenanceInterpretation.Apply(
+            new([choice with { Number = 3, Scope = "partsOrder" }]),
+            input with
+            {
+                AssigneeQuestion = question,
+            },
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            changedScope.Query!.Filters["assignee"].GetProperty("scope").GetString()
+                == "partsOrder",
+            "An explicit scope change revalidates the selected person in that scope."
+        );
+        var openFirst = new MaintenanceStep(
+            "open",
+            null,
+            null,
+            default,
+            default,
+            null,
+            null,
+            "first",
+            null
+        );
+        var outside = MaintenanceInterpretation.Apply(
+            new([openFirst], ShopRelation: "outside"),
+            input,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            outside
+                is { Query: null, DetailJobId: null, OpenFirst: false, Reason: "shop_unavailable" },
+            "A declared external shop cannot open even a valid active-shop job."
+        );
+        var named = Apply(openFirst with { Mode = null, Text = "Calibrate gears" });
+        RequireFleet(named.DetailJobId == "job-43", "Open an exact unique authorized title.");
+        var unnamedScope = Apply(
+            new MaintenanceStep("unassigned", null, null, default, default, null, null, null, null)
+        );
+        RequireFleet(
+            unnamedScope is { Query: null, Reason: "assignment_scope_unclear" },
+            "An unspecified assignment type cannot silently become an owner filter."
         );
 
         var appliedInput = input with { Dashboard = followUp.Query };
@@ -286,10 +332,19 @@ internal static class MaintenanceAssistantChecks
             JsonSerializer.SerializeToElement(
                 new
                 {
+                    shopRelation = "active",
                     plan = new
                     {
                         target = "dashboardView",
-                        steps = new[] { new { operation = "selectAssignee", number = 2 } },
+                        steps = new[]
+                        {
+                            new
+                            {
+                                operation = "selectAssignee",
+                                number = 2,
+                                scope = (string?)null,
+                            },
+                        },
                     },
                 }
             )
@@ -300,7 +355,9 @@ internal static class MaintenanceAssistantChecks
             "Decode the minimal provider shape for a candidate choice."
         );
         var readOnly = MaintenanceIntentContract.DecodePlan(
-            JsonSerializer.SerializeToElement(new { plan = new { target = "workRecords" } })
+            JsonSerializer.SerializeToElement(
+                new { shopRelation = "active", plan = new { target = "workRecords" } }
+            )
         );
         RequireFleet(
             readOnly is { Target: "workRecords", Steps.Length: 0 },
@@ -313,6 +370,7 @@ internal static class MaintenanceAssistantChecks
                 JsonSerializer.SerializeToElement(
                     new
                     {
+                        shopRelation = "active",
                         plan = new
                         {
                             target = "dashboardView",
