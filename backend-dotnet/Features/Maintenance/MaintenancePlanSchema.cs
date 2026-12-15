@@ -25,7 +25,7 @@ internal static class MaintenancePlanSchema
     );
     private static readonly object FilterFields = Choice(
         MaintenanceFields
-            .Definitions.Where(field => field.Id != "owner")
+            .Definitions.Where(field => field.Id is not ("owner" or "status" or "deadlineState"))
             .Select(field => field.Id)
             .ToArray()
     );
@@ -42,6 +42,14 @@ internal static class MaintenancePlanSchema
                 ("value", TextOrNumber),
                 ("upper", TextOrNumber)
             ),
+            new("deadlineState", ("mode", Choice("overdue", "notOverdue"))),
+            new(
+                "headlineStatus",
+                (
+                    "mode",
+                    Choice("markedOverdue", "blocked", "atRisk", "dueSoon", "onTrack", "complete")
+                )
+            ),
             new(
                 "clearFilter",
                 (
@@ -50,11 +58,12 @@ internal static class MaintenancePlanSchema
                 )
             ),
             new("resetViewFilters"),
+            new("assignee", ("text", String), ("scope", Optional(AssignmentScope)), ("team", team)),
             new(
-                "assignee",
+                "assigneeGroup",
                 ("text", String),
                 ("scope", Optional(AssignmentScope)),
-                ("mode", Choice("person", "startsWith", "contains")),
+                ("mode", Choice("startsWith", "contains")),
                 ("team", team)
             ),
             new("selectAssignee", ("number", Integer), ("scope", Optional(AssignmentScope))),
@@ -88,7 +97,11 @@ internal static class MaintenancePlanSchema
         new("assignmentScopeQuestion"),
     ];
 
-    internal static object For(MaintenanceScope scope)
+    internal static object For(
+        MaintenanceScope scope,
+        bool hasPendingAssignee,
+        bool hasAppliedAssignee
+    )
     {
         var teams = MaintenanceAssignees
             .Candidates(scope, "any")
@@ -97,12 +110,21 @@ internal static class MaintenancePlanSchema
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var team = teams.Length == 0 ? new { type = "null" } : Optional(Choice(teams));
+        var dashboardSteps = DashboardSteps(team)
+            .Where(step =>
+                step.Operation switch
+                {
+                    "selectAssignee" => hasPendingAssignee,
+                    "rescopeAssignee" => hasAppliedAssignee,
+                    _ => true,
+                }
+            );
         return Object(
             ("shopRelation", Choice("active", "outside", "unclear")),
             (
                 "plan",
                 AnyOf(
-                    Plan("dashboardView", DashboardSteps(team)),
+                    Plan("dashboardView", dashboardSteps.ToArray()),
                     Plan("information", InformationSteps),
                     Plan("clarification", ClarificationSteps),
                     Plan("workRecords", [])

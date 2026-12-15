@@ -6,7 +6,7 @@ on:
       split:
         description: Synthetic conversation split
         type: choice
-        options: [holdout, fresh, verification, independent, fresh-dec15, tuning, all]
+        options: [holdout, fresh, verification, independent, fresh-dec15, assignee-deadline-check, fresh-assignee-deadline, tuning, all]
         default: holdout
       preflight:
         description: Verified model access and evaluation budget
@@ -24,7 +24,7 @@ jobs:
   fleet:
     if: github.ref == 'refs/heads/main' && inputs.preflight
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 32
     permissions:
       contents: read
       id-token: write
@@ -36,7 +36,6 @@ jobs:
       FOUNDRY_EVAL_MONTH_USD: ${{ vars.FOUNDRY_EVAL_MONTH_USD }}
       FOUNDRY_ENDPOINT: ${{ vars.STRUCTURED_ENDPOINT }}
       FOUNDRY_DEPLOYMENT: ${{ vars.LUNA56_ROUTER_DEPLOYMENT }}
-      FOUNDRY_MAX_REQUESTS: '60'
       MODEL_INPUT_USD: ${{ vars.LUNA56_ROUTER_INPUT_USD_PER_MILLION }}
       MODEL_OUTPUT_USD: ${{ vars.LUNA56_ROUTER_OUTPUT_USD_PER_MILLION }}
       EVAL_SPLIT: ${{ inputs.split }}
@@ -77,15 +76,31 @@ jobs:
             rates+=(--input-usd "$MODEL_INPUT_USD" --output-usd "$MODEL_OUTPUT_USD")
           fi
           review=()
-          if [[ "$EVAL_SPLIT" == independent || "$EVAL_SPLIT" == fresh-dec15 ]]; then
-            review+=(--review-synthetic)
-          fi
           repeats=3
-          if [[ "$EVAL_SPLIT" == all ]]; then
-            repeats=1
-          fi
+          max_calls=60
+          pace=12
+          case "$EVAL_SPLIT" in
+            independent)
+              review+=(--review-synthetic)
+              max_calls=76
+              pace=20
+              ;;
+            assignee-deadline-check)
+              review+=(--review-synthetic)
+              repeats=2
+              max_calls=28
+              pace=20
+              ;;
+            fresh-assignee-deadline)
+              review+=(--review-synthetic)
+              max_calls=28
+              pace=20
+              ;;
+            fresh-dec15) review+=(--review-synthetic) ;;
+            all) repeats=1 ;;
+          esac
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
-            --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats "$repeats" --max-calls "$FOUNDRY_MAX_REQUESTS" \
+            --live http://127.0.0.1:18105 --split "$EVAL_SPLIT" --repeats "$repeats" --max-calls "$max_calls" --pace-seconds "$pace" \
             --output "$RUNNER_TEMP/fleet-eval" "${rates[@]}" "${review[@]}"
       - uses: actions/upload-artifact@v7
         if: always()

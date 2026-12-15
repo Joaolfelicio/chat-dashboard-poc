@@ -69,6 +69,39 @@ internal static class MaintenanceAssistantChecks
             null,
             2
         );
+        var personSearch = new MaintenanceStep(
+            "assignee",
+            null,
+            null,
+            default,
+            default,
+            null,
+            "Morgan",
+            null,
+            null,
+            "Repairs"
+        );
+        var qualified = Apply(personSearch);
+        RequireFleet(
+            qualified.Query is not null
+                && qualified.Query.Filters["assignee"].GetProperty("scope").GetString() == "any"
+                && qualified.Query.Filters["assignee"].GetProperty("personIds").ToString()
+                    == "[\"person-morgan\"]",
+            "A qualified singular lookup defaults to any assignment and resolves one authorized match."
+        );
+        RequireFleet(
+            Apply(personSearch with { Team = "South shop" })
+                is { Query: null, AssigneeQuestion: null, Reason: "assignee_not_found" },
+            "An unauthorized team qualifier must never fall back to the local name match."
+        );
+        var teamGroup = Apply(personSearch with { Operation = "assigneeGroup", Mode = "contains" });
+        RequireFleet(
+            teamGroup.Query is not null
+                && teamGroup.Query.Filters["assignee"].GetProperty("personIds").GetArrayLength()
+                    == 1,
+            "Explicit groups also apply a supplied team qualifier."
+        );
+
         var followUp = MaintenanceInterpretation.Apply(
             new([choice]),
             input with
@@ -247,6 +280,53 @@ internal static class MaintenanceAssistantChecks
             providerInput.Contains("Morgan Lee") && !providerInput.Contains("person-morgan"),
             "Send the candidate labels and numbered choices to the provider without stable person IDs."
         );
+
+        var noPending = JsonSerializer.SerializeToElement(
+            MaintenanceIntentContract.Request("fixture", appliedInput, fixture.AsOf, scope)
+        );
+        var availablePlan = noPending.GetProperty("text").GetRawText();
+        RequireFleet(
+            availablePlan.Contains("rescopeAssignee") && !availablePlan.Contains("selectAssignee"),
+            "Only a live question offers numbered selection. An applied filter offers scope changes."
+        );
+        var partsInput = input with { Dashboard = changedScope.Query! };
+        var reassignedScope = MaintenanceInterpretation.Apply(
+            new([choice with { Operation = "rescopeAssignee", Scope = "job", Number = null }]),
+            partsInput,
+            scope,
+            fixture.AsOf
+        );
+        RequireFleet(
+            reassignedScope.Query is not null
+                && reassignedScope.Query.Filters["assignee"].GetProperty("scope").GetString()
+                    == "job"
+                && JsonElement.DeepEquals(
+                    reassignedScope.Query.Filters["assignee"].GetProperty("personIds"),
+                    partsInput.Dashboard.Filters["assignee"].GetProperty("personIds")
+                ),
+            "Changing only the assignment type preserves the committed person IDs."
+        );
+
+        var deadline = personSearch with { Operation = "deadlineState", Mode = "overdue" };
+        var headline = personSearch with { Operation = "headlineStatus", Mode = "markedOverdue" };
+        foreach (
+            var (step, ids) in new[]
+            {
+                (deadline, new[] { "job-40", "job-41" }),
+                (headline, new[] { "job-41" }),
+            }
+        )
+        {
+            var proposal = Apply(step);
+            RequireFleet(
+                proposal.Query is not null
+                    && MaintenanceQueue
+                        .Read(scope, fixture.AsOf, proposal.Query)!
+                        .Rows.Select(row => row.Id)
+                        .SequenceEqual(ids),
+                "The deadline includes the blocked job while the headline matches only the marked job."
+            );
+        }
 
         var edited = Apply(
             new MaintenanceStep(

@@ -19,11 +19,19 @@ internal static class MaintenanceAssignees
             )
             .OfType<string>();
 
-    internal static MaintenancePerson[] Candidates(MaintenanceScope scope, string fieldScope) =>
+    internal static MaintenancePerson[] Candidates(
+        MaintenanceScope scope,
+        string fieldScope,
+        string? team = null
+    ) =>
         scope
             .Jobs.SelectMany(job => Assignments(job, fieldScope))
             .Distinct(StringComparer.Ordinal)
             .Select(id => scope.People[id])
+            .Where(person =>
+                team is null
+                || StringComparer.OrdinalIgnoreCase.Equals(person.TeamLabel, team.Trim())
+            )
             .OrderBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(person => person.Id, StringComparer.Ordinal)
             .ToArray();

@@ -47,23 +47,27 @@ internal static class MaintenanceIntentContract
         settings. Requests to show completed work filter status. Completing, closing or reassigning actual work
         uses workRecords, even when paired with a view change. information answers priorities or blockers.
 
-        Use assignee for named people or groups, including owners. Put only the person's name or name fragment
-        in text. "Jobs Rowan owns" is text Rowan, scope job, team null. "Jamie on the checklist" is
-        text Jamie, scope checklist, team null. A role like owner, checklist or parts is scope, never team.
-        Use team only for a separately requested department, such as "Jamie from Dispatch".
-        For a new lookup without a scope, reuse the pending question's scope or existing filter scope.
-        When the user chooses an offered assignee use selectAssignee by option number. Leave scope null
-        to preserve the question's scope. If they also explicitly change scope, supply the new scope. To change the scope of an already
-        applied assignee without changing the person, use rescopeAssignee.
-        "Rowan's jobs" or "show Rowan's work" does not specify ownership. For a fresh named search use any
-        unless ownership or a child assignment type is explicitly requested. For a replacement with no new
-        scope, leave scope null so the server preserves the applied assignment type.
-        If unsure which person or assignment scope to use, clarify and leave the view unchanged.
+        Use assignee when the user means one person. Put only the name or name fragment in text.
+        "First-named Jamie from Dispatch" means assignee with text Jamie and team Dispatch.
+        Use assigneeGroup only when the user explicitly wants every matching person, such as all names
+        starting with or containing Jamie. A partial name alone is a singular search.
+        Team identifies a department. Scope identifies the assignment type (job owner, checklist, or
+        parts order). "Morgan in Parts" identifies a team. "Morgan assigned to parts orders" identifies
+        an assignment type. Use both fields when the user specifies both.
+        Leave scope null for unnamed assignment types, including "Casey's jobs" and "Casey's work".
+        The API defaults to any assignment for a fresh search and preserves the relevant pending or
+        applied scope for a follow-up. Use job only for explicit ownership.
+        Use selectAssignee only to choose one of the pending, numbered options. Leave scope null to
+        keep the question's scope. Supply a scope only when the user explicitly changes it.
+        If the user keeps the applied selection and changes only its assignment type, use
+        rescopeAssignee. If they explicitly name someone new, search by name or select a pending option.
 
         "Unassigned" without an established assignment type uses clarification with assignmentScopeQuestion.
         Use unassigned only when the user established job, checklist, or parts scope.
-        An added filter intersects existing conditions. Status and deadlineState are different fields
-        and can appear together. Do not drop one when adding the other, even if the result may be empty.
+        Use deadlineState with mode overdue for overdue jobs, past-due work, or missed deadlines.
+        Deadline includes blocked jobs whose date has passed. Use headlineStatus with mode
+        markedOverdue only when the user explicitly asks for jobs labeled or marked Overdue.
+        Adding a status or deadline filter preserves the other field even when their intersection is empty.
         A clearFilter step requires the user to ask to remove or replace that field. Use resetViewFilters
         only when the user asks to clear the filters as a whole.
         Sort only by the requested field. Unqualified due date means the job deadline. A child deadline
@@ -79,8 +83,14 @@ internal static class MaintenanceIntentContract
         MaintenanceInterpretRequest request,
         DateOnly today,
         MaintenanceScope scope
-    ) =>
-        new
+    )
+    {
+        var pending = request.AssigneeQuestion?.Resolve(scope);
+        var filters = request.Dashboard.Filters;
+        var applied = filters.TryGetValue("assignee", out var assignee)
+            ? assignee.Deserialize<MaintenanceAssigneeFilter>(JsonSerializerOptions.Web)
+            : null;
+        return new
         {
             model = deployment,
             store = false,
@@ -94,26 +104,29 @@ internal static class MaintenanceIntentContract
                         shop = new { scope.Shop.Id, scope.Shop.DisplayName },
                         request.Dashboard.Page,
                         request.Dashboard.Sort,
-                        filters = request.Dashboard.Filters.ToDictionary(
-                            pair => pair.Key,
-                            pair =>
-                                pair.Key == "assignee"
-                                    ? JsonSerializer.SerializeToElement(
-                                        new
-                                        {
-                                            scope = pair.Value.GetProperty("scope").GetString(),
-                                            selectedCount = pair
-                                                .Value.GetProperty("personIds")
-                                                .GetArrayLength(),
-                                        }
-                                    )
-                                    : pair.Value
-                        ),
+                        filters = filters.Where(pair => pair.Key != "assignee").ToDictionary(),
+                        appliedAssignee = applied is null
+                            ? null
+                            : new
+                            {
+                                applied.Scope,
+                                people = (applied.PersonIds ?? [])
+                                    .Where(scope.People.ContainsKey)
+                                    .Take(5)
+                                    .Select(id => new
+                                    {
+                                        scope.People[id].DisplayName,
+                                        scope.People[id].TeamLabel,
+                                    }),
+                                selectedCount = applied.PersonIds?.Length ?? 0,
+                                applied.NameGroup,
+                            },
                     },
-                    pendingAssignee = request.AssigneeQuestion?.Resolve(scope) is { } pending
-                        ? new
+                    pendingAssignee = pending is null
+                        ? null
+                        : new
                         {
-                            scope = request.AssigneeQuestion.Scope,
+                            scope = request.AssigneeQuestion!.Scope,
                             options = pending.Select(
                                 (person, index) =>
                                     new
@@ -123,8 +136,7 @@ internal static class MaintenanceIntentContract
                                         person.TeamLabel,
                                     }
                             ),
-                        }
-                        : null,
+                        },
                     request.RecentMessages,
                     previousResultCount = request.PreviousJobIds?.Length ?? 0,
                     today,
@@ -139,10 +151,15 @@ internal static class MaintenanceIntentContract
                     type = "json_schema",
                     name = "maintenance_plan",
                     strict = true,
-                    schema = MaintenancePlanSchema.For(scope),
+                    schema = MaintenancePlanSchema.For(
+                        scope,
+                        pending is not null,
+                        applied?.PersonIds is { Length: > 0 }
+                    ),
                 },
             },
         };
+    }
 
     internal static MaintenancePlan DecodePlan(JsonElement value) =>
         MaintenancePlanSchema.Decode(value);
