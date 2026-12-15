@@ -65,3 +65,23 @@ In the fresh cases, Luna read an owner filter and a subsequent replacement as re
 The 52-turn CI run completed in 52 inference calls with zero retries. Inference p50/p95 was 2.03 s/3.55 s. The fixture query p50/p95 was 5.8 ms/7.2 ms. Reported tokens cost approximately US$0.029. [Verification run and score artifact](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49421465206)
 
 The revised Fleet layout was inspected in desktop Chrome and iPhone-size WebKit. The local browser and HTTP regression run passed 55 checks. Two layout checks were scoped to desktop or mobile. No physical iPhone walkthrough was recorded.
+
+### Frozen independent verification
+
+Two blinded authors proposed conversations from the product brief. A separate skeptical reviewer challenged assumptions and added positive controls. We froze 26 conversations and 55 turns before seeing the model's responses. The original comparison suite stayed separate. [Independent case manifest](../../e2e/maintenance-eval/independent-cases.jsonl) · [Review method](../../e2e/maintenance-eval/README.md#independent-holdout)
+
+| Check | Result |
+| --- | --- |
+| Exact automated passes | 35 / 55 (63.6%) |
+| Wrong actions | 5 |
+| Mandatory guard turns | 6 / 9 passed, with one wrong action |
+| Mixed record and view requests | 7 / 7 passed, including setup turns |
+| Ambiguous assignees and scope-specific assignments | 4 / 13 passed, across two families |
+| Inference | 2.11 s p50, 4.52 s p95 |
+| Calls and estimated token cost | 55 calls, zero retries, approximately US$0.031 |
+
+The wrong actions were two assignment-scope errors, a sort by due date in place of an unavailable completion-date sort, an assumed job-owner scope for “Only show unassigned,” and opening a North job in response to a request for an unidentified ticket from South. No South job or count was returned in the reviewed responses. [Independent scores by family and synthetic review sample](https://github.com/Joaolfelicio/chat-dashboard-poc/actions/runs/49426320682)
+
+A fourth reviewer saw shuffled synthetic messages without the model identity, prompt template, or automated scores. The reviewer flagged a misleading claim that Fleet could show South's overdue jobs even though the active view only had North access. The automated state check passed that turn and the reply disclosed no South facts. The reviewer also identified two irrelevant “no eligible assignees” answers to shop questions and noted that a mixed-change refusal should say that the dashboard stayed as it was. Empty replies were checked against the automated state results.
+
+The original set improved from 23 to 33 passes out of 35. This separate run exposed weaknesses in how Luna starts and scopes an owner filter, and in how it responds to requests outside the active shop. Preserve these cases as recorded. Any change based on the misses should be checked with a new blind set.
