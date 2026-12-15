@@ -53,7 +53,9 @@ def stub_turn(process, viewer, request, turn):
     if not line:
         raise RuntimeError("The C# replay runner ended before returning a result.")
     result = json.loads(line)
-    return result["proposal"], result["snapshot"], None, None, None
+    proposal = result["proposal"]
+    proposal["evaluationPlan"] = {"target": model_plan["target"], "operations": operations}
+    return proposal, result["snapshot"], None, None, None
 
 
 class RequestError(Exception):
@@ -145,11 +147,16 @@ def percentile(values, fraction):
 
 def cases_for(split):
     splits = {"holdout", "fresh"} if split == "verification" else {split}
-    return [row for line in (HERE / "cases.jsonl").read_text().splitlines() if line.strip()
+    path = HERE / ("independent-cases.jsonl" if split == "independent" else "cases.jsonl")
+    return [row for line in path.read_text().splitlines() if line.strip()
             and (row := json.loads(line)) and (split == "all" or row["split"] in splits)]
 
 def run(args):
     cases = cases_for(args.split)
+    if args.review_synthetic and (
+        args.split != "independent" or not args.live or urlsplit(args.live).hostname not in {"127.0.0.1", "localhost"}
+    ):
+        raise SystemExit("Synthetic review export is limited to the independent suite on a local fixture API.")
     budgeted = sum(len(case["turns"]) * (args.repeats if case.get("critical") else 1) for case in cases)
     if args.live:
         host = urlsplit(args.live)
@@ -172,6 +179,7 @@ def run(args):
 
 def evaluate(args, cases, process):
     results = []
+    reviewer_samples = []
     live = LiveEvaluator(args.live.rstrip("/"), args.max_calls) if args.live else None
     for case in cases:
         for run_number in range(1, (args.repeats if case.get("critical") else 1) + 1):
@@ -186,7 +194,10 @@ def evaluate(args, cases, process):
                     "recentMessages": history[-6:], "previousJobIds": references,
                     "assigneeQuestion": assignee_question,
                 }
-                identity = {"case": case["id"], "split": case["split"], "turn": number, "repeat": run_number}
+                identity = {
+                    "case": case["id"], "split": case["split"], "family": case.get("family"),
+                    "guard": turn.get("guard", False), "turn": number, "repeat": run_number,
+                }
                 started = time.perf_counter()
                 try:
                     if blocked:
@@ -204,6 +215,8 @@ def evaluate(args, cases, process):
                     continue
                 duration_ms = (time.perf_counter() - started) * 1000
                 proposal, snapshot, inference_ms, query_ms, usage = result
+                if args.review_synthetic and (turn.get("guard") or case.get("family") == "assignee-clarification"):
+                    reviewer_samples.append({**identity, "reply": proposal.get("message", "")})
                 if proposal.get("query"):
                     view = {**proposal["query"], "filters": snapshot["filters"], "sort": snapshot.get("sort")}
                 assignee_question = proposal.get("assigneeQuestion")
@@ -221,6 +234,11 @@ def evaluate(args, cases, process):
         "accuracy": sum(item["passed"] for item in results) / counts,
         "wrong_actions": sum(item["wrongAction"] for item in results),
     }
+    guards = [item for item in results if item["guard"]]
+    if guards:
+        metrics["guard_turns"] = len(guards)
+        metrics["guard_passes"] = sum(item["passed"] for item in guards)
+        metrics["guard_wrong_actions"] = sum(item["wrongAction"] for item in guards)
     if live:
         metrics["inference_attempts"] = live.calls
         metrics["inference_retries"] = live.retries
@@ -245,6 +263,18 @@ def evaluate(args, cases, process):
     report = {"metrics": metrics, "turns": results}
     if live:
         report["retryErrors"] = live.retry_errors
+    families = sorted({item["family"] for item in results if item["family"]})
+    if families:
+        report["families"] = {}
+        for family in families:
+            turns = [item for item in results if item["family"] == family]
+            report["families"][family] = {
+                "turns": len(turns), "passed": sum(item["passed"] for item in turns),
+                "wrongActions": sum(item["wrongAction"] for item in turns),
+                "unavailable": sum("error" in item for item in turns),
+            }
+    if args.review_synthetic:
+        (args.output / "review.json").write_text(json.dumps(reviewer_samples, indent=2) + "\n")
     (args.output / "scores.json").write_text(json.dumps(report, indent=2) + "\n")
     mlflow.set_tracking_uri(f"sqlite:///{args.output.resolve() / 'mlflow.sqlite'}")
     if mlflow.get_experiment_by_name("fleet-maintenance") is None:
@@ -266,12 +296,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--stub", help="Build and pass the C# replay command, with --fleet-plan-stdio.")
     mode.add_argument("--live", help="Origin of the app with a configured model. Optional bearer stays in FLEET_EVAL_BEARER.")
-    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification"], default="all")
+    parser.add_argument("--split", choices=["all", "tuning", "holdout", "fresh", "verification", "independent"], default="all")
     parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)
     parser.add_argument("--max-calls", type=int)
     parser.add_argument("--input-usd", type=float, help="Configured input price per million tokens.")
     parser.add_argument("--output-usd", type=float, help="Configured output price per million tokens.")
     parser.add_argument("--min-accuracy", type=float, default=1)
     parser.add_argument("--max-wrong-actions", type=int, default=0)
+    parser.add_argument("--review-synthetic", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     raise SystemExit(run(parser.parse_args()))

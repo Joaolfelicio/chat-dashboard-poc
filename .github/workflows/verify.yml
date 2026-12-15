@@ -78,11 +78,16 @@ jobs:
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
             --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
             --repeats 3 --output "$RUNNER_TEMP/fleet-eval"
+          uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
+            --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
+            --split independent --output "$RUNNER_TEMP/fleet-independent"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fleet-synthetic-scores
-          path: ${{ runner.temp }}/fleet-eval/scores.json
+          path: |
+            ${{ runner.temp }}/fleet-eval/scores.json
+            ${{ runner.temp }}/fleet-independent/scores.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Compare .NET and Rust and verify the .NET browser workflow
