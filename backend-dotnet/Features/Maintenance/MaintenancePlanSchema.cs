@@ -19,7 +19,7 @@ internal static class MaintenancePlanSchema
     );
     private static readonly object AssignmentScope = Choice(
         "any",
-        "job",
+        "ownerOnly",
         "checklist",
         "partsOrder"
     );
@@ -66,8 +66,9 @@ internal static class MaintenancePlanSchema
                 ("mode", Choice("startsWith", "contains")),
                 ("team", team)
             ),
+            new("replaceAssignee", ("text", String)),
             new("selectAssignee", ("number", Integer), ("scope", Optional(AssignmentScope))),
-            new("unassigned", ("scope", Choice("job", "checklist", "partsOrder"))),
+            new("unassigned", ("scope", Choice("ownerOnly", "checklist", "partsOrder"))),
             new("rescopeAssignee", ("scope", AssignmentScope)),
             new("sort", ("field", Fields), ("mode", Choice("ascending", "descending"))),
             new("clearSort"),
@@ -115,7 +116,7 @@ internal static class MaintenancePlanSchema
                 step.Operation switch
                 {
                     "selectAssignee" => hasPendingAssignee,
-                    "rescopeAssignee" => hasAppliedAssignee,
+                    "replaceAssignee" or "rescopeAssignee" => hasAppliedAssignee,
                     _ => true,
                 }
             );
@@ -171,7 +172,8 @@ internal static class MaintenancePlanSchema
                     step,
                     ["operation", .. definition.Properties.Select(property => property.Name)]
                 );
-                return JsonRequest.Decode<MaintenanceStep>(step);
+                var decoded = JsonRequest.Decode<MaintenanceStep>(step);
+                return decoded.Scope == "ownerOnly" ? decoded with { Scope = "job" } : decoded;
             });
         return new(steps.ToArray(), target, shopRelation);
     }
