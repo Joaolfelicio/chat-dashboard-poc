@@ -35,6 +35,8 @@ STEP_FIELDS = {
     "open": ("mode", "text", "number"),
     "priorities": ("scope",),
     "blockers": ("scope",),
+    "partsBlockers": (),
+    "applyPartsAnswer": (),
     "clarify": ("text",),
     "shopBoundary": (),
     "sortUnavailable": (),
@@ -62,7 +64,7 @@ def stub_turn(process, viewer, request, turn):
             step["scope"] = "ownerOnly"
         steps.append(step)
     operations = [step["operation"] for step in steps]
-    if operations and all(op in ("priorities", "blockers") for op in operations):
+    if operations and all(op in ("priorities", "blockers", "partsBlockers") for op in operations):
         default_target = "information"
     elif operations and all(op in ("clarify", "shopBoundary", "sortUnavailable", "assignmentScopeQuestion") for op in operations):
         default_target = "clarification"
@@ -223,12 +225,13 @@ def evaluate(args, cases, process):
             history = []
             references = None
             assignee_question = None
+            parts_answer = None
             blocked = False
             for number, turn in enumerate(case["turns"], 1):
                 request = {
                     "templateId": "fleet-maintenance", "message": turn["prompt"], "dashboard": view,
                     "recentMessages": history[-6:], "previousJobIds": references,
-                    "assigneeQuestion": assignee_question,
+                    "assigneeQuestion": assignee_question, "previousPartsAnswer": parts_answer,
                 }
                 identity = {
                     "case": case["id"], "split": case["split"], "family": case.get("family"),
@@ -256,6 +259,10 @@ def evaluate(args, cases, process):
                 if proposal.get("query"):
                     view = {**proposal["query"], "filters": snapshot["filters"], "sort": snapshot.get("sort")}
                 assignee_question = proposal.get("assigneeQuestion")
+                if "partsAnswer" in proposal and proposal["partsAnswer"] is not None:
+                    parts_answer = proposal["partsAnswer"]
+                elif proposal.get("query") or proposal.get("answerJobIds") is not None:
+                    parts_answer = None
                 if proposal.get("answerJobIds") is not None:
                     references = proposal["answerJobIds"]
                 history += [{"role": "user", "text": turn["prompt"]}, {"role": "assistant", "text": proposal.get("message", "")}]

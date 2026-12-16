@@ -10,7 +10,8 @@ internal sealed record MaintenanceInterpretRequest(
     MaintenanceQuery Dashboard,
     MaintenanceTurn[]? RecentMessages = null,
     string[]? PreviousJobIds = null,
-    MaintenanceAssigneeQuestion? AssigneeQuestion = null
+    MaintenanceAssigneeQuestion? AssigneeQuestion = null,
+    string? PreviousPartsAnswer = null
 );
 
 internal sealed record MaintenanceStep(
@@ -44,7 +45,10 @@ internal static class MaintenanceIntentContract
         An explicit correction in the same message supersedes the corrected action.
 
         dashboardView shows, filters, sorts, pages, resets filters or opens authorized work. Preserve unrelated
-        settings. Completing, closing or reassigning actual work
+        settings. Use partsBlockers to answer which jobs in the current view are blocked by open parts orders.
+        A read-only partsBlockers step does not change the dashboard. Use applyPartsAnswer only when the user
+        asks to show or filter to the jobs from the previous partsBlockers answer. The API revalidates that answer.
+        Completing, closing or reassigning actual work
         uses workRecords, even when paired with a view change. information answers priorities or blockers.
 
         Use assignee when the user means one person. Put only the name or name fragment in text.
@@ -142,6 +146,7 @@ internal static class MaintenanceIntentContract
                             ),
                         },
                     request.RecentMessages,
+                    hasPreviousPartsAnswer = request.PreviousPartsAnswer is not null,
                     previousResultCount = request.PreviousJobIds?.Length ?? 0,
                     today,
                     fields = MaintenanceFields.Definitions,

@@ -50,6 +50,7 @@ internal static class MaintenanceDetailsEndpoint
                 job.DueDate,
                 Assignee = Label(job.OwnerId),
                 Blocker = condition.WaitingOn,
+                condition.Summary,
                 Checklist = job.ChecklistSteps.Select(step => new
                 {
                     step.Id,

@@ -10,6 +10,7 @@ export interface MaintenanceJobDetail {
   dueDate: string | null;
   assignee: string | null;
   blocker: string | null;
+  summary: string;
   checklist: (MaintenanceChild & { waitingFor: string[] })[];
   partsOrders: (MaintenanceChild & { priority: string; supplier: string | null })[];
 }
@@ -95,6 +96,8 @@ export function MaintenanceDetails({ detail, close }: { detail: MaintenanceJobDe
       <div><dt>Job owner</dt><dd>{detail.assignee ?? 'Unassigned'}</dd></div>
       {detail.blocker && <div><dt>Waiting on</dt><dd>{detail.blocker}</dd></div>}
     </dl>
+    <h3>Summary</h3>
+    <p>{detail.summary}</p>
     <h3>Checklist</h3>
     {detail.checklist.length > 1 && <DetailSort label="Checklist sort" value={stepSort} change={setStepSort} fields={childFields} />}
     {detail.checklist.length ? <ul>{sortedChildren(detail.checklist, stepSort).map((step) => <li key={step.id}>

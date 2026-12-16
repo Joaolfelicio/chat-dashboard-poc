@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -11,6 +12,7 @@ internal sealed record MaintenanceProposal(
     bool OpenFirst = false,
     MaintenanceAssigneeQuestion? AssigneeQuestion = null,
     string? Reason = null,
+    string? PartsAnswer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         MaintenancePlanTrace? EvaluationPlan = null
 );
@@ -63,13 +65,20 @@ internal static class MaintenanceInterpretation
             plan.Target != "dashboardView"
             && plan.Steps.Any(step =>
                 plan.Target == "information"
-                    ? step.Operation is not ("priorities" or "blockers")
+                    ? step.Operation is not ("priorities" or "blockers" or "partsBlockers")
                     : step.Operation
                         is not ("clarify" or "sortUnavailable" or "assignmentScopeQuestion")
             )
         )
         {
             return new("Which Fleet change would you like?");
+        }
+
+        if (plan.Steps.Any(step => step.Operation is "partsBlockers" or "applyPartsAnswer"))
+        {
+            return plan.Steps.Length == 1
+                ? PartsBlockers(input, scope, today, plan.Steps[0].Operation == "applyPartsAnswer")
+                : new("Ask about blocked jobs or apply the previous answer in a separate turn.");
         }
 
         var current = input.Dashboard;
@@ -316,6 +325,77 @@ internal static class MaintenanceInterpretation
         {
             return new(exception.Message);
         }
+    }
+
+    private static MaintenanceProposal PartsBlockers(
+        MaintenanceInterpretRequest input,
+        MaintenanceScope scope,
+        DateOnly today,
+        bool apply
+    )
+    {
+        if (apply && input.PreviousPartsAnswer is null)
+        {
+            return new("Ask which jobs are blocked by parts orders first.");
+        }
+
+        var current = input.Dashboard;
+        var filters = new Dictionary<string, JsonElement>(current.Filters, StringComparer.Ordinal);
+        var partsFilter = Filter("equals", "yes");
+        var query = current with { Filters = filters, Page = 1 };
+        MaintenanceRow[] matches;
+        if (
+            filters.TryGetValue("partsBlocker", out var previous)
+            && !JsonElement.DeepEquals(previous, partsFilter)
+        )
+        {
+            matches = [];
+        }
+        else
+        {
+            filters["partsBlocker"] = partsFilter;
+            matches = MaintenanceQueue.Read(scope, today, query, includeAllRows: true)?.Rows ?? [];
+        }
+
+        var signature = Convert.ToHexString(
+            SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(
+                    new
+                    {
+                        scope.Viewer.Id,
+                        current,
+                        Jobs = matches.Select(row => row.Id),
+                    }
+                )
+            )
+        );
+        if (apply && input.PreviousPartsAnswer == signature && matches.Length > 0)
+        {
+            return SameFilters(filters, current.Filters)
+                ? new("The queue already shows those jobs.")
+                : new("Showing jobs blocked by parts orders.", Query: query);
+        }
+
+        var references = matches.Take(5).ToArray();
+        var explanation =
+            matches.Length == 0
+                ? "No jobs in this view are blocked by unfulfilled parts orders."
+                : $"Jobs blocked by unfulfilled parts orders: {matches.Length}. "
+                    + string.Join("; ", references.Select(row => $"{row.BikeId} · {row.Title}"))
+                    + (
+                        matches.Length > references.Length
+                            ? ". Showing the first five references."
+                            : "."
+                    );
+        var message =
+            apply && input.PreviousPartsAnswer != signature
+                ? $"The matching jobs changed. {explanation} Say “Show only those” to apply the refreshed result."
+                : explanation;
+        return new(
+            message,
+            AnswerJobIds: references.Select(row => row.Id).ToArray(),
+            PartsAnswer: signature
+        );
     }
 
     private static string? FindJob(MaintenanceScope scope, string reference)

@@ -4,7 +4,7 @@ import type { FleetSnapshot, FleetStatus, FleetView } from '../chat/fleetState';
 import { MaintenanceFilters, type FleetQueryChange } from './MaintenanceFilters';
 import { MaintenanceDetails, type MaintenanceJobDetail, maintenanceDue as due, maintenanceStatusLabels as labels } from './MaintenanceDetails';
 
-export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, failed, requestedDetail, clearDetail, onShop }: {
+export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayout, onPage, onQuery, onRetry, onUndo, failed, requestedDetail, clearDetail, onShop }: {
   snapshot?: FleetSnapshot;
   requestedDetail?: FleetView['requestedDetail'];
   clearDetail: () => void;
@@ -15,6 +15,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
   onPage: (page: number) => void;
   onQuery: (change: FleetQueryChange) => void;
   onRetry: () => void;
+  onUndo?: () => void;
   failed: boolean;
 }) {
   const [detail, setDetail] = useState<MaintenanceJobDetail>();
@@ -101,6 +102,7 @@ export function MaintenanceDashboard({ snapshot, showChat, expanded, toggleLayou
       <section className="fleet-section fleet-queue" aria-label="All accessible work">
         <div className="panel-heading fleet-queue-heading">
           <h3>All accessible work</h3><span className="fleet-result-count">{snapshot.total} jobs</span>
+          {onUndo && <button type="button" onClick={onUndo}>Undo dashboard edit</button>}
         </div>
         <MaintenanceFilters snapshot={snapshot} apply={onQuery} />
         {snapshot.rows.length === 0 && <p className="fleet-empty">No jobs match the current filters.</p>}

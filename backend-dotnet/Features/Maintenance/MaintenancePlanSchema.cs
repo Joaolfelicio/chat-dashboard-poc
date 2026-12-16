@@ -58,6 +58,7 @@ internal static class MaintenancePlanSchema
                 )
             ),
             new("resetViewFilters"),
+            new("applyPartsAnswer"),
             new("assignee", ("text", String), ("scope", Optional(AssignmentScope)), ("team", team)),
             new(
                 "assigneeGroup",
@@ -89,6 +90,7 @@ internal static class MaintenancePlanSchema
     [
         new("priorities", ("scope", Optional(Choice("current", "all")))),
         new("blockers", ("scope", Optional(Choice("current", "all")))),
+        new("partsBlockers"),
     ];
     private static readonly Step[] ClarificationSteps =
     [

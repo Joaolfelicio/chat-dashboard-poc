@@ -62,6 +62,9 @@ internal sealed class MaintenanceFields
         new(new("deadlineState", "Deadline", "choice", ["overdue", "notOverdue"]), row =>
             row.Overdue ? "overdue" : "notOverdue"
         ),
+        new(new("partsBlocker", "Blocked by parts", "choice", ["yes", "no"]), row =>
+            row.BlockedByParts ? "yes" : "no"
+        ),
         new(new("dueDate", "Due date", "date"), row => row.DueDate),
         new(new("owner", "Job assignee", "text"), row => row.Assignee),
         new(new("waitingOn", "Waiting on", "text"), row => row.WaitingOn),

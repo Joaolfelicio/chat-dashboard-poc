@@ -1,6 +1,26 @@
 namespace DashboardPort.Features.Maintenance;
 
-internal sealed record MaintenanceCondition(string Status, bool Overdue, string? WaitingOn);
+internal sealed record MaintenanceCondition(
+    string Status,
+    bool Overdue,
+    string? WaitingOn,
+    bool BlockedByParts = false
+)
+{
+    internal string Summary =>
+        Status switch
+        {
+            "complete" => "This job and its required steps and parts orders are complete.",
+            "blocked" =>
+                $"Waiting on {WaitingOn ?? "a dependency"}.{(Overdue ? " The job is overdue." : "")}",
+            "overdue" => "The job is overdue.",
+            "atRisk" when WaitingOn is not null =>
+                $"The deadline is at risk while waiting on {WaitingOn}.",
+            "atRisk" => "The deadline is at risk because required work is still open.",
+            "dueSoon" => "The job is due soon.",
+            _ => "The job is on track.",
+        };
+}
 
 internal sealed record MaintenanceAction(string Title, DateOnly? Deadline, PartsPriority Priority);
 
@@ -51,7 +71,7 @@ internal static class MaintenanceStatus
                 ?.Title;
         if (blocker is not null && !unfinishedSteps.Any(step => ready.Contains(step.Id)))
         {
-            return new("blocked", overdue, blocker);
+            return new("blocked", overdue, blocker, waitingParts.Length > 0);
         }
         if (overdue)
         {

@@ -20,6 +20,7 @@ test('opens blocked work by keyboard and restores focus to its row', async ({ pa
   await expect(detail.getByText('Blocked', { exact: true })).toBeVisible();
   await expect(detail.getByText('Overdue', { exact: true })).toBeVisible();
   await expect(detail.getByText('Waiting for Brake assembly')).toBeVisible();
+  await expect(detail.getByText('Waiting on Brake assembly. The job is overdue.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
   await expect(opener).toBeFocused();

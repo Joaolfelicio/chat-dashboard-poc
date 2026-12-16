@@ -78,6 +78,10 @@ test('compound chat edits sync before opening and retry only the detail', async 
     ],
   });
   expect(JSON.stringify(events)).not.toContain('person-morgan');
+  await page.getByRole('button', { name: 'Close job details' }).click();
+  await page.getByRole('button', { name: 'Undo dashboard edit' }).click();
+  await expect(page.getByText('111 jobs', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Sort field')).toHaveValue('');
 });
 
 test('ambiguous assignee response stays read-only after the dashboard changes', async ({ page, isMobile }) => {
@@ -131,4 +135,40 @@ test('Fleet carries an authorized assignee question to the next chat turn', asyn
   await expect(page.getByText(/100 matching jobs/)).toBeVisible();
   if (isMobile) await page.getByRole('button', { name: 'Show dashboard', exact: true }).click();
   await expect(page.getByText('100 jobs', { exact: true })).toBeVisible();
+});
+
+test('a read-only parts answer can become a reversible edit', async ({ page, isMobile }) => {
+  const question = page.getByRole('textbox', { name: 'Message' });
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+  const reference = 'a'.repeat(64);
+  const query = {
+    templateId: 'fleet-maintenance', shopId: 'shop-north', page: 1,
+    filters: { partsBlocker: { operator: 'equals', value: 'yes' } },
+  };
+  await page.route('**/api/assistant/interpret', route => route.fulfill({
+    json: { message: 'One job is blocked by an unfulfilled parts order.', partsAnswer: reference, answerJobIds: ['job-40'] },
+  }), { times: 1 });
+  await question.fill('Which jobs are blocked by parts orders?');
+  await send.click();
+  await expect(page.getByText('One job is blocked by an unfulfilled parts order.')).toBeVisible();
+
+  await page.route('**/api/assistant/interpret', async (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload.dashboard.filters).toEqual({});
+    expect(payload.previousPartsAnswer).toEqual(reference);
+    await route.fulfill({ json: { message: 'Showing jobs blocked by parts orders.', query } });
+  }, { times: 1 });
+  await question.fill('Show only those');
+  await send.click();
+  await expect(page.getByText(/1 matching jobs/)).toBeVisible();
+  if (isMobile) await page.getByRole('button', { name: 'Show dashboard', exact: true }).click();
+  await expect(page.getByText('1 jobs', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Bike 40.*Replace a brake assembly/ }).click();
+  const details = page.getByRole('complementary', { name: 'Bike 40' });
+  await expect(details.getByText('Waiting on Brake assembly. The job is overdue.')).toBeVisible();
+  await details.getByRole('button', { name: 'Close job details' }).click();
+  await page.getByRole('button', { name: 'Undo dashboard edit' }).click();
+  await expect(page.getByText('111 jobs', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo dashboard edit' })).toHaveCount(0);
 });

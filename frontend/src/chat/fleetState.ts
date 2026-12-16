@@ -75,6 +75,7 @@ export interface FleetInterpretRequest {
   dashboard: FleetQuery;
   recentMessages: { role: 'user' | 'assistant'; text: string }[];
   previousJobIds?: string[];
+  previousPartsAnswer?: string;
   assigneeQuestion?: FleetAssigneeQuestion;
 }
 
@@ -83,6 +84,7 @@ export interface FleetProposal {
   query?: FleetQuery;
   detailJobId?: string;
   answerJobIds?: string[];
+  partsAnswer?: string;
   assigneeQuestion?: FleetAssigneeQuestion;
   openFirst: boolean;
 }
@@ -90,6 +92,8 @@ export interface FleetProposal {
 export interface FleetView {
   query: FleetQuery;
   snapshot?: FleetSnapshot;
+  undoQuery?: FleetQuery;
+  partsAnswer?: string;
   requestedDetail?: { requestId: string; jobId: string };
   previousJobIds?: string[];
   assigneeQuestion?: FleetAssigneeQuestion;

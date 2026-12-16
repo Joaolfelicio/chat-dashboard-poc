@@ -8,6 +8,7 @@ test('job details explain the overdue blocker and project approved labels', asyn
   expect(result).toMatchObject({
     id: 'job-40', status: 'blocked', overdue: true, dueDate: '2026-06-17',
     blocker: 'Brake assembly', assignee: 'Morgan Taylor',
+    summary: 'Waiting on Brake assembly. The job is overdue.',
     checklist: [{ title: 'Run brake test', waitingFor: ['Brake assembly'] }],
     partsOrders: [{ title: 'Brake assembly', assignee: 'Morgan Taylor' }],
   });
