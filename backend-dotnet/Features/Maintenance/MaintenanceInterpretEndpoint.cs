@@ -26,6 +26,7 @@ internal static class MaintenanceInterpretEndpoint
                 turn is null || turn.Role is not ("user" or "assistant") || turn.Text.Length > 1500
             ) == true
             || input.PreviousJobIds is { Length: > 5 }
+            || input.PreviousPartsAnswer is { Length: not 64 }
             || input.AssigneeQuestion is { PersonIds: not { Length: >= 2 and <= 5 } }
         )
         {

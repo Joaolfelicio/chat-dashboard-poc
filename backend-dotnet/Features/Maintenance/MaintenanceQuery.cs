@@ -26,7 +26,8 @@ internal sealed record MaintenanceRow(
     int ChecklistTotal,
     int PartsFulfilled,
     int PartsTotal,
-    MaintenanceAction? Action
+    MaintenanceAction? Action,
+    bool BlockedByParts
 );
 
 internal sealed record MaintenanceResult(
@@ -77,7 +78,8 @@ internal static class MaintenanceQueue
     internal static MaintenanceResult? Read(
         MaintenanceScope scope,
         DateOnly today,
-        MaintenanceQuery query
+        MaintenanceQuery query,
+        bool includeAllRows = false
     )
     {
         var fields = new MaintenanceFields(scope, query);
@@ -100,7 +102,8 @@ internal static class MaintenanceQueue
                     job.ChecklistSteps.Length,
                     job.PartsOrders.Count(order => order.OrderState == PartsOrderState.Fulfilled),
                     job.PartsOrders.Length,
-                    MaintenanceStatus.FirstAction(job, condition, scope.Viewer.Id, today)
+                    MaintenanceStatus.FirstAction(job, condition, scope.Viewer.Id, today),
+                    condition.BlockedByParts
                 );
                 return (Job: job, Row: row);
             })
@@ -136,7 +139,9 @@ internal static class MaintenanceQueue
             scope.Viewer.DisplayName,
             counts,
             priorities.Take(5).Select(entry => entry.Row).ToArray(),
-            ordered.Skip((page - 1) * PageSize).Take(PageSize).Select(entry => entry.Row).ToArray(),
+            (includeAllRows ? ordered : ordered.Skip((page - 1) * PageSize).Take(PageSize))
+                .Select(entry => entry.Row)
+                .ToArray(),
             matched.Length,
             page,
             pageCount,

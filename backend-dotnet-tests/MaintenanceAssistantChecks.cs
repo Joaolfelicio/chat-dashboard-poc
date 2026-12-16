@@ -385,6 +385,78 @@ internal static class MaintenanceAssistantChecks
             );
         }
 
+        var blockedJob = scope.Jobs.Single(job => job.Id == "job-40");
+        var condition = MaintenanceStatus.Describe(blockedJob, fixture.AsOf);
+        RequireFleet(
+            condition is { Status: "blocked", Overdue: true, BlockedByParts: true }
+                && condition.Summary == "Waiting on Brake assembly. The job is overdue.",
+            "An overdue parts blocker has a deterministic summary."
+        );
+        RequireFleet(
+            !MaintenanceStatus
+                .Describe(scope.Jobs.Single(job => job.Id == "job-42"), fixture.AsOf)
+                .BlockedByParts,
+            "An unfulfilled order does not qualify while another required step can proceed."
+        );
+
+        var exampleParts = personSearch with { Operation = "partsBlockers" };
+        var applyParts = new MaintenancePlan([
+            exampleParts with
+            {
+                Operation = "applyPartsAnswer",
+            },
+        ]);
+        var manyBlockers = scope with
+        {
+            Jobs = Enumerable
+                .Range(1, 12)
+                .Select(index => blockedJob with { Id = $"fixture-brake-{index}" })
+                .ToArray(),
+        };
+        var answer = MaintenanceInterpretation.Apply(
+            new([exampleParts], "information"),
+            input,
+            manyBlockers,
+            fixture.AsOf
+        );
+        RequireFleet(
+            answer is { Query: null, AnswerJobIds.Length: 5, PartsAnswer.Length: 64 }
+                && answer.Message.Contains("parts orders: 12"),
+            "A read-only blocker count includes all pages and exposes bounded references."
+        );
+        var answerContext = input with { PreviousPartsAnswer = answer.PartsAnswer };
+        var appliedParts = MaintenanceInterpretation.Apply(
+            applyParts,
+            answerContext,
+            manyBlockers,
+            fixture.AsOf
+        );
+        RequireFleet(
+            appliedParts.Query is { Page: 1, Filters.Count: 1 }
+                && MaintenanceQueue.Read(manyBlockers, fixture.AsOf, appliedParts.Query)!.Total
+                    == 12,
+            "Applying the matching answer adds one filter and resets pagination."
+        );
+        var changedJobs = manyBlockers with { Jobs = manyBlockers.Jobs.Skip(1).ToArray() };
+        var refreshed = MaintenanceInterpretation.Apply(
+            applyParts,
+            answerContext,
+            changedJobs,
+            fixture.AsOf
+        );
+        RequireFleet(
+            refreshed.Query is null
+                && refreshed.PartsAnswer != answer.PartsAnswer
+                && refreshed.Message.Contains("parts orders: 11"),
+            "A removed job refreshes the authorized answer without applying a different edit."
+        );
+        var movedPage = answerContext with { Dashboard = query with { Page = 1 } };
+        RequireFleet(
+            MaintenanceInterpretation.Apply(applyParts, movedPage, manyBlockers, fixture.AsOf)
+                is { Query: null, PartsAnswer.Length: 64 },
+            "A changed source view needs a new confirmation."
+        );
+
         var edited = Apply(
             new MaintenanceStep(
                 "assignee",

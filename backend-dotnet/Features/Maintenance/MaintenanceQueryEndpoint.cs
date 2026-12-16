@@ -21,7 +21,7 @@ internal static class MaintenanceQueryEndpoint
         {
             if (MaintenanceQueue.Read(scope, access.Today, query) is not { } result)
             {
-                return Invalid("That page is outside the current results.");
+                return Error(400, "page_out_of_range", "That page is outside the current results.");
             }
 
             context.Response.Headers.CacheControl = "no-store";

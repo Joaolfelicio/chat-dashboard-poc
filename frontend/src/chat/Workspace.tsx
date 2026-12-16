@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interpretFleet, loadDashboard, loadFleetDashboard } from '../api/client';
+import { ApiError, interpretFleet, loadDashboard, loadFleetDashboard } from '../api/client';
 import { DashboardPanel } from '../dashboard/DashboardPanel';
 import { MaintenanceDashboard } from '../dashboard/MaintenanceDashboard';
 import { TripDetails } from '../dashboard/TripDetails';
@@ -104,22 +104,29 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
     }
   }
 
-  async function readFleet(origin: string, view: FleetView, query: FleetQuery) {
+  async function readFleet(origin: string, view: FleetView, query: FleetQuery, undo = false) {
     const id = crypto.randomUUID();
     fleetReads.current.set(origin, id);
     setAttachErrors((errors) => ({ ...errors, [origin]: '' }));
     try {
-      const snapshot = await loadFleetDashboard(query);
+      const snapshot = await loadFleetDashboard(query).catch((cause: unknown) => {
+        if (undo && query.page > 1 && cause instanceof ApiError && cause.code === 'page_out_of_range') {
+          return loadFleetDashboard({ ...query, page: 1 });
+        }
+        throw cause;
+      });
       if (fleetReads.current.get(origin) !== id || leavingPage.current) return;
       if (latest.current.find((item) => item.id === origin)?.fleet?.query !== view.query) return;
-      const committed = { ...query, filters: snapshot.filters, sort: snapshot.sort };
+      const committed = { ...query, page: snapshot.page, filters: snapshot.filters, sort: snapshot.sort };
+      const operations = fleetOperations(view.query, committed);
+      const changed = operations.length > 0 || committed.page !== view.query.page;
       updateChat(origin, (item) => ({
         ...item, dashboardRevision: item.dashboardRevision + 1,
         fleet: query.shopId === view.query.shopId
-          ? { ...item.fleet!, query: committed, snapshot }
-          : { ...view, query: committed, snapshot, requestedDetail: undefined, previousJobIds: undefined, assigneeQuestion: undefined, modelRevision: undefined },
+          ? { ...item.fleet!, query: committed, snapshot, undoQuery: undo || changed ? undefined : item.fleet?.undoQuery }
+          : { ...view, query: committed, snapshot, requestedDetail: undefined, previousJobIds: undefined,
+            assigneeQuestion: undefined, modelRevision: undefined, undoQuery: undefined, partsAnswer: undefined },
       }));
-      const operations = fleetOperations(view.query, committed);
       if (view.snapshot && query.shopId === view.query.shopId && operations.length) onCommit?.({ interactionId: id, source: 'ui', operations });
     } catch (cause) {
       if (fleetReads.current.get(origin) === id && !leavingPage.current) {
@@ -160,6 +167,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         recentMessages: recent.slice(-6).map(({ role, text }) => ({ role, text: text.slice(0, 1500) })),
         assigneeQuestion: view.modelRevision === current.dashboardRevision ? view.assigneeQuestion : undefined,
         previousJobIds: view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined,
+        previousPartsAnswer: view.partsAnswer,
       }, (event) => {
         if (!stillCurrent()) return;
         firstFeedbackMs ??= performance.now() - started;
@@ -198,6 +206,8 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         dashboardRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
         fleet: {
           ...item.fleet!, query, snapshot,
+          undoQuery: proposal.query ? view.query : view.undoQuery,
+          partsAnswer: proposal.partsAnswer ?? (proposal.query || proposal.answerJobIds ? undefined : view.partsAnswer),
           assigneeQuestion: proposal.assigneeQuestion ?? undefined,
           modelRevision: item.dashboardRevision + (proposal.query ? 1 : 0),
           previousJobIds: proposal.answerJobIds ?? (view.modelRevision === current.dashboardRevision ? view.previousJobIds : undefined),
@@ -412,6 +422,7 @@ export function Workspace({ onCommit }: { onCommit?: (notice: CommitNotice) => v
         failed={Boolean(attachErrors[chat.id])} onPage={(page) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, page })}
         onQuery={(changes) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, ...changes, page: 1 })}
         onRetry={() => void readFleet(chat.id, activeFleet, activeFleet.query)}
+        onUndo={activeFleet.undoQuery ? () => void readFleet(chat.id, activeFleet, activeFleet.undoQuery!, true) : undefined}
         onShop={(shopId) => void readFleet(chat.id, activeFleet, { ...activeFleet.query, shopId, page: 1, filters: {}, sort: undefined })} /> }
       {detail && <TripDetails key={`details-${chat.id}`} detail={detail} close={closeDetails} />}
     </main>
