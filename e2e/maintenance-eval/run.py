@@ -18,6 +18,7 @@ from scorers import score
 HERE = Path(__file__).parent
 EMPTY = {"templateId": "fleet-maintenance", "shopId": "shop-north", "page": 1, "filters": {}}
 STEP_FIELDS = {
+    "jobTitle": ("text", "mode"),
     "filter": ("field", "operator", "value", "upper"),
     "clearFilter": ("field",),
     "resetViewFilters": (),
@@ -177,6 +178,7 @@ def percentile(values, fraction):
 
 CASE_FILES = {
     "independent": "independent-cases.jsonl",
+    "blind-fleet-blocker": "blind-fleet-blocker.jsonl",
     "fresh-dec15": "fresh-dec15-cases.jsonl",
     "assignee-deadline-check": "assignee-deadline-check.jsonl",
     "fresh-assignee-deadline": "fresh-assignee-deadline.jsonl",
@@ -228,6 +230,11 @@ def evaluate(args, cases, process):
             parts_answer = None
             blocked = False
             for number, turn in enumerate(case["turns"], 1):
+                if "uiView" in turn:
+                    view = {**view, **turn["uiView"]}
+                    history = []
+                    references = None
+                    assignee_question = None
                 request = {
                     "templateId": "fleet-maintenance", "message": turn["prompt"], "dashboard": view,
                     "recentMessages": history[-6:], "previousJobIds": references,
