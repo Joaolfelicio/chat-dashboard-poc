@@ -78,7 +78,7 @@ internal static class MaintenancePlanSchema
             new("clearSort"),
             new(
                 "page",
-                ("mode", Optional(Choice("next", "previous"))),
+                ("mode", Optional(Choice("first", "next", "previous"))),
                 ("number", Optional(Integer))
             ),
             new(

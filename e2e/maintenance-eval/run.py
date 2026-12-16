@@ -177,6 +177,7 @@ def percentile(values, fraction):
 
 
 CASE_FILES = {
+    "fleet-page-focus": "fleet-page-focus.jsonl",
     "independent": "independent-cases.jsonl",
     "blind-fleet-blocker": "blind-fleet-blocker.jsonl",
     "fresh-dec15": "fresh-dec15-cases.jsonl",

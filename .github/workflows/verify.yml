@@ -78,7 +78,7 @@ jobs:
           uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
             --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
             --repeats 3 --output "$RUNNER_TEMP/fleet-eval"
-          for split in independent fresh-dec15 assignee-deadline-check fresh-assignee-deadline blind-fleet-blocker; do
+          for split in independent fresh-dec15 assignee-deadline-check fresh-assignee-deadline blind-fleet-blocker fleet-page-focus; do
             uv --project e2e/maintenance-eval run --no-sync python e2e/maintenance-eval/run.py \
               --stub 'dotnet backend-dotnet-tests/bin/Debug/net10.0/DashboardPort.DecisionChecks.dll --fleet-plan-stdio' \
               --split "$split" --output "$RUNNER_TEMP/fleet-$split"
@@ -94,6 +94,7 @@ jobs:
             ${{ runner.temp }}/fleet-assignee-deadline-check/scores.json
             ${{ runner.temp }}/fleet-fresh-assignee-deadline/scores.json
             ${{ runner.temp }}/fleet-blind-fleet-blocker/scores.json
+            ${{ runner.temp }}/fleet-fleet-page-focus/scores.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Compare .NET and Rust and verify the .NET browser workflow

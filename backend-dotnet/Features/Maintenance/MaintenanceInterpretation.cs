@@ -255,6 +255,7 @@ internal static class MaintenanceInterpretation
                     case "page":
                         page = step.Mode switch
                         {
+                            "first" => 1,
                             "next" => current.Page + 1,
                             "previous" => current.Page - 1,
                             null => step.Number,
