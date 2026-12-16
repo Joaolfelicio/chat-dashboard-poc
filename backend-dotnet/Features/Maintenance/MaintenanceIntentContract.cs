@@ -95,9 +95,19 @@ internal static class MaintenanceIntentContract
         Sort only by the requested field. Unqualified due date means the job deadline. A child deadline
         requires explicitly asking for the checklist or parts deadline. Completion date and creation date
         are different from due date. If the requested sort is unavailable, use clarification with sortUnavailable.
-        For an explicit job ID or exact job title use open and let the API validate it. Use first or previous only when the user
-        explicitly refers to a current row or a prior result. A missing external ticket number is not a request
-        for the first local job. Questions about available filters use clarification when the action is unclear.
+        Queue pages and job detail are separate actions. A request mentioning a page (also "pg")
+        changes pagination, even if it says first or uses a correction. Preserve filters and sort.
+        "Back to page one" -> {"operation":"page","mode":"first","number":null}.
+        "Page five" -> {"operation":"page","mode":null,"number":5}.
+        "Open the first job on this page" -> {"operation":"open","mode":"first","text":null,"number":null}.
+        "Open the second one you listed" -> {"operation":"open","mode":"previous","text":null,"number":2}.
+        Use open only for a clear request to see a job's details. An explicit job ID or exact title goes
+        in text. A prior answer reference uses previous. A missing external ticket is not a local job.
+
+        If the user only asks which rows are "waiting" and there is no established meaning, ask
+        whether they mean waiting for parts or a different blocker. Do not answer before they specify.
+        Waiting on me asks for personal priorities; waiting for parts uses partsBlockers.
+        Questions about available filters use clarification when the action is unclear.
         """;
 
     internal static object Request(
