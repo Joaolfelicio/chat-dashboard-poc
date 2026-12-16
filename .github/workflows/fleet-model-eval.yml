@@ -6,7 +6,7 @@ on:
       split:
         description: Synthetic conversation split
         type: choice
-        options: [holdout, fresh, verification, independent, fresh-dec15, assignee-deadline-check, fresh-assignee-deadline, tuning, all]
+        options: [holdout, fresh, verification, independent, fresh-dec15, assignee-deadline-check, fresh-assignee-deadline, blind-fleet-blocker, tuning, all]
         default: holdout
       preflight:
         description: Verified model access and evaluation budget
@@ -85,6 +85,11 @@ jobs:
             fresh-assignee-deadline)
               review+=(--review-synthetic)
               max_calls=28
+              pace=20
+              ;;
+            blind-fleet-blocker|tuning)
+              repeats=3
+              max_calls=60
               pace=20
               ;;
             fresh-dec15) review+=(--review-synthetic) ;;

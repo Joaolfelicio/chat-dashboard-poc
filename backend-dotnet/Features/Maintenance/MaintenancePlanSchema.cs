@@ -25,7 +25,9 @@ internal static class MaintenancePlanSchema
     );
     private static readonly object FilterFields = Choice(
         MaintenanceFields
-            .Definitions.Where(field => field.Id is not ("owner" or "status" or "deadlineState"))
+            .Definitions.Where(field =>
+                field.Id is not ("owner" or "status" or "deadlineState" or "title")
+            )
             .Select(field => field.Id)
             .ToArray()
     );
@@ -42,6 +44,7 @@ internal static class MaintenancePlanSchema
                 ("value", TextOrNumber),
                 ("upper", TextOrNumber)
             ),
+            new("jobTitle", ("text", String), ("mode", Choice("equals", "contains"))),
             new("deadlineState", ("mode", Choice("overdue", "notOverdue"))),
             new(
                 "headlineStatus",

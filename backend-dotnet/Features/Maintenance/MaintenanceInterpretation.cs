@@ -134,7 +134,11 @@ internal static class MaintenanceInterpretation
                             step.Mode == "markedOverdue" ? "overdue" : step.Mode
                         );
                         break;
-                    case "filter" when step.Field is not ("owner" or "deadlineState" or "status"):
+                    case "jobTitle" when step.Mode is "equals" or "contains":
+                        filters["title"] = Filter(step.Mode, Need(step.Text));
+                        break;
+                    case "filter"
+                        when step.Field is not ("owner" or "deadlineState" or "status" or "title"):
                         filters[Need(step.Field)] = Filter(step);
                         break;
                     case "clearFilter":

@@ -51,6 +51,16 @@ internal static class MaintenanceIntentContract
         Completing, closing or reassigning actual work
         uses workRecords, even when paired with a view change. information answers priorities or blockers.
 
+        Route an unlabeled name in a filter request to assignee, even if it sounds unusual or you
+        do not recognize it. For "filter to Zorvella", use assignee with text Zorvella and scope null.
+        The API resolves authorized names and reports no match without editing. Use jobTitle only
+        when the user asks for a job title or title text.
+        "Parts things Alex has" means parts orders assigned to Alex, using scope partsOrder.
+        For example: {"operation":"assignee","text":"Alex","scope":"partsOrder","team":null}.
+        "Only fulfilled ones" in that view adds a partsOrder.state equals fulfilled filter. Preserve
+        the existing assignee scope and person. Do not add a name lookup or clear an existing filter
+        for a status-only follow-up. A valid scope and status may match no jobs.
+
         Use assignee when the user means one person. Put only the name or name fragment in text.
         "First-named Jamie from Dispatch" means assignee with text Jamie and team Dispatch.
         Use assigneeGroup only when the user explicitly wants every matching person, such as all names
