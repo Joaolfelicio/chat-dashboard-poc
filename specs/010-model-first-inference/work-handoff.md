@@ -4,10 +4,7 @@ Use this brief to start the work integration. The personal PoC tested attaching 
 
 ## What to build first
 
-Use the existing assistant shell and the first dashboard from the approved Figma designs. Attach the dashboard to a chat and provide two views.
-
-- **All work I can access** shows items within the viewer's authorized scope.
-- **My Priorities** shows open actions assigned to the viewer where their action can prevent a delay or unblock progress.
+Use the existing assistant shell and pick one dashboard. Attach it to a chat, display a table, and support one shared filter from chat and from the dashboard UI. The synthetic Fleet demo below exercises the same interaction with service jobs and parts orders.
 
 Have the work agents inspect the assistant UI, assistant API, and approved Databricks data-serving interface before deciding how to package the code.
 
@@ -15,27 +12,21 @@ Have the work agents inspect the assistant UI, assistant API, and approved Datab
 - **API.** Look for an existing tool or orchestration boundary in the assistant API. Put plan validation and execution behind that boundary if it can enforce the right access rules and call the data interface. Decide on a separate service after checking ownership, authorization, deployment, and latency.
 - **Data.** Identify the approved endpoint and available operations for the chosen Databricks data product. Verify that filtering, counts, and paging can be performed within the user's access scope. Measure the actual query path with representative data and warm and cold requests.
 
-### First demo
+### First demo with synthetic Fleet data
 
-1. Start in **All work I can access** with an existing filter, sort, and page. Ask “Which items in this view are blocked by an open request?” The assistant answers over all matching pages, counts each item once, and provides references the user can open. The view stays as it was.
-2. Open an item from the answer and read its **Summary**. Show the rule and visible facts that explain the priority or blocker. For example, “Due Friday. One open request is blocking the next step.” Include the request and its assignee only when the viewer is authorized to see them.
-3. Say “Show only those.” Resolve this against the last answer and revalidate the view, matching items, and permissions. If anything changed, refresh the answer and ask before applying it. Otherwise apply the result as a single dashboard edit and show its effect.
-4. Select **Undo**. Restore the filters, sort, and page from before the edit, using current data and permissions. If the prior page is out of range, show a valid page. Reading a Summary leaves the undo history intact.
-
-### Implementation boundaries and acceptance checks
-
-Use the same data rules for the list, the blocker query, and the Summary. The Summary is rendered from structured facts using a deterministic rule and template. The same inputs and effective date produce the same text. An item can have a Blocked status and an Overdue badge. Keep dependency visibility separate from the visibility of the parent item.
-
-The first slice needs authorized work-item reads, dependency state and visibility, stable item IDs for answer references, and query operations across the authorized result set. Carry the answer's view and result references as short-lived session state so the API can revalidate them. Use the existing assistant API and data-serving boundary if they can enforce those permissions and run the queries. Keep prompts, replies, and raw filter values out of telemetry.
+1. Start in the Fleet queue with a filter, sort, and page. Ask “Which jobs in this view are blocked by an unfulfilled parts order?” The assistant answers across matching pages, counts each job once, and provides references the user can open. The queue stays as it was.
+2. Open a job from the answer and read its **Summary**. For example, “Blocked by the brake assembly order. The job is overdue.” The Summary uses the same Fleet rules as the queue, with the same text for the same facts and effective date.
+3. Say “Show only those.” Resolve this against the last answer and revalidate the view, matching jobs, and permissions. If the result changed, refresh it and ask before applying the filter. Otherwise apply it as one visible dashboard edit.
+4. Select **Undo**. Restore the previous filters, sort, and page against current authorized data. If the prior page is out of range, show a valid page. Opening a job or reading a Summary leaves Undo available.
 
 | Acceptance check | Expected result |
 | --- | --- |
-| An open blocking request matches two items on different pages. One item also has a second blocker. | The answer finds both items, counts each once, and leaves filters, sort, and page as they were. An open request that allows progress does not qualify. |
-| A visible item's request is blocking and its due date has passed. | The deterministic Summary explains the visible dependency. Blocked and Overdue both appear. Repeating the request against the same facts and effective date produces the same Summary. |
-| Some dependency details are restricted. The view, matching set, or access changes after the answer. | Restricted details are withheld. The assistant refreshes the authorized result and waits for confirmation before applying a different set. |
-| “Show only those” changes the filter and resets paging. The user opens a Summary and then selects Undo. | The edit is shown once. Opening the Summary leaves it available for Undo. Undo restores the previous filters, sort, and page where valid and respects current permissions. |
+| Two matching service jobs are on different pages, and one has two blocking orders. | The answer finds both jobs, counts each once, and leaves the queue unchanged. A parts order that does not block progress does not qualify. |
+| A parts order blocks an overdue job. | The deterministic Summary explains the visible blocker. Blocked and Overdue both appear. |
+| Dependencies are restricted, or the view, match set, or access changes after the answer. | Restricted details stay hidden. The assistant asks for confirmation on any refreshed answer before applying a different set. |
+| The edit changes filters and resets pagination. The user opens a job and then selects Undo. | The whole edit is reversible in one step. Undo restores the previous filters, sort, and page where valid. |
 
-The Fleet PoC provides deterministic blocker facts, scoped queries, answer references, and a detail panel. The work slice adds a complete cross-page answer for this predicate, the Summary built from work rules, answer revalidation before a follow-up edit, and Undo. [Fleet dashboard contract](../011-fleet-maintenance/contracts/dashboard.md)
+Use synthetic prompts and data for evaluation. Keep prompts, replies, and raw filter values out of telemetry. [Fleet dashboard contract](../011-fleet-maintenance/contracts/dashboard.md)
 
 ## How the inference works
 
@@ -101,4 +92,4 @@ In the shop-boundary follow-up, Luna reports whether the request is within the a
 
 For assignee follow-ups, carry pending choices and the applied selection as separate state. A replacement keeps the assignment type and resolves the new person against the authorized people directory. A scope-only edit revalidates the current person IDs in the new assignment type. Keep “past its due date” separate from the primary status so a blocked item can still match an overdue filter. The focused live check exercises these together before running the frozen comparison and a blind holdout. Adopt the same assertions with work-owned fixture data, including both a safe clarification and a follow-up that must apply the edit. [Assignee and deadline evidence](../011-fleet-maintenance/evidence.md#assignee-and-deadline-verification)
 
-The latest Luna revision passed 18 of 18 focused live turns, 54 of the unchanged 55, and 17 of 20 on the new independent holdout. One frozen turn retained the old assignment scope when the user supplied both a new scope and a candidate. The two wrong blind actions came from guessing what “behind” meant and reading “still relevant if it’s blocked” as “blocked only.” Check those patterns on work vocabulary before enabling assistant-driven edits. Verify the data product can distinguish its primary state from deadline flags and resolve all eligible assignees under the active engagement. [Latest Fleet verification](../011-fleet-maintenance/evidence.md#assignee-and-deadline-verification)
+The latest Luna revision passed 18 of 18 focused live turns, 54 of the unchanged 55, and 17 of 20 on the new independent holdout. One frozen turn retained the old assignment scope when the user supplied both a new scope and a candidate. The two wrong blind actions came from guessing what “behind” meant and reading “still relevant if it’s blocked” as “blocked only.” Check those patterns on work vocabulary before enabling assistant-driven edits. Verify the data product can distinguish its primary state from deadline flags and resolve all eligible assignees within the authorized view. [Latest Fleet verification](../011-fleet-maintenance/evidence.md#assignee-and-deadline-verification)
