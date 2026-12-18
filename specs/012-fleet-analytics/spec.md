@@ -4,9 +4,18 @@
 
 **Created**: December 17, 2026
 
-**Status**: Draft
+**Status**: Approved for planning
 
 **Input**: Extend the fictional Fleet dashboard assistant with reusable read-only analytics across the authorized service-job queue.
+
+## Clarifications
+
+### Session 2026-12-17
+
+- Count distinct service jobs. Grouping by assignee means job owner in the initial analytics feature. A question about checklist or parts assignments can narrow the matching jobs using the existing assignment-scope filters.
+- Overall backlog trends require historical snapshots and are a future capability. The first analytics feature uses the current authorized snapshot.
+- Evaluation-framework expansion is a separate feature and milestone. This feature has ordinary acceptance, regression, and blind holdout coverage.
+- When the requested grouping or scope is ambiguous, clarify before producing a count. An explicit hypothetical filter may replace that field for the answer only.
 
 ## User Scenarios & Testing
 
