@@ -64,7 +64,7 @@ As a fleet coordinator, I want to refine an analytics answer in natural conversa
 1. Given the answer used the entire authorized shop, when the user asks “And how many are overdue?”, then the previous answer's scope and filters carry forward with the overdue condition added.
 2. Given an overdue count, when the user says “Actually, completed jobs this time,” then the assistant distinguishes a replacement or an addition based on the requested change and clarifies if the two interpretations would differ and the request is ambiguous.
 3. Given a current-view answer, when the dashboard changes before a follow-up, then the assistant clarifies the scope if the user has not established whether they mean the earlier answer or the new view.
-4. Given the user asks how many jobs would match a filter, when the count returns, then the dashboard is unchanged. An explicit request to apply the filter follows the existing dashboard edit and Undo behavior.
+4. Given the user asks how many jobs would match a filter, when the count returns, then the dashboard is unchanged. An explicit, independently specified filter follows the existing dashboard edit and Undo behavior. A request to apply the previous analytics result is allowed only if it can be represented by supported queue filters and the referenced scope and matching set are revalidated. A changed result is refreshed for confirmation before applying.
 5. Given the previous answer references a supported result, when the user asks to open a uniquely identified job, then the authorized detail opens without changing the active queue.
 
 ### User Story 4 – Trust the result (P1)
@@ -84,7 +84,7 @@ As a fleet coordinator, I want the assistant to explain what it counted and ask 
 
 ### Edge Cases
 
-- A user asks for several compatible read-only operations in one prompt. The answer must maintain consistent filters and scope.
+- A user asks for several compatible read-only operations in one prompt. A single answer may combine the total with a breakdown and its ranking, or a comparison, when they use the same effective scope. Requests for different scopes or incompatible groupings ask which question to answer first.
 - An assignee has no matching jobs, multiple assignees share a name, or a job lacks an owner.
 - A group ranking has ties or fewer groups than the requested limit.
 - The underlying job data changes between two turns. A new result uses current authorized data, while any application of a previous answer follows the existing revalidation behavior.
@@ -96,7 +96,7 @@ As a fleet coordinator, I want the assistant to explain what it counted and ask 
 ### Functional Requirements
 
 - **FR-001**: Support model-first read-only job counts over the current filtered view, the authorized shop, and an explicitly referenced previous analytics scope.
-- **FR-002**: Support grouping distinct jobs by primary status, deadline state, and job owner. Group labels must be authorized and totals must reconcile for mutually exclusive groups.
+- **FR-002**: Support grouping distinct jobs by primary status, deadline state, and job owner. Group labels must be authorized and totals must reconcile for mutually exclusive groups. Owner groups explicitly include or exclude unassigned jobs according to the question, with the included population identified.
 - **FR-003**: Support order by group count, ascending or descending, top or bottom N, explicit ties at the requested boundary, and comparison of named owner or status counts.
 - **FR-004**: Reuse the existing Fleet field and filter semantics, including independent overdue status, eligible assignee resolution, and same-child predicates.
 - **FR-005**: Permit temporary analytics filters without committing dashboard edits, scrolling, pagination changes, or changes to Undo.
@@ -104,7 +104,7 @@ As a fleet coordinator, I want the assistant to explain what it counted and ask 
 - **FR-007**: All counts, rankings, and comparisons must be computed from current authorized service-job data using the defined counting unit.
 - **FR-008**: Report the effective scope, counting unit, ordered group labels, and counts in the answer. Distinguish no matches from unavailable data.
 - **FR-009**: Validate the requested operation, scope, filters, grouping, and limits before execution. Reject unsupported operations and preserve the view.
-- **FR-010**: Keep the existing explicit dashboard edit path, stale-answer validation, and one-step Undo semantics. No analytics answer may mutate service records.
+- **FR-010**: Keep the existing explicit dashboard edit path, stale-answer validation, and one-step Undo semantics. Revalidate the previous analytics result before applying it; clarify if its meaning or representation as dashboard filters is ambiguous. No analytics answer may mutate service records.
 - **FR-011**: Keep the existing response progress and responsive chat/dashboard behavior. Show results in concise, readable chat messages on desktop and mobile.
 - **FR-012**: Keep raw prompts, replies, names, and filter values out of stored telemetry. Measure action type, committed edit source, latency, and failure codes using approved aggregate fields.
 - **FR-013**: Preserve the existing Fleet test and eval manifests for regression comparison. Add acceptance cases for each supported analytics operation and independently authored multi-turn holdouts appropriate to this feature.

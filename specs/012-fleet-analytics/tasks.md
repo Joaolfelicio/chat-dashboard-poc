@@ -19,9 +19,9 @@
 - [ ] T004 [P] Write parity tests for the shared matching projection, including authorization, same-child rules, distinct IDs, independent overdue flags and matching before pagination, in `backend-dotnet-tests/MaintenanceQueryChecks.cs`.
 - [ ] T005 [P] Write structured-plan decoding and validation tests for rejecting unsupported analytics shapes, operations and fields in `backend-dotnet-tests/MaintenanceAnalyticsPlanChecks.cs`; register the checks in `backend-dotnet-tests/Program.cs` when the test type is ready.
 - [ ] T006 Refactor the matching portion of `backend-dotnet/Features/Maintenance/MaintenanceQuery.cs` and reuse `MaintenanceFields.cs` to provide the authorized matched jobs with source IDs to both the existing queue and analytics. Keep dashboard paging, status-card facets, personal priorities and sort behavior identical. Run T004.
-- [ ] T007 Define the typed analytics records in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsPlan.cs` and `MaintenanceAnalyticsResult.cs` according to [data-model.md](data-model.md), **Analytics plan.scope**, **measure**, **groupBy**, **filter changes**, **count order**, **limit**, **optional subjects** and **Analytics result.counting unit**, **effective scope**, **total**, **optional group counts**, **comparison delta**, **optional row references**.
-- [ ] T008 Add the strict analytics target branch to `backend-dotnet/Features/Maintenance/MaintenancePlanSchema.cs` and `MaintenanceIntentContract.cs`. Implement structural validation for the records from T007, with approved data fields, permitted combinations, bounded arrays, and no edit steps in an analytics plan. Run T005.
-- [ ] T009 Create the typed effective-query builder in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsQuery.cs`. Resolve the [data-model.md](data-model.md) **Effective analytics query.authorized shop ID**, **normalized Fleet filters**, **grouping**, **ordering/limit**, **resolved comparison subjects**, reusing the existing name resolver. Support explicit intersect, replace and remove semantics including same-field conflicts without silently dropping predicates. Reuse the existing authorization guard before executing any result.
+- [ ] T007 Define the typed analytics records in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsPlan.cs` and `MaintenanceAnalyticsResult.cs` according to [data-model.md](data-model.md), **Analytics plan.scope**, **measure**, **groupBy**, **includeUnassigned**, **filter changes**, **count order**, **limit**, **optional subjects** and **Analytics result.counting unit**, **effective scope**, **total**, **includeUnassigned**, **optional group counts**, **comparison delta**, **optional row references**.
+- [ ] T008 Add the strict analytics target branch to `backend-dotnet/Features/Maintenance/MaintenancePlanSchema.cs` and `MaintenanceIntentContract.cs`. Implement structural validation for the records from T007, with approved data fields, permitted combinations including explicit owner inclusion policy and one compatible result shape, bounded arrays, and no edit steps in an analytics plan. Run T005.
+- [ ] T009 Create the typed effective-query builder in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsQuery.cs`. Resolve the [data-model.md](data-model.md) **Effective analytics query.authorized shop ID**, **normalized Fleet filters**, **grouping**, **includeUnassigned**, **ordering/limit**, **resolved comparison subjects**, reusing the existing name resolver. Support explicit intersect, replace and remove semantics including same-field conflicts without silently dropping predicates. Reuse the existing authorization guard before executing any result.
 
 **Checkpoint**: Shared projection and strict read-only contract are tested; dashboard regressions pass.
 
@@ -33,8 +33,8 @@
 
 ### Tests first
 
-- [ ] T010 [P] [US1] Add deterministic counts for current/whole shop, blocked-plus-overdue, completed-plus-overdue zero, multiple matching child orders, missing/empty results, and access-denied inputs to `backend-dotnet-tests/MaintenanceAnalyticsCountChecks.cs`.
-- [ ] T011 [P] [US1] Add HTTP/SSE contract tests for typed numeric results, scope disclosure, no dashboard edit, no record mutation and errors in `backend-dotnet-tests/MaintenanceAnalyticsEndpointChecks.cs`.
+- [ ] T010 [US1] Add deterministic counts for current/whole shop, blocked-plus-overdue, completed-plus-overdue zero, multiple matching child orders, missing/empty results, and access-denied inputs to `backend-dotnet-tests/MaintenanceAnalyticsCountChecks.cs`; register this C# check in `backend-dotnet-tests/Program.cs` immediately and verify it fails before implementation.
+- [ ] T011 [US1] Add HTTP/SSE contract tests for typed numeric results, scope disclosure, no dashboard edit, no record mutation and errors in `backend-dotnet-tests/MaintenanceAnalyticsEndpointChecks.cs`; register this C# check in `backend-dotnet-tests/Program.cs` immediately and verify it fails before implementation.
 - [ ] T012 [P] [US1] Add scorer tests for exact numeric measure, scope, and current view in `e2e/maintenance-eval/test_scorers.py`, plus tuning count cases in `e2e/maintenance-eval/fleet-analytics-cases.jsonl`.
 
 ### Implementation
@@ -54,13 +54,13 @@
 
 ### Tests first
 
-- [ ] T017 [P] [US2] Add tests for mutually exclusive groups, owner ID identity despite duplicate labels, unassigned sentinel, explicit zero comparisons, ascending/descending order, ties at the boundary, and output bounds in `backend-dotnet-tests/MaintenanceAnalyticsGroupChecks.cs`.
+- [ ] T017 [P] [US2] Add tests for mutually exclusive groups, owner ID identity despite duplicate labels, unassigned sentinel, both includeUnassigned values and group-total reconciliation, explicit zero comparisons, ascending/descending order, ties at the boundary, and output bounds in `backend-dotnet-tests/MaintenanceAnalyticsGroupChecks.cs`; register this C# check in `backend-dotnet-tests/Program.cs` immediately and verify it fails before implementation.
 - [ ] T018 [P] [US2] Extend `e2e/maintenance-eval/test_scorers.py` and `fleet-analytics-cases.jsonl` to assert exact label/identity, group counts, reconciliation, order, selected limits and comparison delta, including ties.
-- [ ] T019 [P] [US2] Add compact breakdown and ranking display tests using fixture replies in `e2e/port/maintenance-analytics.spec.ts`.
+- [ ] T019 [P] [US2] Add compact breakdown and ranking display tests using fixture replies in `e2e/port/maintenance-analytics.spec.ts`. Register this spec in both browser projects in `e2e/port.config.ts` now and verify the test fails before implementation.
 
 ### Implementation
 
-- [ ] T020 [US2] Implement grouping and ranking in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsExecutor.cs` using [data-model.md](data-model.md) **Group.stable internal grouping key**, **authorized display label**, **count**, including deterministic label disambiguation and tie handling. Implement exact count comparisons and signed delta in `MaintenanceAnalyticsResult.cs`; run T017.
+- [ ] T020 [US2] Implement grouping and ranking in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsExecutor.cs` using [data-model.md](data-model.md) **Group.stable internal grouping key**, **authorized display label**, **count**, including deterministic label disambiguation, includeUnassigned, included-population totals and tie handling. Implement exact count comparisons and signed delta in `MaintenanceAnalyticsResult.cs`; run T017.
 - [ ] T021 [US2] Extend `MaintenanceAnalyticsQuery.cs` to resolve two named comparison subjects against authorized owner candidates or allowed status values, with zero-count members permitted within that boundary. Validate ordering/limits and output bounds; extend the analytics schema and instructions in `MaintenancePlanSchema.cs` and `MaintenanceIntentContract.cs`.
 - [ ] T022 [US2] Extend `e2e/maintenance-eval/scorers.py` to reconcile expected group counts and compare order and delta; run T018 and offline replay. Keep guard and wrong-action checks independent of count accuracy.
 - [ ] T023 [US2] Add a compact, accessible group/compare result rendering path in `frontend/src/chat/Workspace.tsx` with response types in `fleetState.ts`. Reuse existing transcript and responsive behavior. Run T019 on desktop Chromium and mobile WebKit.
@@ -75,15 +75,15 @@
 
 ### Tests first
 
-- [ ] T024 [P] [US3] Add C# tests for previous-scope inheritance, explicit replacement/removal, same-field intersection, changed-view ambiguity and reauthorization in `backend-dotnet-tests/MaintenanceAnalyticsContextChecks.cs`.
+- [ ] T024 [P] [US3] Add C# tests for previous-scope inheritance, explicit replacement/removal, same-field intersection, changed-view ambiguity, stale matching-set confirmation and reauthorization in `backend-dotnet-tests/MaintenanceAnalyticsContextChecks.cs`; register this C# check in `backend-dotnet-tests/Program.cs` immediately and verify it fails before implementation.
 - [ ] T025 [P] [US3] Add volatile per-chat analytics state and stale-response test coverage in `frontend/src/chat/fleetState.test.ts` and `session.test.ts`, including shop and chat changes.
 - [ ] T026 [P] [US3] Add multi-turn scope and hypothetical-filter cases and expected effective scope in `e2e/maintenance-eval/fleet-analytics-cases.jsonl`, plus detail, explicit edit and Undo coverage in `e2e/port/maintenance-analytics.spec.ts`.
 
 ### Implementation
 
-- [ ] T027 [US3] Implement [data-model.md](data-model.md) **Previous analytics context.effective query**, **shop binding**, **dashboard revision associated with answer** in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsContext.cs`. Validate client-carried fields, stable IDs, unresolved references, and scope against current authorization.
+- [ ] T027 [US3] Implement [data-model.md](data-model.md) **Previous analytics context.effective query**, **shop binding**, **dashboard revision associated with answer**, **matching-set fingerprint** in `backend-dotnet/Features/Maintenance/Analytics/MaintenanceAnalyticsContext.cs`. Validate client-carried fields, stable IDs, unresolved references, and scope against current authorization. Compute the authorized matching-set fingerprint for any result that can be represented by queue filters.
 - [ ] T028 [US3] Extend `MaintenanceAnalyticsQuery.cs` to execute previous-scope questions, temporary corrections and hypothetical changes using validated context. Add the necessary model context and clarify changed-view ambiguity in `MaintenanceIntentContract.cs` and `MaintenanceInterpretation.cs`; run T024.
-- [ ] T029 [US3] Pass only validated volatile analytics context through the Fleet request and successful response in `MaintenanceInterpretEndpoint.cs`. Preserve or clear appropriate individual job references when new answers arrive; keep existing stale-answer application guards.
+- [ ] T029 [US3] Pass only validated volatile analytics context through the Fleet request and successful response in `MaintenanceInterpretEndpoint.cs`. Preserve or clear appropriate individual job references when new answers arrive; keep existing stale-answer application guards. For analytics-result edits resolve a unique representable subset, recompute the authorized scope and fingerprint, and refresh for confirmation on change before allowing the explicit dashboard query.
 - [ ] T030 [US3] Carry previous analytics state per chat and shop in `frontend/src/chat/fleetState.ts` and `Workspace.tsx`. Exclude it from `sessionStorage.ts` persistence and discard stale responses. Preserve the view, existing Undo and detail behavior. Run T025 and T026.
 - [ ] T031 [US3] Extend `e2e/maintenance-eval/run.py` to replay previous analytics context and view changes; score expected effective scope and all existing guard assertions, then run feature and frozen regressions.
 
@@ -97,7 +97,7 @@
 
 ### Tests first
 
-- [ ] T032 [P] [US4] Add authorization, unsupported-shape, stale candidate, completed-overdue zero, ambiguous subject and data-failure tests in `backend-dotnet-tests/MaintenanceAnalyticsGuardChecks.cs`.
+- [ ] T032 [P] [US4] Add authorization, incompatible multi-operation clarification, unsupported-shape, stale candidate, completed-overdue zero, ambiguous subject and data-failure tests in `backend-dotnet-tests/MaintenanceAnalyticsGuardChecks.cs`; register this C# check in `backend-dotnet-tests/Program.cs` immediately and verify it fails before implementation.
 - [ ] T033 [P] [US4] Add telemetry tests in `backend-dotnet-tests/MaintenanceTelemetryChecks.cs` to verify read-only success/failure does not emit dashboard edit events and model/data timings omit prompt, reply and raw values.
 - [ ] T034 [P] [US4] Adapt the independently authored 30-turn design to authorized fictional Fleet fixture records in `e2e/maintenance-eval/fleet-analytics-holdout.jsonl`. Freeze prompt/expectation pairs before live tuning; record unsupported-case adaptations in `e2e/maintenance-eval/README.md`.
 
@@ -113,8 +113,8 @@
 
 ## Phase 7: Release, regression and evidence
 
-- [ ] T040 Register all C# analytics checks in `backend-dotnet-tests/Program.cs`, add the feature replay and its score artifact to `.github/workflows/verify.yml`, and run CSharpier, TypeScript, existing offline regression suites and the new feature checks.
-- [ ] T041 Add the new analytics Playwright spec to the desktop and iPhone-style browser projects in `e2e/port.config.ts` and run the full browser regression, including original Fleet blocker answer, details, apply and Undo.
+- [ ] T040 Verify all C# analytics checks are already registered in `backend-dotnet-tests/Program.cs`, add the feature replay and its score artifact to `.github/workflows/verify.yml`, and run CSharpier, TypeScript, existing offline regression suites and the new feature checks.
+- [ ] T041 Verify the already-registered analytics Playwright spec is in the desktop and iPhone-style browser projects in `e2e/port.config.ts` and run the full browser regression, including original Fleet blocker answer, details, apply and Undo.
 - [ ] T042 Add the feature-specific tuning and frozen holdout split to `.github/workflows/fleet-model-eval.yml`, with explicit caps and rate-limit pacing. Preserve the existing model, existing suites and existing federated authorization.
 - [ ] T043 Verify CI passes on the feature PRs and the existing owner-only Azure deployment/smoke succeeds via `.github/workflows/verify.yml` and `.github/workflows/deploy-pilot.yml`. No new infrastructure is needed.
 - [ ] T044 Execute the budget-capped feature-specific live suite and prior Fleet regressions using `.github/workflows/fleet-model-eval.yml`; compare exact outcomes, wrong actions, guards, unavailable turns, latency and cost. If tuning is needed, keep the blind suite frozen and record its status. Document the release gate against SC-003 and SC-004: at least 90% exact outcomes, zero wrong dashboard actions and passing authorization guards. Report unavailable turns explicitly.
@@ -142,7 +142,7 @@ flowchart LR
 
 - Setup: T002 synthetic expectations and T003 runner split.
 - Foundation: T004 query-projection tests and T005 schema tests.
-- US1: T010 count tests, T011 endpoint tests, T012 scorer tests.
+- US1: T010 and T011 register shared C# entry points sequentially; T012 scorer tests can proceed independently.
 - US2: T017 group checks, T018 scorer tests, T019 browser tests.
 - US3: T024 context checks, T025 state tests, T026 multi-turn/browser cases.
 - US4: T032 guard cases, T033 telemetry tests, T034 independent holdout mapping.
